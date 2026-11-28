@@ -152,6 +152,7 @@ it('links back to the round, shows the countdown and what other teams did', asyn
     'href',
     '/g/g1/r/r1',
   )
+  expect(screen.getByRole('heading', { name: 'Challenge 1' })).toBeInTheDocument()
   expect(screen.getByRole('timer')).toBeInTheDocument()
   expect(screen.getByRole('img', { name: 'Text answer' })).toBeInTheDocument()
   const others = screen.getByRole('region', { name: 'Other teams' })

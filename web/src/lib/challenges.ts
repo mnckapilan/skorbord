@@ -71,3 +71,17 @@ export const answeredCount = (
 ) =>
   round.challenges.filter((c) => answers.get(c.id)?.some((a) => a.team_id === teamId))
     .length
+
+/**
+ * A round's challenges for display: each keeps its number (its place in the round, so teams can
+ * say "number 3"), but the ones your team has answered sink to the bottom.
+ */
+export function numberedChallenges(round: PublicRound, submissions: MySubmission[] = []) {
+  const answered = new Set(submissions.map((s) => s.challenge_id))
+  const numbered = round.challenges.map((c, i) => ({
+    c,
+    number: i + 1,
+    done: answered.has(c.id),
+  }))
+  return [...numbered.filter((x) => !x.done), ...numbered.filter((x) => x.done)]
+}

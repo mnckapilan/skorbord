@@ -31,22 +31,51 @@ export function ChallengeBadge({
   return open ? <Badge>Open</Badge> : <Badge variant="neutral">Closed</Badge>
 }
 
+/** The card's right-hand slot: what it's worth, or how your team did once answered. */
+function PointsBadge({
+  points,
+  double,
+  submission,
+  live,
+}: {
+  points: number
+  double: boolean
+  submission: MySubmission | undefined
+  live: boolean
+}) {
+  if (submission?.result === 'correct') return <Badge>✓ +{submission.points}</Badge>
+  if (submission?.result === 'incorrect') return <Badge variant="neutral">✗ 0</Badge>
+  return (
+    <Badge
+      variant="neutral"
+      className={cn('flex-col gap-0 leading-tight', !live && 'opacity-60')}
+    >
+      <span>
+        {points} {points === 1 ? 'pt' : 'pts'}
+      </span>
+      {double && <span className="text-xs">x2</span>}
+    </Badge>
+  )
+}
+
 /** A tappable challenge: kind, prompt, worth, how your team and the others are doing. */
 export function ChallengeCard({
+  number,
   gameId,
   round,
   challenge,
   submission,
-  open,
+  live,
   teams,
   answers,
   myTeamId,
 }: {
+  number: number
   gameId: string
   round: PublicRound
   challenge: PublicChallenge
   submission: MySubmission | undefined
-  open: boolean
+  live: boolean
   teams: TeamView[]
   answers: TeamAnswer[]
   myTeamId: string | null
@@ -62,15 +91,22 @@ export function ChallengeCard({
       >
         <CardContent className="min-h-14 space-y-2">
           <div className="flex items-center justify-between gap-3">
-            <KindIcon kind={challenge.kind} />
-            <div className="min-w-0 flex-1">
-              <p className="line-clamp-2 font-heading">{challenge.prompt}</p>
-              <p className="text-sm">
-                {points} {points === 1 ? 'pt' : 'pts'}
-                {round.double_points && ' · x2'}
-              </p>
+            <div className="flex w-8 shrink-0 flex-col items-center gap-1">
+              <span
+                className="text-2xl font-heading tabular-nums"
+                aria-label={`Challenge ${number}`}
+              >
+                {number}
+              </span>
+              <KindIcon kind={challenge.kind} />
             </div>
-            <ChallengeBadge challenge={challenge} submission={submission} open={open} />
+            <p className="line-clamp-2 min-w-0 flex-1 font-heading">{challenge.prompt}</p>
+            <PointsBadge
+              points={points}
+              double={round.double_points}
+              submission={submission}
+              live={live}
+            />
           </div>
           <TeamChips teams={teams} answers={answers} myTeamId={myTeamId} />
         </CardContent>

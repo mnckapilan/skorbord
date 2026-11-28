@@ -52,7 +52,7 @@ export function Challenge() {
 
   return (
     <Screen
-      title="Challenge"
+      title={`Challenge ${round.challenges.indexOf(challenge) + 1}`}
       back={{ to: `/g/${gameId}/r/${round.id}`, label: round.title }}
       aside={
         roundStatus(game.data, round.id) === 'live' && (

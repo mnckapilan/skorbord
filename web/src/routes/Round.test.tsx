@@ -101,12 +101,19 @@ it('lists challenges with icons, your badges and the other teams', async () => {
   expect(card('Q q2').firstElementChild).not.toHaveClass('opacity-70')
   expect(within(card('Q q1')).getByLabelText('Blue: incorrect')).toBeInTheDocument()
   expect(within(card('Q q1')).queryByLabelText(/Red/)).not.toBeInTheDocument()
-  expect(within(card('Q q2')).getByText('Open')).toBeInTheDocument()
-  expect(within(card('Q q2')).getByText(/6 pts · x2/)).toBeInTheDocument()
+  expect(within(card('Q q2')).getByText('6 pts')).toBeInTheDocument()
+  expect(within(card('Q q2')).getByText('x2')).toBeInTheDocument()
+  expect(within(card('Q q2')).queryByText('Open')).not.toBeInTheDocument()
   expect(
     within(card('Q c3')).getByRole('img', { name: 'Number challenge' }),
   ).toBeVisible()
-  expect(within(card('Q c3')).getByText('Soon')).toBeInTheDocument()
+  expect(within(card('Q c3')).queryByText('Soon')).not.toBeInTheDocument()
+  // Numbered in round order so teams can say "number 3"; stubs aren't dimmed in a live round.
+  expect(within(card('Q q1')).getByLabelText('Challenge 1')).toHaveTextContent('1')
+  expect(within(card('Q c3')).getByLabelText('Challenge 3')).toBeInTheDocument()
+  expect(within(card('Q c3')).getByText('2 pts').parentElement).not.toHaveClass(
+    'opacity-60',
+  )
   expect(within(card('Q c4')).getByRole('img', { name: 'Photo challenge' })).toBeVisible()
   expect(card('Q q2')).toHaveAttribute('href', '/g/g1/c/q2')
 })
@@ -118,6 +125,7 @@ it('reviews a finished round as Done and closed', async () => {
   renderApp(<App />, '/g/g1/r/r1')
   expect(await screen.findByText('Done')).toBeInTheDocument()
   expect(screen.queryByRole('timer')).not.toBeInTheDocument()
-  expect(screen.getAllByText('Closed')).toHaveLength(2)
+  expect(screen.queryByText('Closed')).not.toBeInTheDocument()
+  expect(screen.getAllByText(/\d pts?$/)[0]!.parentElement).toHaveClass('opacity-60')
   expect(screen.queryByText(/Your team/)).not.toBeInTheDocument()
 })
