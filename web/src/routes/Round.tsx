@@ -1,6 +1,5 @@
 import { useParams } from 'react-router-dom'
 import { ChallengeCard } from '@/components/ChallengeCard'
-import { Countdown } from '@/components/Countdown'
 import { ErrorScreen } from '@/components/ErrorScreen'
 import { Screen } from '@/components/Screen'
 import { numberedChallenges, roundStatus, teamProgress } from '@/lib/challenges'
@@ -26,19 +25,7 @@ export function Round() {
   return (
     <Screen
       title={round.title}
-      back={{ to: `/g/${gameId}`, label: 'Rounds' }}
-      aside={
-        status === 'live' ? (
-          <Countdown
-            key={game.data.clock.deadline}
-            clock={game.data.clock}
-            gameId={gameId}
-            className="text-2xl"
-          />
-        ) : (
-          <span className="font-heading">Done</span>
-        )
-      }
+      aside={status === 'done' && <span className="font-heading">Done</span>}
     >
       {progress && (
         <p className="font-heading">

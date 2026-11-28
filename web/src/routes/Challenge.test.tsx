@@ -172,7 +172,7 @@ it('links back to the round, shows the countdown and what other teams did', asyn
     'GET /api/me/submissions': () => [],
   })
   renderApp(<App />, '/g/g1/c/q1')
-  expect(await screen.findByRole('link', { name: '← Warm-up' })).toHaveAttribute(
+  expect(await screen.findByRole('link', { name: 'Back to Warm-up' })).toHaveAttribute(
     'href',
     '/g/g1/r/r1',
   )

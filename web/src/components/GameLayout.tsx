@@ -1,13 +1,24 @@
-import { Outlet, useParams } from 'react-router-dom'
+import { useQuery } from '@tanstack/react-query'
+import { Outlet, useLocation, useParams } from 'react-router-dom'
+import { GameBar } from '@/components/GameBar'
 import { TabBar } from '@/components/TabBar'
+import { backFor } from '@/lib/back'
+import { InGameBar } from '@/lib/gameBar'
+import { gameQuery } from '@/lib/queries'
 
-/** Everything under /g/:gameId: the screen plus the tab bar. */
+/** Everything under /g/:gameId: the top bar (when it has something to show), screen, tab bar. */
 export function GameLayout() {
   const { gameId = '' } = useParams()
+  const { pathname } = useLocation()
+  const game = useQuery(gameQuery(gameId))
+  const back = backFor(pathname, game.data)
+  const clock = game.data?.clock.phase === 'playing' ? game.data.clock : null
+  const bar = back !== null || clock !== null
   return (
-    <>
+    <InGameBar.Provider value={bar}>
+      {bar && <GameBar gameId={gameId} back={back} clock={clock} />}
       <Outlet />
       <TabBar gameId={gameId} />
-    </>
+    </InGameBar.Provider>
   )
 }

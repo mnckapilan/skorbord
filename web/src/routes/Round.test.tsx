@@ -90,11 +90,11 @@ it('lists challenges with icons, your badges and the other teams', async () => {
     'GET /api/me/submissions': () => [mine],
   })
   renderApp(<App />, '/g/g1/r/r1')
-  expect(await screen.findByRole('link', { name: '← Rounds' })).toHaveAttribute(
+  expect(await screen.findByRole('link', { name: 'Back to Rounds' })).toHaveAttribute(
     'href',
     '/g/g1',
   )
-  expect(screen.getByRole('timer')).toBeInTheDocument()
+  expect(await screen.findByRole('timer')).toBeInTheDocument()
   expect(await screen.findByText('Your team: 1 of 4 done')).toBeInTheDocument()
   const card = (text: string) => screen.getByRole('link', { name: new RegExp(text) })
   expect(within(card('Q q1')).getByText('✓ Correct +2')).toBeInTheDocument()
