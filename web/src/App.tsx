@@ -10,6 +10,7 @@ import { Home } from '@/routes/Home'
 import { Join } from '@/routes/Join'
 import { NewGame } from '@/routes/NewGame'
 import { Play } from '@/routes/Play'
+import { Results } from '@/routes/Results'
 import { Round } from '@/routes/Round'
 import { Team } from '@/routes/Team'
 
@@ -27,6 +28,7 @@ export default function App() {
           <Route path="c/:challengeId" element={<Challenge />} />
           <Route path="team" element={<Team />} />
           <Route path="board" element={<Board />} />
+          <Route path="results" element={<Results />} />
           <Route path="gallery" element={<Gallery />} />
           <Route path="admin" element={<Admin />} />
         </Route>

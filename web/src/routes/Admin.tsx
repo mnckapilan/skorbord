@@ -4,6 +4,7 @@ import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { CatalogueSection } from '@/components/admin/CatalogueSection'
 import { ClockSection } from '@/components/admin/ClockSection'
 import { JudgingSection } from '@/components/admin/JudgingSection'
+import { PointsSection } from '@/components/admin/PointsSection'
 import { TeamsSection } from '@/components/admin/TeamsSection'
 import { ErrorScreen } from '@/components/ErrorScreen'
 import { Screen } from '@/components/Screen'
@@ -59,6 +60,7 @@ export function Admin() {
     <Screen title="Admin">
       <ClockSection game={game.data} token={token} hasTeams={teams.length > 0} />
       <JudgingSection game={game.data} teams={teams} token={token} />
+      <PointsSection gameId={gameId} token={token} teams={teams} />
       <TeamsSection teams={teams} gameId={gameId} token={token} />
       <CatalogueSection gameId={gameId} token={token} />
       <Button

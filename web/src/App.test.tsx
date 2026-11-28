@@ -144,7 +144,7 @@ it('Play shows break and error states', async () => {
   }
   mockApi({ 'GET /api/games/g1': () => gameView({ clock }) })
   renderApp(<App />, '/g/g1')
-  expect(await screen.findByText('Break. Next up: Finale')).toBeInTheDocument()
+  expect(await screen.findByText(/Break\. Next up: Finale/)).toBeInTheDocument()
 })
 
 it('Play shows an error state', async () => {

@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import App from '@/App'
@@ -55,6 +55,7 @@ const base = (over: Record<string, unknown> = {}) => ({
   'GET /api/games/g1': () => gameView(),
   'GET /api/games/g1/judging': () => [],
   'GET /api/games/g1/admin': () => ({ teams: [team] }),
+  'GET /api/games/g1/adjustments': () => [],
   ...over,
 })
 
@@ -657,4 +658,119 @@ it('judging log: shows the catalogue item and the price that counts', async () =
   expect(screen.getByText('Counts at £0.50')).toBeInTheDocument()
   expect(screen.getByText('Decided by: Catalogue')).toBeInTheDocument()
   expect(screen.getByText('Model says correct: Matches the answer.')).toBeInTheDocument()
+})
+
+it('points: gives or takes points with a reason and undoes them', async () => {
+  const blue = { ...team, id: 't2', name: 'Blue', color: '#00f', invite_code: 'c2' }
+  let list = [
+    {
+      id: 'a1',
+      team_id: 't1',
+      points: -2,
+      reason: 'Misread tag',
+      created_at: '2026-01-01T12:01:00Z',
+    },
+  ]
+  const calls = mockApi(
+    base({
+      'GET /api/games/g1/admin': () => ({ teams: [team, blue] }),
+      'GET /api/games/g1/adjustments': () => list,
+      'POST /api/games/g1/adjustments': () => {
+        list = [
+          ...list,
+          { ...list[0]!, id: 'a2', team_id: 't2', points: 3, reason: 'Selfie' },
+        ]
+        return jsonResponse(list[1], { status: 201 })
+      },
+      'DELETE /api/games/g1/adjustments/a1': () => new Response(null, { status: 204 }),
+    }),
+  )
+  renderApp(<App />, '/g/g1/admin')
+  const section = await screen.findByRole('region', { name: 'Points' })
+  const history = await within(section).findByRole('list', {
+    name: 'Points given and taken',
+  })
+  expect(history).toHaveTextContent('−2RedMisread tag')
+
+  const send = within(section).getByRole('button', { name: 'Pick a team' })
+  expect(send).toBeDisabled()
+  await userEvent.click(within(section).getByRole('button', { name: 'Blue' }))
+  expect(within(section).getByRole('button', { name: 'Blue' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
+  const fewer = within(section).getByRole('button', { name: 'One fewer' })
+  expect(fewer).toBeDisabled()
+  const more = within(section).getByRole('button', { name: 'One more' })
+  await userEvent.click(more)
+  await userEvent.click(more)
+  await userEvent.click(more)
+  await userEvent.click(fewer)
+  expect(within(section).getByTestId('amount')).toHaveTextContent('3')
+  const give = within(section).getByRole('button', { name: 'Give 3 pts to Blue' })
+  expect(give).toBeDisabled() // no reason yet
+  await userEvent.type(within(section).getByLabelText('Reason'), ' Selfie ')
+  await userEvent.click(give)
+  await waitFor(() => expect(post(calls, '/api/games/g1/adjustments')).toBeDefined())
+  expect(post(calls, '/api/games/g1/adjustments')!.body).toEqual({
+    team_id: 't2',
+    points: 3,
+    reason: 'Selfie',
+  })
+  await waitFor(() => expect(within(section).getByLabelText('Reason')).toHaveValue(''))
+  expect(within(section).getByTestId('amount')).toHaveTextContent('1')
+  expect(await within(history).findByText('Selfie')).toBeInTheDocument()
+
+  await userEvent.click(within(section).getByRole('button', { name: /Take/ }))
+  expect(
+    within(section).getByRole('button', { name: 'Take 1 pt from Blue' }),
+  ).toBeInTheDocument()
+
+  await userEvent.click(
+    within(history).getByRole('button', { name: 'Undo −2 for Red: Misread tag' }),
+  )
+  await waitFor(() =>
+    expect(
+      calls.some(
+        (c) => c.method === 'DELETE' && c.url === '/api/games/g1/adjustments/a1',
+      ),
+    ).toBe(true),
+  )
+})
+
+it('points: takes points, caps the amount and shows list errors', async () => {
+  const calls = mockApi(
+    base({
+      'GET /api/games/g1/adjustments': () =>
+        jsonResponse({ detail: 'No list.' }, { status: 500 }),
+      'POST /api/games/g1/adjustments': () => jsonResponse({}, { status: 201 }),
+    }),
+  )
+  renderApp(<App />, '/g/g1/admin')
+  const section = await screen.findByRole('region', { name: 'Points' })
+  expect(await within(section).findByRole('alert')).toHaveTextContent('No list.')
+  await userEvent.click(within(section).getByRole('button', { name: 'Red' }))
+  await userEvent.click(within(section).getByRole('button', { name: /Take/ }))
+  const more = within(section).getByRole('button', { name: 'One more' })
+  for (let i = 0; i < 49; i++) fireEvent.click(more)
+  expect(more).toBeDisabled()
+  await userEvent.type(within(section).getByLabelText('Reason'), 'Cheated')
+  fireEvent.submit(within(section).getByLabelText('Reason').closest('form')!)
+  await waitFor(() => expect(post(calls, '/api/games/g1/adjustments')).toBeDefined())
+  expect(post(calls, '/api/games/g1/adjustments')!.body).toMatchObject({ points: -50 })
+})
+
+it('points: hidden without teams; an empty form does not send', async () => {
+  mockApi(base({ 'GET /api/games/g1/admin': () => ({ teams: [] }) }))
+  renderApp(<App />, '/g/g1/admin')
+  await screen.findByRole('button', { name: 'Start Warm-up' })
+  expect(screen.queryByRole('region', { name: 'Points' })).not.toBeInTheDocument()
+})
+
+it('points: submitting without a team or reason does nothing', async () => {
+  const calls = mockApi(base())
+  renderApp(<App />, '/g/g1/admin')
+  const section = await screen.findByRole('region', { name: 'Points' })
+  fireEvent.submit(within(section).getByLabelText('Reason').closest('form')!)
+  expect(post(calls, '/api/games/g1/adjustments')).toBeUndefined()
 })

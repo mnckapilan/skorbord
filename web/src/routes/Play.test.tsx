@@ -111,26 +111,38 @@ it('shows plain Done rows without a session', async () => {
   expect(screen.queryByText(/Your team/)).not.toBeInTheDocument()
 })
 
-it('shows the break banner without an action', async () => {
+it('shows the break banner, with the answers so far, without an action', async () => {
   mockApi({
     'GET /api/games/g1': () => game(clock({ phase: 'break', next_round_id: 'r2' })),
   })
   renderApp(<App />, '/g/g1')
-  expect(await screen.findByText('Break. Next up: Finale')).toBeInTheDocument()
+  expect(await screen.findByText(/Break\. Next up: Finale/)).toBeInTheDocument()
+  expect(screen.getByRole('link', { name: 'See the answers so far' })).toHaveAttribute(
+    'href',
+    '/g/g1/results',
+  )
   expect(screen.queryByRole('link', { name: /^Open/ })).not.toBeInTheDocument()
   expect(screen.getByRole('link', { name: /Warm-up/ })).toBeInTheDocument()
   expect(screen.queryByRole('link', { name: /Finale/ })).not.toBeInTheDocument()
 })
 
-it('links to the board when the game is over', async () => {
+it('names the winner and leads to the results when the game is over', async () => {
   mockApi({
     'GET /api/games/g1': () => game(clock({ phase: 'finished', next_round_id: null })),
+    'GET /api/games/g1/leaderboard': () => ({
+      teams: [
+        { team_id: 't1', name: 'Red', color: '#f00', points: 9, rank: 1 },
+        { team_id: 't2', name: 'Blue', color: '#00f', points: 4, rank: 2 },
+      ],
+      challenges: [],
+    }),
   })
   renderApp(<App />, '/g/g1')
-  expect(await screen.findByText(/Game over/)).toBeInTheDocument()
-  expect(screen.getByRole('link', { name: 'See the board' })).toHaveAttribute(
+  expect(await screen.findByText('Red wins!')).toBeInTheDocument()
+  expect(screen.getByText('Game over')).toBeInTheDocument()
+  expect(screen.getByRole('link', { name: 'See the results' })).toHaveAttribute(
     'href',
-    '/g/g1/board',
+    '/g/g1/results',
   )
   expect(screen.getAllByRole('link', { name: /Done/ })).toHaveLength(3)
 })

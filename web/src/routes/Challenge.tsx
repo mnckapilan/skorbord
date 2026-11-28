@@ -10,6 +10,7 @@ import { HintBox } from '@/components/HintBox'
 import { KindIcon } from '@/components/KindIcon'
 import { OtherTeams } from '@/components/OtherTeams'
 import { PhotoAnswer } from '@/components/PhotoAnswer'
+import { ChallengeAnswers } from '@/components/recap/ChallengeAnswers'
 import { Screen } from '@/components/Screen'
 import { StickyBar } from '@/components/StickyBar'
 import { Button } from '@/components/ui/button'
@@ -23,6 +24,7 @@ import {
   isPlayable,
   photoLabels,
   pointsFor,
+  roundStatus,
   takesPhoto,
   takesTag,
 } from '@/lib/challenges'
@@ -75,6 +77,14 @@ export function Challenge() {
   const failed = answered?.result === 'incorrect' || answered?.result === 'retake'
   const showForm = ready && (!answered || (answered.can_change && (editing || failed)))
   const offerChange = ready && answered?.can_change === true && !showForm
+
+  const otherTeams = (
+    <OtherTeams
+      teams={game.data.teams}
+      answers={answers.get(challenge.id) ?? []}
+      myTeamId={mine?.teamId ?? null}
+    />
+  )
 
   const onSubmit = (e: SubmitEvent<HTMLFormElement>) => {
     e.preventDefault()
@@ -169,7 +179,11 @@ export function Challenge() {
       {answered && !showForm ? null : !isPlayable(challenge) ? (
         <ChallengeStub kind={challenge.kind} />
       ) : !open ? (
-        <p>This challenge isn&apos;t open.</p>
+        <p>
+          {roundStatus(game.data, round.id) === 'done'
+            ? 'This round is over.'
+            : "This challenge isn't open."}
+        </p>
       ) : mine === null ? (
         <p>Open your team&apos;s join link on this phone to answer.</p>
       ) : photo ? (
@@ -237,11 +251,16 @@ export function Challenge() {
         )
       )}
 
-      <OtherTeams
-        teams={game.data.teams}
-        answers={answers.get(challenge.id) ?? []}
-        myTeamId={mine?.teamId ?? null}
-      />
+      {roundStatus(game.data, round.id) === 'done' ? (
+        <ChallengeAnswers
+          game={game.data}
+          challengeId={challenge.id}
+          myTeamId={mine?.teamId ?? null}
+          fallback={otherTeams}
+        />
+      ) : (
+        otherTeams
+      )}
 
       {showForm && !photo && (
         <StickyBar aboveTabs>

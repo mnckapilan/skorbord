@@ -1,5 +1,6 @@
 import { queryOptions } from '@tanstack/react-query'
 import {
+  fetchAdjustments,
   fetchAdmin,
   fetchCatalogueStatus,
   fetchGallery,
@@ -10,6 +11,7 @@ import {
   fetchMe,
   fetchMyHints,
   fetchMySubmissions,
+  fetchRecap,
   searchCatalogue,
 } from './api'
 
@@ -79,5 +81,19 @@ export const galleryQuery = (gameId: string) =>
   queryOptions({
     queryKey: ['gallery', gameId],
     queryFn: () => fetchGallery(gameId),
+    retry: false,
+  })
+
+/** Answers and every team's entries for the rounds that are over. */
+export const recapQuery = (gameId: string) =>
+  queryOptions({
+    queryKey: ['recap', gameId],
+    queryFn: () => fetchRecap(gameId),
+  })
+
+export const adjustmentsQuery = (gameId: string, token: string) =>
+  queryOptions({
+    queryKey: ['admin', gameId, token, 'adjustments'],
+    queryFn: () => fetchAdjustments(gameId, token),
     retry: false,
   })

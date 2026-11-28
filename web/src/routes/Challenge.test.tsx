@@ -133,6 +133,68 @@ it('shows the server detail when a teammate answered first, then their answer', 
   expect(screen.getByText('✗ Wrong')).toBeInTheDocument()
 })
 
+it('shows the answer and every team once the round is over', async () => {
+  setSession(session)
+  const finished = { ...playing, phase: 'finished', next_round_id: null }
+  mockApi({
+    'GET /api/games/g1': () => game(finished),
+    'GET /api/me/submissions': () => [sub('q1', 'correct', 2, 'Aisle 7')],
+    'GET /api/games/g1/recap': () => ({
+      rounds: [
+        {
+          round_id: 'r1',
+          challenges: [
+            {
+              challenge_id: 'q1',
+              answer: 'Aisle 7',
+              answer_item: 'BILLY Bookcase · £55.00',
+              hint: null,
+              entries: [
+                {
+                  team_id: 't1',
+                  player_name: 'Bo',
+                  answer: 'Aisle 7',
+                  photo_urls: [],
+                  result: 'correct',
+                  points: 2,
+                  attempts: 1,
+                  hint: false,
+                  created_at: '2026-01-01T12:01:00Z',
+                },
+              ],
+            },
+          ],
+        },
+      ],
+      adjustments: [],
+      photos: true,
+    }),
+  })
+  renderApp(<App />, '/g/g1/c/q1')
+  const answers = await screen.findByRole('region', { name: 'Answers' })
+  expect(within(answers).getByText('BILLY Bookcase · £55.00')).toBeInTheDocument()
+  const rows = within(answers).getAllByRole('listitem')
+  expect(rows[0]).toHaveAttribute('aria-current', 'true')
+  expect(rows.map((r) => r.textContent)).toEqual([
+    'Red✓ Correct +2“Aisle 7”By Bo',
+    'BlueNo answer',
+    'GreenNo answer',
+    'PinkNo answer',
+  ])
+  expect(screen.queryByRole('heading', { name: 'Other teams' })).not.toBeInTheDocument()
+})
+
+it('keeps the plain other-teams list until the answers load, or for a missing one', async () => {
+  const finished = { ...playing, phase: 'finished', next_round_id: null }
+  mockApi({
+    'GET /api/games/g1': () => game(finished),
+    'GET /api/games/g1/recap': () => ({ rounds: [], adjustments: [], photos: true }),
+  })
+  renderApp(<App />, '/g/g1/c/q2')
+  expect(await screen.findByRole('heading', { name: 'Other teams' })).toBeInTheDocument()
+  expect(screen.queryByRole('region', { name: 'Answers' })).not.toBeInTheDocument()
+})
+
 it('is read-only for non-players', async () => {
   mockApi({ 'GET /api/games/g1': () => game() })
   renderApp(<App />, '/g/g1/c/q1')

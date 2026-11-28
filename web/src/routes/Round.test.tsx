@@ -131,6 +131,10 @@ it('reviews a finished round as Done and closed', async () => {
   expect(screen.queryByText('Closed')).not.toBeInTheDocument()
   expect(screen.getAllByText(/\d pts?$/)[0]!.parentElement).toHaveClass('opacity-60')
   expect(screen.queryByText(/Your team/)).not.toBeInTheDocument()
+  expect(screen.getByRole('link', { name: 'See the answers' })).toHaveAttribute(
+    'href',
+    '/g/g1/results#round-r1',
+  )
 })
 
 it('badges checking and host-check answers on the cards', async () => {

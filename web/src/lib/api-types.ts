@@ -224,6 +224,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/games/{game_id}/recap": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Recap
+         * @description The answers and every team's entries, for the rounds that are over (photos once the
+         *     game is). A round still running, or not started, is never in it.
+         */
+        get: operations["get_recap_api_games__game_id__recap_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/games/{game_id}/leaderboard": {
         parameters: {
             query?: never;
@@ -361,6 +382,44 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/games/{game_id}/adjustments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Adjustments */
+        get: operations["list_adjustments_api_games__game_id__adjustments_get"];
+        put?: never;
+        /**
+         * Add Adjustment
+         * @description Give a team points (or take them, with negative points), any time, with a reason.
+         */
+        post: operations["add_adjustment_api_games__game_id__adjustments_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/games/{game_id}/adjustments/{adjustment_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Adjustment */
+        delete: operations["delete_adjustment_api_games__game_id__adjustments__adjustment_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/games/{game_id}/rounds/next": {
         parameters: {
             query?: never;
@@ -492,6 +551,38 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * AdjustBody
+         * @description Points the host gives (positive) or takes (negative) from a team, with a reason everyone
+         *     sees in the results.
+         */
+        AdjustBody: {
+            /** Team Id */
+            team_id: string;
+            /** Points */
+            points: number;
+            /** Reason */
+            reason: string;
+        };
+        /**
+         * Adjustment
+         * @description Points the host gave or took, and why. Public: the reason shows in the results.
+         */
+        Adjustment: {
+            /** Id */
+            id: string;
+            /** Team Id */
+            team_id: string;
+            /** Points */
+            points: number;
+            /** Reason */
+            reason: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
         /** AdminTeam */
         AdminTeam: {
             /** Id */
@@ -910,6 +1001,83 @@ export interface components {
             /** Challenges */
             challenges: components["schemas"]["PublicChallenge"][];
         };
+        /**
+         * Recap
+         * @description Answers and every team's entries for the rounds that are over, in game order.
+         */
+        Recap: {
+            /** Rounds */
+            rounds: components["schemas"]["RecapRound"][];
+            /** Adjustments */
+            adjustments: components["schemas"]["Adjustment"][];
+            /** Photos */
+            photos: boolean;
+        };
+        /** RecapChallenge */
+        RecapChallenge: {
+            /** Challenge Id */
+            challenge_id: string;
+            /** Answer */
+            answer: string | null;
+            /** Answer Item */
+            answer_item?: string | null;
+            /** Hint */
+            hint?: string | null;
+            /** Entries */
+            entries: components["schemas"]["RecapEntry"][];
+        };
+        /**
+         * RecapEntry
+         * @description One team's answer to a challenge, revealed once its round is over.
+         */
+        RecapEntry: {
+            /** Team Id */
+            team_id: string;
+            /** Player Name */
+            player_name: string;
+            /** Answer */
+            answer: string | null;
+            /**
+             * Photo Urls
+             * @default []
+             */
+            photo_urls: string[];
+            /** Found */
+            found?: string | null;
+            /** Value */
+            value?: number | null;
+            /** Off By */
+            off_by?: number | null;
+            /**
+             * Result
+             * @enum {string}
+             */
+            result: "correct" | "incorrect" | "checking" | "review" | "retake" | "pending" | "hidden";
+            /** Points */
+            points: number;
+            /**
+             * Attempts
+             * @default 1
+             */
+            attempts: number;
+            /**
+             * Hint
+             * @default false
+             */
+            hint: boolean;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /** RecapRound */
+        RecapRound: {
+            /** Round Id */
+            round_id: string;
+            /** Challenges */
+            challenges: components["schemas"]["RecapChallenge"][];
+        };
         /** ReviewBody */
         ReviewBody: {
             /**
@@ -985,6 +1153,11 @@ export interface components {
              * @default 0
              */
             hint_points: number;
+            /**
+             * Adjust Points
+             * @default 0
+             */
+            adjust_points: number;
             /** Rank */
             rank: number;
         };
@@ -1434,6 +1607,37 @@ export interface operations {
             };
         };
     };
+    get_recap_api_games__game_id__recap_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                game_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Recap"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_leaderboard_api_games__game_id__leaderboard_get: {
         parameters: {
             query?: never;
@@ -1730,6 +1934,108 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["JudgedAnswer"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_adjustments_api_games__game_id__adjustments_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-admin-token"?: string | null;
+            };
+            path: {
+                game_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Adjustment"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_adjustment_api_games__game_id__adjustments_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-admin-token"?: string | null;
+            };
+            path: {
+                game_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdjustBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Adjustment"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_adjustment_api_games__game_id__adjustments__adjustment_id__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-admin-token"?: string | null;
+            };
+            path: {
+                adjustment_id: string;
+                game_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

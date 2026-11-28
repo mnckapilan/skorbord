@@ -89,9 +89,9 @@ it('shows every photo by challenge once the game is over', async () => {
   ).toBeInTheDocument()
   expect(within(section).getAllByText("Didn't count")).toHaveLength(1)
   expect(screen.getByRole('heading', { name: 'old' })).toBeInTheDocument()
-  expect(screen.getByRole('link', { name: 'Back to Play' })).toHaveAttribute(
+  expect(screen.getByRole('link', { name: 'Back to Results' })).toHaveAttribute(
     'href',
-    '/g/g1',
+    '/g/g1/results',
   )
 })
 

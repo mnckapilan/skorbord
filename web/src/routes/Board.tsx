@@ -43,6 +43,14 @@ export function Board() {
                     {t.hint_points > 0 && (
                       <span className="text-xs">−{t.hint_points} for hints</span>
                     )}
+                    {t.adjust_points !== 0 && (
+                      <span className="text-xs">
+                        {t.adjust_points > 0
+                          ? `+${t.adjust_points}`
+                          : `−${-t.adjust_points}`}{' '}
+                        from the host
+                      </span>
+                    )}
                   </span>
                 </CardHeader>
                 {players.length > 0 && (

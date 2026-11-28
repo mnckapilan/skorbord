@@ -11,15 +11,8 @@ import type {
   TeamAnswer,
   TeamView,
 } from '@/lib/api'
-import { answerStatus, isPlayable, pointsFor } from '@/lib/challenges'
+import { TONE, answerStatus, isPlayable, pointsFor } from '@/lib/challenges'
 import { cn } from '@/lib/utils'
-
-const TONE = {
-  good: 'bg-green-300',
-  bad: 'bg-red-200',
-  warn: 'bg-orange-300',
-  neutral: 'bg-secondary-background',
-} as const
 
 /** Your team's answer in a word or two: Saved, Checking…, ✓ Correct, ✓ Valid, ✗ Wrong… */
 export function StatusBadge({

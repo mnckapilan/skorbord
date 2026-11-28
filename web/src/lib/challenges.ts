@@ -129,6 +129,14 @@ export function numberedChallenges(round: PublicRound, submissions: MySubmission
 }
 
 export type Tone = 'good' | 'bad' | 'neutral' | 'warn'
+
+/** Badge colours for each tone. */
+export const TONE: Record<Tone, string> = {
+  good: 'bg-green-300',
+  bad: 'bg-red-200',
+  warn: 'bg-orange-300',
+  neutral: 'bg-secondary-background',
+}
 export type AnswerStatus = { label: string; tone: Tone; busy?: boolean }
 
 /**
@@ -138,7 +146,7 @@ export type AnswerStatus = { label: string; tone: Tone; busy?: boolean }
  */
 export function answerStatus(
   challenge: PublicChallenge,
-  submission: MySubmission,
+  submission: Pick<MySubmission, 'result' | 'points'>,
 ): AnswerStatus {
   const hunt = challenge.type === 'price_hunt'
   switch (submission.result) {

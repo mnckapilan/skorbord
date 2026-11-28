@@ -26,6 +26,11 @@ export type ReviewDecision = Schemas['ReviewBody']['decision']
 export type Gallery = Schemas['Gallery']
 export type GalleryPhoto = Schemas['GalleryPhoto']
 export type TakenHint = Schemas['TakenHint']
+export type Recap = Schemas['Recap']
+export type RecapRound = Schemas['RecapRound']
+export type RecapChallenge = Schemas['RecapChallenge']
+export type RecapEntry = Schemas['RecapEntry']
+export type Adjustment = Schemas['Adjustment']
 
 export class ApiError extends Error {
   readonly status: number
@@ -171,6 +176,17 @@ export const reviewSubmission = (
   )
 
 export const fetchGallery = (gameId: string) => getJSON<Gallery>(`${g(gameId)}/gallery`)
+export const fetchRecap = (gameId: string) => getJSON<Recap>(`${g(gameId)}/recap`)
+
+export const fetchAdjustments = (gameId: string, token: string) =>
+  getJSON<Adjustment[]>(`${g(gameId)}/adjustments`, admin(token))
+export const addAdjustment = (
+  gameId: string,
+  token: string,
+  body: { team_id: string; points: number; reason: string },
+) => postJSON<Adjustment>(`${g(gameId)}/adjustments`, body, admin(token))
+export const deleteAdjustment = (gameId: string, token: string, adjustmentId: string) =>
+  del(`${g(gameId)}/adjustments/${encodeURIComponent(adjustmentId)}`, admin(token))
 
 /**
  * Upload a photo answer: one photo per photo the challenge asks for, in order. Uses
