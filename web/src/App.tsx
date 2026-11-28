@@ -1,8 +1,12 @@
 import { Route, Routes } from 'react-router-dom'
-import { TabBar } from '@/components/TabBar'
+import { GameLayout } from '@/components/GameLayout'
 import { Toaster } from '@/components/ui/toast'
 import { useLiveUpdates } from '@/lib/live'
+import { Admin } from '@/routes/Admin'
 import { Board } from '@/routes/Board'
+import { Home } from '@/routes/Home'
+import { Join } from '@/routes/Join'
+import { NewGame } from '@/routes/NewGame'
 import { Play } from '@/routes/Play'
 import { Team } from '@/routes/Team'
 
@@ -11,11 +15,16 @@ export default function App() {
   return (
     <Toaster>
       <Routes>
-        <Route path="/" element={<Play />} />
-        <Route path="/board" element={<Board />} />
-        <Route path="/team" element={<Team />} />
+        <Route path="/" element={<Home />} />
+        <Route path="/new" element={<NewGame />} />
+        <Route path="/join/:invite" element={<Join />} />
+        <Route path="/g/:gameId" element={<GameLayout />}>
+          <Route index element={<Play />} />
+          <Route path="team" element={<Team />} />
+          <Route path="board" element={<Board />} />
+          <Route path="admin" element={<Admin />} />
+        </Route>
       </Routes>
-      <TabBar />
     </Toaster>
   )
 }
