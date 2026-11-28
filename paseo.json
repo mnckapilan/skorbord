@@ -1,0 +1,31 @@
+{
+  "worktree": {
+    "setup": ["make install"]
+  },
+  "scripts": {
+    "api": {
+      "type": "service",
+      "command": "make dev-api HOST=\"$HOST\" API_PORT=\"$PASEO_PORT\""
+    },
+    "web": {
+      "type": "service",
+      "command": "make dev-web HOST=\"$HOST\" WEB_PORT=\"$PASEO_PORT\" API_PORT=\"$PASEO_SERVICE_API_PORT\""
+    },
+    "check": { "command": "make check" },
+    "test": { "command": "make test" },
+    "fix": { "command": "make fix" },
+    "api-types": { "command": "make api-types" },
+    "reset-data": { "command": "make reset-data" }
+  },
+  "metadataGeneration": {
+    "branchName": {
+      "instructions": "Short kebab-case branch name prefixed with the change type, e.g. feat/join-flow, fix/sse-reconnect, chore/deps."
+    },
+    "commitMessage": {
+      "instructions": "Conventional Commits with a scope (backend, web, infra, ci, game), e.g. 'feat(web): add join screen'. Imperative subject under 72 chars; body explains why when it isn't obvious."
+    },
+    "pullRequest": {
+      "instructions": "Lead with a one-paragraph summary of what changed and why. Then a 'Test plan' section listing what was run (make check, manual checks on a phone-sized viewport). Call out any API model changes (api-types regenerated), DB migrations, or .railway/railway.ts changes explicitly."
+    }
+  }
+}

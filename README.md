@@ -34,13 +34,31 @@ make dev-api    # terminal 1: API on :8000
 make dev-web    # terminal 2: app on :5173, proxies /api to :8000
 ```
 
-Open the Vite URL on your phone (same Wi-Fi) with `pnpm dev --host` for real-device testing.
+To test on a phone on the same Wi-Fi, run `make dev-web HOST=0.0.0.0` and open the printed
+Network URL. Ports can be changed with `API_PORT=` / `WEB_PORT=`.
+
+### With Paseo
+
+`paseo.json` defines everything Paseo needs to run agents on this repo in parallel worktrees:
+
+- **Worktree setup** runs `make install`. Each worktree gets its own `.venv`, `node_modules` and
+  `backend/data/`, so test data never collides.
+- **Services** `api` and `web` get their own ports per worktree. `web` proxies to its worktree's
+  `api` automatically.
+- **Commands** `check`, `test`, `fix`, `api-types` and `reset-data` can be started from any
+  agent.
+- Branch names, commit messages and PR descriptions follow the repo conventions.
+
+Agent instructions live in [`CLAUDE.md`](CLAUDE.md). `AGENTS.md` is a symlink to it for other
+agents.
 
 ## Everyday commands
 
 ```sh
 make check            # everything CI runs: lint, types, tests, API contract
+make fix              # auto-fix lint and formatting
 make test             # unit tests only
+make reset-data       # wipe the local dev database and photos
 make api-types        # regenerate web/src/lib/api-types.ts after changing API models
 make docker           # build + run the production image locally
 ```

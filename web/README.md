@@ -22,8 +22,8 @@ Requires Node >= 22 and pnpm.
 
 ## Backend proxy
 
-`vite.config.ts` proxies `/api` and `/photos` to `http://localhost:8000` (the FastAPI backend), so
-the app always uses relative URLs. In production FastAPI serves `dist/` itself. The service worker
+`vite.config.ts` proxies `/api` and `/photos` to the FastAPI backend at `$API_URL` (default
+`http://127.0.0.1:8000`), so the app always uses relative URLs. `make dev-web API_PORT=...` sets it. In production FastAPI serves `dist/` itself. The service worker
 precaches the app shell only; `/api` and `/photos` are excluded from navigation fallback and are
 never runtime-cached.
 
@@ -39,7 +39,8 @@ neobrutalism has no `sonner`; its toast is `toast` (`<Toaster>` + `toast.add(...
 
 ## Regenerate API types
 
-With the backend running:
+Preferred, with no server needed (from the repo root): `make api-types`. CI fails if the
+committed file is stale. Or, with the backend running:
 
 ```sh
 pnpm gen:api

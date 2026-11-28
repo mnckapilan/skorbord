@@ -11,20 +11,20 @@
 // volume holding the game database and photos. Never remove `data`.
 import { defineRailway, preserve, project, service, volume } from "railway/iac";
 
-// EU West (Amsterdam), closest to the UK. The service and its volume share a region.
-const VOLUME_REGION = "europe-west4";
-const SERVICE_REGION = "europe-west4-drams3a"; // Railway's deploy-region ID for the same place
+// EU West (Amsterdam), closest to the UK. The service and its volume must share this region:
+// changing it moves the volume, which the plan marks as destructive.
+const REGION = "europe-west4-drams3a";
 
 export default defineRailway(() => {
   // SQLite database + uploaded photos.
-  const data = volume("skorbord-data", { region: VOLUME_REGION, sizeMB: 1024 });
+  const data = volume("skorbord-data", { region: REGION, sizeMB: 1024 });
 
   const app = service("skorbord", {
     build: { builder: "DOCKERFILE", dockerfilePath: "Dockerfile" },
     healthcheck: "/api/health",
     healthcheckTimeout: 60,
     // Must stay 1: the SSE broker is in-process and SQLite lives on one volume.
-    replicas: { [SERVICE_REGION]: 1 },
+    replicas: { [REGION]: 1 },
     volumeMounts: { "/data": data },
     env: {
       // Set once out-of-band (`railway variables`) and kept here by reference.

@@ -13,6 +13,11 @@ uv run mypy                                      # strict, src + tests
 ```
 
 OpenAPI schema: `GET /openapi.json`. Run a single uvicorn worker (SSE broker is in-memory).
+After changing any API model, run `make api-types` from the repo root so the frontend types
+stay in sync (CI checks this).
+
+Schema changes: append a new SQL string to `MIGRATIONS` in `db.py`. Never edit an existing
+one, because production databases have already applied it.
 
 ## Environment variables
 

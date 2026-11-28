@@ -5,7 +5,8 @@ import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
 
-const backend = 'http://localhost:8000'
+// Where the dev server proxies /api and /photos. Override for parallel worktrees (see paseo.json).
+const backend = process.env.API_URL ?? 'http://127.0.0.1:8000'
 
 export default defineConfig({
   plugins: [

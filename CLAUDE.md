@@ -1,0 +1,110 @@
+# Skorbord: agent guide
+
+Mobile-only web app for a one-off team game (12 players, 3 teams of 4, about 90 minutes, played
+in a store). Players join on their phones, submit answers and photos, an admin approves them,
+and everyone follows a live leaderboard. Live at https://skorbord-production-384aa4de.up.railway.app.
+
+## Architecture rules (don't break these)
+
+1. **Game content is code.** Teams, rounds, challenges and answers live in
+   `backend/src/skorbord/game.py`, validated by the Pydantic models in `schema.py` at startup.
+   The database never stores content, only stable string IDs. Never rename a challenge ID once
+   a game has started.
+2. **The DB stores only what happens during the game:** players, submissions, key/value `state`.
+   Schema changes are **new** entries appended to the migrations list in `db.py` (uses
+   `PRAGMA user_version`). Never edit an existing migration.
+3. **Everything else is derived.** Scores, leaderboard, progress and recap are computed from
+   content + DB on each request. Never store a score.
+4. **The server is the only authority** on time (deadlines, who was first), scoring and what each
+   viewer may see. Answers and team codes must never reach players: `Game.public()` strips
+   them and tests prove it. Keep it that way for every new endpoint.
+5. **Live updates = ping + refetch.** Mutations call `broker.publish()`. Clients get an SSE
+   `changed` event and TanStack Query refetches (`web/src/lib/live.ts`). Don't push data over SSE.
+6. **No real logins.** Name plus team code gives a random token kept on the phone. Admin is one
+   `ADMIN_KEY`.
+7. **One process, one disk.** Single uvicorn worker (the SSE broker is in-memory), SQLite plus
+   photos on one Railway volume at `/data`. Never add replicas or workers.
+
+## Layout
+
+```
+backend/src/skorbord/   app.py (factory + lifespan), api.py (/api routes), schema.py (content
+                        models), game.py (content), db.py (sqlite + migrations), events.py
+                        (SSE broker), settings.py (env)
+backend/tests/          pytest; fixtures in conftest.py (tmp DATA_DIR, TestClient)
+web/src/                routes/ (screens), components/ (app components), components/ui/
+                        (vendored shadcn + neobrutalism), lib/ (api, live updates, queries)
+.railway/railway.ts     Railway infrastructure as code
+.github/workflows/ci.yml  CI + deploy
+```
+
+## Commands
+
+Run everything through `make` from the repo root (`make help` lists them all):
+
+- `make install`: uv sync + pnpm install
+- `make dev-api` / `make dev-web`: dev servers. Ports via `API_PORT` / `WEB_PORT`. Vite proxies
+  `/api` and `/photos` to `API_PORT`.
+- `make check`: **run before saying you're done.** Lint, format, types, tests, API contract
+  (same as CI).
+- `make fix`: auto-fix lint and formatting
+- `make api-types`: regenerate `web/src/lib/api-types.ts` after changing any API/Pydantic model
+  (CI fails if it's stale). Never hand-edit that file.
+- `make reset-data`: wipe the local dev DB and photos
+
+Paseo users: `paseo.json` defines `api` and `web` services with per-worktree ports.
+
+## Conventions
+
+**Backend (Python 3.13, uv):**
+- Use `uv` only, never pip.
+- Ruff with line length 100. mypy strict over `src` and tests.
+- Pydantic models are frozen.
+- Every endpoint gets a typed `response_model`, because the frontend types are generated from
+  OpenAPI.
+- Tests use the `client` fixture. Coverage is 100%; keep it there.
+- pytest turns warnings into errors.
+
+**Frontend (pnpm, React 19, TypeScript strict):**
+- Server data goes through TanStack Query: define `queryOptions` in `lib/queries.ts` (e.g.
+  `gameQuery`) on top of the typed helpers in `lib/api.ts`. No ad-hoc `fetch` in components.
+- Tests use Vitest + Testing Library. Mock `fetch`/`EventSource` (see `src/test/`).
+
+**Mobile-only UI (neobrutalism):**
+- Tap targets at least 56px (`Button` default is `h-14`).
+- One primary action per screen, in a bottom sticky bar.
+- No hover-only states.
+- Inputs at least 16px (stops iOS zoom); `inputMode="decimal"` for prices.
+- Respect `env(safe-area-inset-bottom)`.
+- Add components with `pnpm dlx shadcn@latest add https://neobrutalism.dev/r/<name>.json`, then
+  re-apply our tweaks (3px borders, `:active` press effect, larger sizes).
+- There is no Sonner. Use the neobrutalism `toast`.
+
+**Commits:** Conventional Commits with a scope (`backend`, `web`, `infra`, `ci`, `game`).
+
+## Gotchas
+
+- **TypeScript is pinned to 6.x.** typescript-eslint and openapi-typescript break on TS 7, and
+  Dependabot is told to skip that major version.
+- **PWA:** the service worker precaches the app shell only. Never runtime-cache `/api` or
+  `/photos`. It's off in dev, so test installs against a production build.
+- **Photos (not built yet):** resize on the phone before upload (about 1600px JPEG, quality
+  0.7) and store under `DATA_DIR/photos`, served at `/photos/*`.
+- **Vite 8** allows one dev server per checkout. Use a separate worktree for a parallel stack.
+- **npm 12** blocks install scripts. The Railway CLI needs
+  `npm i -g @railway/cli --allow-scripts=@railway/cli`.
+
+## Deploy and infrastructure
+
+- **Deploys:** every push to `main` that passes CI deploys automatically (the `deploy` job runs
+  `railway up` with the `RAILWAY_TOKEN` on the GitHub `production` environment). Don't push to
+  `main` unless asked. Use branches and PRs.
+- **Infrastructure changes:** edit `.railway/railway.ts`, run `railway config plan`, and get the
+  user's OK before `railway config apply`.
+  - Apply **deletes anything missing from the file, including the volume holding the game
+    data.**
+  - Never apply a plan that destroys `skorbord-data`.
+  - The service and volume both stay in `europe-west4-drams3a`. A region change moves the
+    volume, which the plan marks as destructive.
+- **Secrets:** `ADMIN_KEY` is set on Railway (`preserve()` in IaC) and kept in the user's macOS
+  Keychain (`skorbord-admin-key`). Never print, log or commit it.

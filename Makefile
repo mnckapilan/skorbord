@@ -1,6 +1,13 @@
 # Common tasks. Run `make help` for a list.
-.PHONY: help install dev-api dev-web lint test check api-types check-api-types docker
+# Ports are overridable so several worktrees can run side by side (see paseo.json):
+#   make dev-api API_PORT=8100
+#   make dev-web WEB_PORT=5200 API_PORT=8100
+#   make dev-web HOST=0.0.0.0        # reachable from a phone on the same Wi-Fi
+.PHONY: help install dev-api dev-web lint fix test check api-types check-api-types reset-data docker
 
+HOST ?= 127.0.0.1
+API_PORT ?= 8000
+WEB_PORT ?= 5173
 OPENAPI_JSON := $(CURDIR)/web/openapi.json
 
 help: ## Show this help
@@ -10,15 +17,19 @@ install: ## Install backend and web dependencies
 	cd backend && uv sync
 	cd web && pnpm install
 
-dev-api: ## Run the API with reload on :8000
-	cd backend && uv run uvicorn skorbord.app:app --reload --port 8000
+dev-api: ## Run the API with reload (HOST, API_PORT)
+	cd backend && uv run uvicorn skorbord.app:app --reload --host $(HOST) --port $(API_PORT)
 
-dev-web: ## Run the Vite dev server (proxies /api to :8000)
-	cd web && pnpm dev
+dev-web: ## Run the Vite dev server, proxying /api to API_PORT (HOST, WEB_PORT, API_PORT)
+	cd web && API_URL=http://127.0.0.1:$(API_PORT) pnpm dev --host $(HOST) --port $(WEB_PORT) --strictPort
 
 lint: ## Lint, format-check and typecheck everything
 	cd backend && uv run ruff check . && uv run ruff format --check . && uv run mypy
 	cd web && pnpm lint && pnpm format:check && pnpm typecheck
+
+fix: ## Auto-fix lint and formatting everywhere
+	cd backend && uv run ruff check --fix . && uv run ruff format .
+	cd web && pnpm lint --fix && pnpm format
 
 test: ## Run all unit tests
 	cd backend && uv run pytest -q
@@ -34,6 +45,9 @@ api-types: ## Regenerate web/src/lib/api-types.ts from the backend schema
 check-api-types: api-types ## Fail if generated API types are stale
 	git diff --exit-code -- web/src/lib/api-types.ts || \
 	  (echo "API types are stale: run 'make api-types' and commit." && exit 1)
+
+reset-data: ## Delete the local dev database and photos (backend/data)
+	rm -rf backend/data
 
 docker: ## Build and run the production image on :8000
 	docker build -t skorbord .
