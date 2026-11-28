@@ -203,13 +203,26 @@ def test_leaderboard_ranks_and_scored_teams(client: TestClient) -> None:
         ("Blues", 1, 1),
         ("Reds", 0, 2),
     ]
-    by_challenge = {c["challenge_id"]: c["scored_team_ids"] for c in board["challenges"]}
-    assert by_challenge[QUIZ] == [w.blue["id"]]
+    w.submit(w.ann, QUIZ, "wrong")
+    board = w.board()
+    by_challenge = {c["challenge_id"]: c["answers"] for c in board["challenges"]}
+    assert by_challenge[QUIZ] == [
+        {"team_id": w.blue["id"], "result": "correct", "points": 1},
+        {"team_id": w.red["id"], "result": "incorrect", "points": 0},
+    ]
     assert by_challenge[GUESS] == []
 
 
 def test_leaderboard_unknown_game_404(client: TestClient) -> None:
     assert client.get("/api/games/nope/leaderboard").status_code == 404
+
+
+def _keys(node: object) -> set[str]:
+    if isinstance(node, dict):
+        return {k for k, v in node.items() for k in (k, *_keys(v))}
+    if isinstance(node, list):
+        return {k for v in node for k in _keys(v)}
+    return set()
 
 
 def test_leaderboard_is_public_and_has_no_answers(client: TestClient) -> None:
@@ -222,5 +235,6 @@ def test_leaderboard_is_public_and_has_no_answers(client: TestClient) -> None:
     for blob in (text, game_text):
         for secret in secrets:
             assert secret not in blob
-    assert "answer" not in text
+    keys = _keys(client.get(f"{w.game.path}/leaderboard").json())
+    assert "answer" not in keys  # teams that answered are listed, the answer text never is
     assert "accepted" not in game_text
