@@ -14,6 +14,9 @@ How to edit:
     matches score. `criteria` (optional, private) is extra guidance for the judge, e.g.
     "any answer naming aisle 7 counts; the aisle number matters". Both stay out of the
     public view, like the answer.
+  * Photo challenges (`first_correct` / `best_by_deadline` with kind "photo") are answered with
+    an upload. `judge="none"` (the default) counts a photo as soon as it's uploaded (the host
+    can still reject it); `judge="host"` waits for the host to approve it. Private, too.
   * `kind` is what teams hand in: "text", "number" or "photo" (the app shows an icon).
     quiz is always text and guess always a number; first_correct and best_by_deadline default
     to "photo" (best_by_deadline can be "number", e.g. a measured height).
@@ -57,6 +60,10 @@ CONTENT = Content(
                     id="warmup-quiz-2",
                     prompt="What colour are the shopping baskets?",
                     answer="red",
+                ),
+                FirstCorrectChallenge(
+                    id="warmup-photo-keyboard",
+                    prompt="Take a photo of a keyboard.",
                 ),
             ),
         ),

@@ -2,7 +2,7 @@ from typing import Any
 
 import pytest
 
-from skorbord.schema import Content, GuessChallenge, QuizChallenge, Round
+from skorbord.schema import Content, FirstCorrectChallenge, GuessChallenge, QuizChallenge, Round
 from skorbord.scoring import (
     DEFAULT_POINTS,
     decide,
@@ -167,3 +167,9 @@ def test_leaderboard_empty() -> None:
 def test_leaderboard_ties_keep_creation_order() -> None:
     board = leaderboard(CONTENT, [team("z", "Z"), team("a", "A")], [])
     assert [(t.team_id, t.rank) for t in board.teams] == [("z", 1), ("a", 1)]
+
+
+def test_decide_photo_challenge_without_a_photo_is_pending() -> None:
+    photo = FirstCorrectChallenge(id="p", prompt="Snap")
+    row = {**sub("p", "t", "text"), "photo_path": None}
+    assert decide(photo, row, None) == ("pending", None)

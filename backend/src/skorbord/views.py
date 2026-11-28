@@ -3,11 +3,14 @@
 import sqlite3
 from datetime import datetime
 
-from skorbord import repo, scoring
+from skorbord import photos, repo, scoring
 from skorbord.clock import derive_clock, from_iso
 from skorbord.models import (
     AdminTeam,
     Clock,
+    Gallery,
+    GalleryChallenge,
+    GalleryPhoto,
     GameView,
     JudgedAnswer,
     Leaderboard,
@@ -16,7 +19,7 @@ from skorbord.models import (
     TeamSummary,
     TeamView,
 )
-from skorbord.schema import Content, QuizChallenge
+from skorbord.schema import Content, QuizChallenge, takes_photo
 
 
 def load_clock(conn: sqlite3.Connection, content: Content, game_id: str, now: datetime) -> Clock:
@@ -75,6 +78,7 @@ def my_submission(conn: sqlite3.Connection, content: Content, row: sqlite3.Row) 
         id=row["id"],
         challenge_id=row["challenge_id"],
         answer=row["answer"],
+        photo_url=photos.url(row["photo_path"]),
         player_id=row["player_id"],
         player_name=row["player_name"],
         result=result,
@@ -95,9 +99,9 @@ def leaderboard(conn: sqlite3.Connection, content: Content, game_id: str) -> Lea
 def judged_answer(
     content: Content, row: sqlite3.Row, judgement: sqlite3.Row | None
 ) -> JudgedAnswer | None:
-    """A judging-log entry for a text answer; None for anything that isn't one."""
+    """A judging-log entry for a text answer or a photo; None for anything else."""
     challenge = content.challenge(row["challenge_id"])
-    if not isinstance(challenge, QuizChallenge):
+    if challenge is None or not (isinstance(challenge, QuizChallenge) or takes_photo(challenge)):
         return None
     result, decided_by = scoring.decide(challenge, row, judgement)
     return JudgedAnswer(
@@ -106,6 +110,7 @@ def judged_answer(
         team_id=row["team_id"],
         player_name=row["player_name"],
         answer=row["answer"],
+        photo_url=photos.url(row["photo_path"]),
         result=result,
         verdict=judgement["verdict"] if judgement else None,
         reason=judgement["reason"] if judgement else None,
@@ -121,3 +126,27 @@ def judging_log(conn: sqlite3.Connection, content: Content, game_id: str) -> lis
         for row in repo.list_submissions_newest_first(conn, game_id)
     )
     return [e for e in entries if e is not None]
+
+
+def gallery(conn: sqlite3.Connection, content: Content, game_id: str) -> Gallery:
+    """Every photo taken, rejected ones too, grouped by challenge in game order."""
+    by_challenge: dict[str, list[GalleryPhoto]] = {}
+    for row in repo.list_submissions(conn, game_id):
+        if row["photo_path"] is None:
+            continue
+        result, _ = scoring.submission_points(content, row)
+        by_challenge.setdefault(row["challenge_id"], []).append(
+            GalleryPhoto(
+                submission_id=row["id"],
+                team_id=row["team_id"],
+                photo_url=f"{photos.URL_PREFIX}{row['photo_path']}",
+                counted=result == "correct",
+            )
+        )
+    return Gallery(
+        challenges=[
+            GalleryChallenge(challenge_id=c.id, photos=by_challenge[c.id])
+            for c in content.challenges()
+            if c.id in by_challenge
+        ]
+    )

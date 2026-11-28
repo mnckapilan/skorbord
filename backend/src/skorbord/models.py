@@ -126,13 +126,15 @@ class AdminView(_Model):
 # "checking": the model is still judging; "review": the host has to decide.
 Result = Literal["correct", "incorrect", "checking", "review", "pending"]
 Verdict = Literal["correct", "incorrect", "unsure", "error"]
-DecidedBy = Literal["host", "model", "exact"]
+# "auto": a photo that counts as soon as it is uploaded.
+DecidedBy = Literal["host", "model", "exact", "auto"]
 
 
 class MySubmission(_Model):
     id: str
     challenge_id: str
-    answer: str
+    answer: str | None  # None for a photo
+    photo_url: str | None  # only ever your own team's (or, for the host, any team's)
     player_id: str
     player_name: str
     result: Result
@@ -167,15 +169,34 @@ class Leaderboard(_Model):
 
 
 class JudgedAnswer(_Model):
-    """One text answer in the host's judging log (admin only: includes the answer text)."""
+    """One answer or photo in the host's judging log (admin only: includes the answer)."""
 
     submission_id: str
     challenge_id: str
     team_id: str
     player_name: str
-    answer: str
+    answer: str | None  # None for a photo
+    photo_url: str | None
     result: Result
     verdict: Verdict | None
     reason: str | None
     decided_by: DecidedBy | None
     created_at: datetime
+
+
+class GalleryPhoto(_Model):
+    submission_id: str
+    team_id: str
+    photo_url: str
+    counted: bool  # False for a photo the host rejected (kept for the fun of it)
+
+
+class GalleryChallenge(_Model):
+    challenge_id: str
+    photos: list[GalleryPhoto]  # in upload order
+
+
+class Gallery(_Model):
+    """Every photo taken, rejected ones too, by challenge in game order. Only after the game."""
+
+    challenges: list[GalleryChallenge]

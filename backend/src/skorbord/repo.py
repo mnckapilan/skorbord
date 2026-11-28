@@ -186,14 +186,24 @@ def insert_submission(
     player_id: str,
     team_id: str,
     challenge_id: str,
-    answer: str,
+    answer: str | None,
     now: datetime,
+    photo_path: str | None = None,
 ) -> sqlite3.Row:
     submission_id = new_id()
     conn.execute(
         "INSERT INTO submissions (id, game_id, player_id, team_id, challenge_id, answer,"
-        " status, created_at) VALUES (?,?,?,?,?,?,'pending',?)",
-        (submission_id, game_id, player_id, team_id, challenge_id, answer, to_iso(now)),
+        " photo_path, status, created_at) VALUES (?,?,?,?,?,?,?,'pending',?)",
+        (
+            submission_id,
+            game_id,
+            player_id,
+            team_id,
+            challenge_id,
+            answer,
+            photo_path,
+            to_iso(now),
+        ),
     )
     row: sqlite3.Row = conn.execute(
         f"{_SUBMISSION_WITH_NAME} WHERE s.id = ?", (submission_id,)
@@ -204,8 +214,10 @@ def insert_submission(
 def get_team_submission(
     conn: sqlite3.Connection, game_id: str, team_id: str, challenge_id: str
 ) -> sqlite3.Row | None:
+    """The team's latest submission for a challenge (earlier ones were rejected photos)."""
     row: sqlite3.Row | None = conn.execute(
-        "SELECT * FROM submissions WHERE game_id = ? AND team_id = ? AND challenge_id = ?",
+        "SELECT * FROM submissions WHERE game_id = ? AND team_id = ? AND challenge_id = ?"
+        " ORDER BY created_at DESC, rowid DESC LIMIT 1",
         (game_id, team_id, challenge_id),
     ).fetchone()
     return row

@@ -10,7 +10,7 @@ from pathlib import Path
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
 
-from skorbord import db
+from skorbord import db, photos
 from skorbord.api import router
 from skorbord.clock import ClockFn, utcnow
 from skorbord.events import Broker
@@ -63,6 +63,7 @@ def create_app(
     app = FastAPI(title="skorbord", lifespan=lifespan)
     app.state.clock = clock_
     app.include_router(router)
+    _mount_photos(app, settings.photos_dir)  # before the SPA fallback, which would shadow it
     _mount_frontend(app, settings.static_dir)
     return app
 
@@ -76,6 +77,22 @@ def _default_judge(settings: Settings) -> Judge:
     )
 
 
+def _mount_photos(app: FastAPI, photos_dir: Path) -> None:
+    @app.get(f"{photos.URL_PREFIX}{{name}}", include_in_schema=False)
+    async def photo(name: str) -> FileResponse:
+        path = photos.path_for(photos_dir, name)
+        if path is None:
+            raise HTTPException(status_code=404)
+        # Names are random and never reused, so a photo never changes.
+        return FileResponse(
+            path,
+            headers={
+                "Cache-Control": "private, max-age=31536000, immutable",
+                "X-Content-Type-Options": "nosniff",
+            },
+        )
+
+
 def _mount_frontend(app: FastAPI, static_dir: Path) -> None:
     if not static_dir.is_dir():
         logger.info("static dir %s not found; not serving frontend", static_dir)
@@ -85,7 +102,7 @@ def _mount_frontend(app: FastAPI, static_dir: Path) -> None:
 
     @app.get("/{path:path}", include_in_schema=False)
     async def spa(path: str) -> FileResponse:
-        if path == "api" or path.startswith("api/"):
+        if path.split("/", 1)[0] in ("api", "photos"):
             raise HTTPException(status_code=404)
         candidate = (root / path).resolve()
         if candidate.is_file() and candidate.is_relative_to(root):

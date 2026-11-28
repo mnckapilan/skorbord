@@ -12,7 +12,7 @@ from skorbord.models import (
     TeamAnswer,
     TeamScore,
 )
-from skorbord.schema import Challenge, Content, QuizChallenge, Round
+from skorbord.schema import Challenge, Content, QuizChallenge, Round, takes_photo
 
 DEFAULT_POINTS = 1
 
@@ -47,10 +47,19 @@ def needs_model(challenge: Challenge, answer: str | None) -> bool:
 def decide(
     challenge: Challenge, submission: Row, judgement: Row | None
 ) -> tuple[Result, DecidedBy | None]:
-    """Result and who decided it. Host > exact match > model verdict; else checking/review."""
+    """Result and who decided it. Host > exact match > model verdict; else checking/review.
+
+    Photos: host > the challenge's `judge` ("none" counts on upload, "host" waits for the host).
+    """
+    status = submission["status"]
+    if takes_photo(challenge) and submission["photo_path"]:
+        if status == "approved":
+            return "correct", "host"
+        if status == "rejected":
+            return "incorrect", "host"
+        return ("correct", "auto") if challenge.judge == "none" else ("review", None)
     if not isinstance(challenge, QuizChallenge):
         return "pending", None
-    status = submission["status"]
     if status == "approved":
         return "correct", "host"
     if status == "rejected":
@@ -96,6 +105,27 @@ def submission_points(
     return result, points_for(rnd, challenge, result)
 
 
+def latest_only[R: Row](submissions: Sequence[R]) -> list[R]:
+    """Each team's latest submission per challenge, keeping submission order.
+
+    A rejected photo can be retried; the retry replaces it for scoring. Every attempt stays
+    stored (the host's log and the gallery still show them).
+    """
+    seen: set[tuple[str, str]] = set()
+    kept: list[R] = []
+    for s in reversed(submissions):
+        key = (s["team_id"], s["challenge_id"])
+        if key not in seen:
+            seen.add(key)
+            kept.append(s)
+    return kept[::-1]
+
+
+def can_retry(challenge: Challenge, latest: Row) -> bool:
+    """Text answers are final; a photo the host rejected can be replaced."""
+    return takes_photo(challenge) and latest["status"] == "rejected"
+
+
 def leaderboard(
     content: Content,
     teams: Sequence[Row],
@@ -104,7 +134,7 @@ def leaderboard(
 ) -> Leaderboard:
     totals = {t["id"]: 0 for t in teams}
     answers: dict[str, list[TeamAnswer]] = {c.id: [] for c in content.challenges()}
-    for s in submissions:
+    for s in latest_only(submissions):
         if s["team_id"] not in totals or s["challenge_id"] not in answers:
             continue
         result, points = submission_points(content, s, (judgements or {}).get(s["id"]))
