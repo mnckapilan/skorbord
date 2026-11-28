@@ -3,3 +3,5 @@ dev-dist
 node_modules
 pnpm-lock.yaml
 src/lib/api-types.ts
+test-results
+playwright-report

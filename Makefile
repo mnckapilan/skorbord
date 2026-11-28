@@ -3,7 +3,7 @@
 #   make dev-api API_PORT=8100
 #   make dev-web WEB_PORT=5200 API_PORT=8100
 #   make dev-web HOST=0.0.0.0        # reachable from a phone on the same Wi-Fi
-.PHONY: help install dev-api dev-web lint fix test check api-types check-api-types reset-data ikea-snapshot catalogue catalogue-upload docker
+.PHONY: help install e2e-install dev-api dev-web lint fix test e2e check api-types check-api-types reset-data ikea-snapshot catalogue catalogue-upload docker
 
 HOST ?= 127.0.0.1
 API_PORT ?= 8000
@@ -14,11 +14,14 @@ CATALOGUE_SNAPSHOT ?= data/ikea/latest
 CATALOGUE_URL ?= http://127.0.0.1:$(API_PORT)
 
 help: ## Show this help
-	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  %-16s %s\n", $$1, $$2}'
+	@grep -E '^[a-z0-9-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  %-16s %s\n", $$1, $$2}'
 
 install: ## Install backend and web dependencies
 	cd backend && uv sync
 	cd web && pnpm install
+
+e2e-install: ## Download the browsers the e2e tests use (Chromium, WebKit)
+	cd web && pnpm exec playwright install chromium webkit
 
 # Local secrets (e.g. OPENROUTER_API_KEY for the answer judge) come from a git-ignored .env in
 # the repo root, loaded for the dev server only so tests never see them. See .env.example.
@@ -41,7 +44,12 @@ test: ## Run all unit tests
 	cd backend && uv run pytest -q
 	cd web && pnpm test
 
-check: lint test check-api-types ## Everything CI runs (except Docker)
+# Builds the web app, serves it with uvicorn on a temp data dir (one per worker) and drives it
+# in phone-sized Chromium and WebKit. ARGS go to Playwright, e.g. ARGS="-g offline --headed".
+e2e: ## Browser tests (Playwright) against a production build (ARGS=...)
+	cd web && pnpm e2e $(ARGS)
+
+check: lint test check-api-types ## Everything CI runs (except Docker and e2e)
 
 api-types: ## Regenerate web/src/lib/api-types.ts from the backend schema
 	cd backend && uv run python -c "import json; from skorbord.app import app; print(json.dumps(app.openapi(), indent=2))" > $(OPENAPI_JSON)

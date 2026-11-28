@@ -20,6 +20,9 @@
     "test": {
       "command": "make test"
     },
+    "e2e": {
+      "command": "make e2e"
+    },
     "fix": {
       "command": "make fix"
     },

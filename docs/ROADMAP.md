@@ -171,6 +171,15 @@ and multi-photo answers are built._
 - Still to do: **test on a real phone**: airplane mode, Wi-Fi ↔ 4G, locked screen, a deploy
   mid-game.
 
+### Browser tests (Playwright)
+- `make e2e`: a production build on uvicorn, in phone-sized Chromium and WebKit, run in CI
+  (deploys wait for it). Covers joining, live updates from the host, a phone going offline and
+  catching up, and a server restart mid-game.
+- They found a real bug on the first day: two auth dependencies were sync, so FastAPI ran them
+  in its thread pool against the shared SQLite connection, and concurrent requests returned
+  wrong rows ("Game not found", 500s). Fixed (all DB access on the event loop) and guarded by
+  `tests/test_db_threading.py`.
+
 ## Next
 
 ### Number answers: `guess` and `best_by_deadline`
@@ -187,7 +196,7 @@ and multi-photo answers are built._
 ### Game-day hardening
 - PWA install, clear offline and upload errors.
 - Host point adjustment for mistakes.
-- Rehearsal: a seed script with 12 fake players running a full game.
+- Rehearsal: 12 fake players running a full game (a Playwright spec is the natural home).
 - Back up `/data` before the event.
 
 ## Also needed

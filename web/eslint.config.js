@@ -7,7 +7,14 @@ import globals from 'globals'
 import tseslint from 'typescript-eslint'
 
 export default defineConfig([
-  globalIgnores(['dist', 'dev-dist', 'node_modules', 'src/lib/api-types.ts']),
+  globalIgnores([
+    'dist',
+    'dev-dist',
+    'node_modules',
+    'src/lib/api-types.ts',
+    'test-results',
+    'playwright-report',
+  ]),
   {
     files: ['**/*.{ts,tsx}'],
     extends: [
@@ -24,6 +31,12 @@ export default defineConfig([
         tsconfigRootDir: import.meta.dirname,
       },
     },
+  },
+  {
+    // Playwright fixtures call `use()`, which is not React's.
+    files: ['e2e/**', 'playwright.config.ts'],
+    languageOptions: { globals: globals.node },
+    rules: { 'react-hooks/rules-of-hooks': 'off' },
   },
   {
     // Vendored shadcn/neobrutalism code: keep upstream shape.

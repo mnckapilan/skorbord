@@ -60,6 +60,8 @@ export default defineConfig({
     },
   },
   test: {
+    // Unit tests only; the browser tests in e2e/ run under Playwright.
+    include: ['src/**/*.test.{ts,tsx}'],
     environment: 'jsdom',
     globals: true,
     setupFiles: ['./src/test/setup.ts'],

@@ -53,6 +53,7 @@ backend/src/skorbord/   app.py (factory + lifespan), api.py (/api routes), model
 backend/tests/          pytest; fixtures in conftest.py (tmp DATA_DIR, TestClient)
 web/src/                routes/ (screens), components/ (app components), components/ui/
                         (vendored shadcn + neobrutalism), lib/ (api, live updates, queries)
+web/e2e/                Playwright browser tests; fixtures.ts (server per worker, game, phones)
 scripts/ikea/           IKEA catalogue snapshot tool (+ README with jq recipes)
 .railway/railway.ts     Railway infrastructure as code
 .github/workflows/ci.yml  CI + deploy
@@ -68,6 +69,9 @@ Run everything through `make` from the repo root (`make help` lists them all):
   `.env.example`) for local secrets such as `OPENROUTER_API_KEY`.
 - `make check`: **run before saying you're done.** Lint, format, types, tests, API contract
   (same as CI).
+- `make e2e`: browser tests (Playwright). **Also run it before you're done if you touched the
+  UI, live updates or anything a player does.** CI runs it too. Pass Playwright flags with
+  `ARGS`, e.g. `make e2e ARGS="-g offline --headed"`. One-off setup: `make e2e-install`.
 - `make fix`: auto-fix lint and formatting
 - `make api-types`: regenerate `web/src/lib/api-types.ts` after changing any API/Pydantic model
   (CI fails if it's stale). Never hand-edit that file.
@@ -94,6 +98,13 @@ Paseo users: `paseo.json` defines `api` and `web` services with per-worktree por
 - Server data goes through TanStack Query: define `queryOptions` in `lib/queries.ts` (e.g.
   `gameQuery`) on top of the typed helpers in `lib/api.ts`. No ad-hoc `fetch` in components.
 - Tests use Vitest + Testing Library. Mock `fetch`/`EventSource` (see `src/test/`).
+- Browser tests (`web/e2e/*.spec.ts`) cover what unit tests can't: real browsers, the real
+  server, SSE, the service worker, the network going away. They run against a production
+  build served by uvicorn (like Railway), on a phone viewport in Chromium (Android) and WebKit
+  (iPhone). Each worker has its own server and temp data dir; seed through the API (`game`
+  fixture), drive phones with `newPhone()`, use `context.setOffline()` for the network and
+  `server.stop()`/`start()` for a deploy. A test fails if the server logs a traceback.
+  Never call the real LLM: the server runs without `OPENROUTER_API_KEY`.
 
 **Mobile-only UI (neobrutalism):**
 - Tap targets at least 56px (`Button` default is `h-14`).
@@ -113,7 +124,6 @@ Paseo users: `paseo.json` defines `api` and `web` services with per-worktree por
   that touches it must run on the event loop: endpoints and dependencies that take `Db` are
   `async def`. A sync `def` runs in FastAPI's thread pool and corrupts results under load
   (rows from another query, "Game not found"). `tests/test_db_threading.py` enforces it.
-
 - **TypeScript is pinned to 6.x.** typescript-eslint and openapi-typescript break on TS 7, and
   Dependabot is told to skip that major version.
 - **PWA:** the service worker precaches the app shell only. Never runtime-cache `/api` or
