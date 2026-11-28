@@ -1,5 +1,6 @@
 import { Route, Routes } from 'react-router-dom'
 import { GameLayout } from '@/components/GameLayout'
+import { MotionRoot } from '@/components/motion/MotionRoot'
 import { Toaster } from '@/components/ui/toast'
 import { useLiveUpdates } from '@/lib/live'
 import { Admin } from '@/routes/Admin'
@@ -17,22 +18,24 @@ import { Team } from '@/routes/Team'
 export default function App() {
   useLiveUpdates()
   return (
-    <Toaster>
-      <Routes>
-        <Route path="/" element={<Home />} />
-        <Route path="/new" element={<NewGame />} />
-        <Route path="/join/:invite" element={<Join />} />
-        <Route path="/g/:gameId" element={<GameLayout />}>
-          <Route index element={<Play />} />
-          <Route path="r/:roundId" element={<Round />} />
-          <Route path="c/:challengeId" element={<Challenge />} />
-          <Route path="team" element={<Team />} />
-          <Route path="board" element={<Board />} />
-          <Route path="results" element={<Results />} />
-          <Route path="gallery" element={<Gallery />} />
-          <Route path="admin" element={<Admin />} />
-        </Route>
-      </Routes>
-    </Toaster>
+    <MotionRoot>
+      <Toaster>
+        <Routes>
+          <Route path="/" element={<Home />} />
+          <Route path="/new" element={<NewGame />} />
+          <Route path="/join/:invite" element={<Join />} />
+          <Route path="/g/:gameId" element={<GameLayout />}>
+            <Route index element={<Play />} />
+            <Route path="r/:roundId" element={<Round />} />
+            <Route path="c/:challengeId" element={<Challenge />} />
+            <Route path="team" element={<Team />} />
+            <Route path="board" element={<Board />} />
+            <Route path="results" element={<Results />} />
+            <Route path="gallery" element={<Gallery />} />
+            <Route path="admin" element={<Admin />} />
+          </Route>
+        </Routes>
+      </Toaster>
+    </MotionRoot>
   )
 }

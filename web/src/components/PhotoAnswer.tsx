@@ -199,7 +199,7 @@ export function PhotoAnswer({
       {prepareError && <p role="alert">{prepareError}</p>}
       <SendStatus send={upload} what={several ? 'photos' : 'photo'} round={round} />
 
-      <StickyBar aboveTabs>
+      <StickyBar>
         {complete ? (
           <Button
             size="xl"

@@ -1,4 +1,5 @@
-import { EyeOff, Loader2 } from 'lucide-react'
+import { EyeOff } from 'lucide-react'
+import { AllenKey } from '@/components/AllenKey'
 import { Link } from 'react-router-dom'
 import { KindIcon } from '@/components/KindIcon'
 import { TeamChips } from '@/components/TeamChips'
@@ -11,7 +12,7 @@ import type {
   TeamAnswer,
   TeamView,
 } from '@/lib/api'
-import { TONE, answerStatus, isPlayable, pointsFor } from '@/lib/challenges'
+import { TONE, answerStatus, pointsFor } from '@/lib/challenges'
 import { cn } from '@/lib/utils'
 
 /** Your team's answer in a word or two: Saved, Checking…, ✓ Correct, ✓ Valid, ✗ Wrong… */
@@ -25,25 +26,11 @@ export function StatusBadge({
   const status = answerStatus(challenge, submission)
   return (
     <Badge className={TONE[status.tone]} aria-live="polite">
-      {status.busy && <Loader2 aria-hidden="true" className="motion-safe:animate-spin" />}
+      {status.busy && <AllenKey />}
       {submission.result === 'hidden' && <EyeOff aria-hidden="true" />}
       {status.label}
     </Badge>
   )
-}
-
-export function ChallengeBadge({
-  challenge,
-  submission,
-  open,
-}: {
-  challenge: PublicChallenge
-  submission: MySubmission | undefined
-  open: boolean
-}) {
-  if (submission) return <StatusBadge challenge={challenge} submission={submission} />
-  if (!isPlayable(challenge)) return <Badge variant="neutral">Soon</Badge>
-  return open ? <Badge>Open</Badge> : <Badge variant="neutral">Closed</Badge>
 }
 
 /** The card's right-hand slot: what it's worth, or how your team did once answered. */

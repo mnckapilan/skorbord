@@ -1,4 +1,5 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
+import { m, useReducedMotion } from 'motion/react'
 import { useState, type SubmitEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { ErrorScreen } from '@/components/ErrorScreen'
@@ -19,10 +20,12 @@ export function Join() {
   const [name, setName] = useState('')
   // Tapping Join again after a lost reply is the same join, not a second player.
   const ids = useRequestIds<string>()
+  const reduce = useReducedMotion()
+  const [welcome, setWelcome] = useState<string | null>(null)
   const join = useMutation({
     mutationFn: (v: { name: string; requestId: string }) =>
       joinGame(invite, v.name, v.requestId),
-    onSuccess: (s) => {
+    onSuccess: (s, v) => {
       ids.done()
       setSession({
         token: s.token,
@@ -30,7 +33,13 @@ export function Join() {
         playerId: s.player_id,
         teamId: s.team_id,
       })
-      void navigate(`/g/${s.game_id}`)
+      // Your team's colour sweeps up and your name card drops in, then you're in the game.
+      if (reduce) {
+        void navigate(`/g/${s.game_id}`)
+        return
+      }
+      setWelcome(v.name)
+      setTimeout(() => void navigate(`/g/${s.game_id}`), WELCOME_MS)
     },
   })
 
@@ -46,6 +55,29 @@ export function Join() {
     e.preventDefault()
     const trimmed = name.trim()
     join.mutate({ name: trimmed, requestId: ids.for(trimmed) })
+  }
+
+  if (join.isSuccess && welcome !== null) {
+    return (
+      <m.div
+        role="status"
+        className="fixed inset-0 z-50 flex items-center justify-center px-6"
+        style={{ backgroundColor: team.color }}
+        initial={{ clipPath: 'inset(100% 0 0 0)' }}
+        animate={{ clipPath: 'inset(0% 0 0 0)' }}
+        transition={{ duration: 0.45, ease: 'easeOut' }}
+      >
+        <m.div
+          className="w-full max-w-sm rounded-base border-3 border-border bg-secondary-background p-6 text-center shadow-shadow"
+          initial={{ y: -300, rotate: -10 }}
+          animate={{ y: 0, rotate: -2 }}
+          transition={{ type: 'spring', stiffness: 300, damping: 16, delay: 0.3 }}
+        >
+          <p className="text-sm tracking-widest uppercase">Welcome to {team.name}</p>
+          <p className="text-4xl font-heading break-words">{welcome}</p>
+        </m.div>
+      </m.div>
+    )
   }
 
   return (
@@ -98,3 +130,5 @@ export function Join() {
     </Screen>
   )
 }
+
+const WELCOME_MS = 1300

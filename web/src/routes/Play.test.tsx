@@ -95,10 +95,7 @@ it('highlights the live round with team counts and an open action', async () => 
   expect(within(card).getByRole('timer')).toBeInTheDocument()
   expect(await within(card).findByText('Red 1')).toBeInTheDocument()
   expect(within(card).getByText('Blue 1')).toBeInTheDocument()
-  expect(screen.getByRole('link', { name: 'Open Finale' })).toHaveAttribute(
-    'href',
-    '/g/g1/r/r2',
-  )
+  expect(within(card).getByText('Open Finale')).toBeInTheDocument()
   const done = screen.getByRole('link', { name: 'Warm-up · Done · 1/2 · +4 pts' })
   expect(done).toHaveAttribute('href', '/g/g1/r/r1')
   expect(screen.getByText('Bonus · 5 min')).toBeInTheDocument()

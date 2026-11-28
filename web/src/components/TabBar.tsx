@@ -1,13 +1,14 @@
-import { NavLink, useLocation } from 'react-router-dom'
+import { NavLink } from 'react-router-dom'
 import { getAdminToken, getSession } from '@/lib/session'
 import { cn } from '@/lib/utils'
 
-/** Tabs for one game. Team only for its players, Admin only for whoever holds its admin token. */
+/**
+ * Tabs for one game's top-level screens (GameLayout hides them once you drill into a round,
+ * a challenge or the results). Team only for its players, Admin only for whoever holds its
+ * admin token.
+ */
 export function TabBar({ gameId }: { gameId: string }) {
   const base = `/g/${gameId}`
-  const { pathname } = useLocation()
-  // Rounds and challenges live under Play, so keep that tab lit while drilling in.
-  const inPlay = pathname === base || /^\/g\/[^/]+\/(r|c)\//.test(pathname)
   const tabs = [
     { to: base, label: 'Play', end: true },
     ...(getSession()?.gameId === gameId
@@ -21,7 +22,7 @@ export function TabBar({ gameId }: { gameId: string }) {
   return (
     <nav
       aria-label="Main"
-      className="fixed inset-x-0 bottom-0 z-40 border-t-3 border-border bg-secondary-background pb-[env(safe-area-inset-bottom)]"
+      className="fixed inset-x-0 bottom-0 z-40 border-t-3 border-border bg-brand pb-[env(safe-area-inset-bottom)] text-brand-foreground"
     >
       <ul className="flex h-16">
         {tabs.map((tab) => (
@@ -31,8 +32,10 @@ export function TabBar({ gameId }: { gameId: string }) {
               end={tab.end}
               className={({ isActive }) =>
                 cn(
-                  'flex h-full items-center justify-center border-border text-lg font-heading',
-                  (tab.to === base ? inPlay : isActive) ? 'bg-main' : 'active:bg-main/50',
+                  'flex h-full items-center justify-center border-border text-lg font-heading transition-colors',
+                  isActive
+                    ? 'border-x-3 bg-main text-main-foreground'
+                    : 'active:bg-white/20',
                 )
               }
             >

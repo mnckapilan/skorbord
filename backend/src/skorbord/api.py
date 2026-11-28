@@ -73,12 +73,11 @@ from skorbord.settings import Settings
 
 router = APIRouter(prefix="/api")
 
-# Neobrutalism-friendly team colours, cycled by team count.
+# Neobrutalism-friendly team colours, cycled by team count. No blue or yellow: those are the
+# app's own colours (blue chrome, yellow for your team and actions).
 PALETTE = (
     "#ff6b6b",
-    "#4dabf7",
     "#69db7c",
-    "#ffd43b",
     "#da77f2",
     "#ff922b",
     "#38d9a9",

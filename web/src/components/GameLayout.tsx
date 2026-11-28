@@ -1,15 +1,22 @@
 import { useQuery } from '@tanstack/react-query'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Outlet, useLocation, useParams } from 'react-router-dom'
-import { GameBar } from '@/components/GameBar'
+import { GameBar, type MyScore } from '@/components/GameBar'
+import { Moment, type MomentContent } from '@/components/motion/Moment'
 import { TabBar } from '@/components/TabBar'
+import type { Clock, GameView } from '@/lib/api'
 import { backFor } from '@/lib/back'
-import { InGameBar } from '@/lib/gameBar'
+import { InGameBar, ShowsTabs } from '@/lib/gameBar'
 import { useLiveDown } from '@/lib/live'
-import { gameQuery } from '@/lib/queries'
+import { gameQuery, leaderboardQuery } from '@/lib/queries'
 import { getSession } from '@/lib/session'
 import { useGameToasts } from '@/lib/useGameToasts'
 
-/** Everything under /g/:gameId: the top bar (when it has something to show), screen, tab bar. */
+/**
+ * Everything under /g/:gameId: the top bar (when it has something to show), the screen, and the
+ * tab bar on the top-level screens only. Inside a round, a challenge or the results there's a
+ * back button instead, and the top bar carries your team's score (it opens the board).
+ */
 export function GameLayout() {
   const { gameId = '' } = useParams()
   const { pathname } = useLocation()
@@ -17,14 +24,68 @@ export function GameLayout() {
   const back = backFor(pathname, game.data)
   const clock = game.data?.clock.phase === 'playing' ? game.data.clock : null
   const liveDown = useLiveDown()
+  const score = useMyScore(gameId, back !== null)
   const session = getSession()
   useGameToasts(gameId, session?.gameId === gameId ? session.teamId : null)
   const bar = back !== null || clock !== null || liveDown
+  const tabs = back === null
+  const [moment, setMoment] = useClockMoments(game.data)
+  const clear = useCallback(() => setMoment(null), [setMoment])
   return (
     <InGameBar.Provider value={bar}>
-      {bar && <GameBar gameId={gameId} back={back} clock={clock} />}
-      <Outlet />
-      <TabBar gameId={gameId} />
+      <ShowsTabs.Provider value={tabs}>
+        {bar && <GameBar gameId={gameId} back={back} clock={clock} score={score} />}
+        <Outlet />
+        {tabs && <TabBar gameId={gameId} />}
+        <Moment moment={moment} onDone={clear} />
+      </ShowsTabs.Provider>
     </InGameBar.Provider>
   )
+}
+
+/** Your team's rank and points, for the top bar, while the tabs (and so the Board) are hidden. */
+function useMyScore(gameId: string, wanted: boolean): MyScore | null {
+  const session = getSession()
+  const mine = session?.gameId === gameId ? session : null
+  const board = useQuery({
+    ...leaderboardQuery(gameId),
+    enabled: wanted && mine !== null,
+  })
+  if (!wanted || !mine) return null
+  const team = board.data?.teams.find((t) => t.team_id === mine.teamId)
+  return team ? { rank: team.rank, points: team.points, color: team.color } : null
+}
+
+/** "Round 2 · GO!" when a round starts and "Time's up" when one ends, seen live (not on load). */
+function useClockMoments(game: GameView | undefined) {
+  const [moment, setMoment] = useState<MomentContent | null>(null)
+  const last = useRef<Clock | null>(null)
+  const clock = game?.clock
+  useEffect(() => {
+    if (!clock || !game) return
+    const before = last.current
+    last.current = clock
+    if (!before) return
+    const startedRound =
+      clock.phase === 'playing' &&
+      (before.phase !== 'playing' || before.round_id !== clock.round_id)
+    if (startedRound) {
+      const index = game.rounds.findIndex((r) => r.id === clock.round_id)
+      const round = game.rounds[index]
+      setMoment({
+        key: `go-${clock.round_id}-${clock.round_started_at}`,
+        kicker: round ? `Round ${index + 1} · ${round.title}` : 'New round',
+        title: 'GO!',
+        tone: 'go',
+      })
+    } else if (before.phase === 'playing' && clock.phase !== 'playing') {
+      setMoment({
+        key: `stop-${before.round_id}`,
+        kicker: clock.phase === 'finished' ? 'Game over' : 'Pens down',
+        title: "Time's up",
+        tone: 'stop',
+      })
+    }
+  }, [clock, game])
+  return [moment, setMoment] as const
 }

@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Lightbulb } from 'lucide-react'
+import { m } from 'motion/react'
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
@@ -35,15 +36,27 @@ export function HintBox({
 
   if (taken) {
     return (
-      <Card className="bg-yellow-100">
-        <CardContent className="space-y-1">
-          <p className="flex items-center gap-2 text-sm">
-            <Lightbulb aria-hidden="true" className="size-5" />
-            Hint (−{pts(taken.cost)}, asked by {taken.player_name})
-          </p>
-          <p className="text-xl font-heading">{taken.hint}</p>
-        </CardContent>
-      </Card>
+      // A shelf tag that flips over to show the hint when you've just paid for it.
+      <m.div
+        style={{ transformPerspective: 800 }}
+        initial={take.isSuccess ? { rotateX: -90, opacity: 0 } : false}
+        animate={{ rotateX: 0, opacity: 1 }}
+        transition={{ type: 'spring', stiffness: 220, damping: 18 }}
+      >
+        <Card className="relative bg-main pl-4 text-main-foreground">
+          <span
+            aria-hidden="true"
+            className="absolute top-5 left-3 size-4 rounded-full border-3 border-border bg-background"
+          />
+          <CardContent className="space-y-1 pl-6">
+            <p className="flex items-center gap-2 text-sm">
+              <Lightbulb aria-hidden="true" className="size-5" />
+              Hint (−{pts(taken.cost)}, asked by {taken.player_name})
+            </p>
+            <p className="text-xl font-heading">{taken.hint}</p>
+          </CardContent>
+        </Card>
+      </m.div>
     )
   }
   if (!open || !hints.isSuccess) return null

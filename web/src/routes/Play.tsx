@@ -4,7 +4,6 @@ import { ErrorScreen } from '@/components/ErrorScreen'
 import { RoundCard } from '@/components/RoundCard'
 import { RoundRow } from '@/components/RoundRow'
 import { Screen } from '@/components/Screen'
-import { StickyBar } from '@/components/StickyBar'
 import { Card, CardContent } from '@/components/ui/card'
 import { buttonVariants } from '@/components/ui/button'
 import { roundStatus, teamProgress } from '@/lib/challenges'
@@ -27,7 +26,6 @@ export function Play() {
   }
 
   const { clock, rounds } = game.data
-  const live = rounds.find((r) => roundStatus(game.data, r.id) === 'live')
   const next = rounds.find((r) => r.id === clock.next_round_id)
   const progress = (round: (typeof rounds)[number]) =>
     mine && submissions.data ? teamProgress(round, submissions.data) : null
@@ -54,6 +52,14 @@ export function Play() {
           </CardContent>
         </Card>
       )}
+      {clock.phase === 'finished' && (
+        <Link
+          to={`/g/${gameId}/results`}
+          className={buttonVariants({ size: 'xl', className: 'w-full' })}
+        >
+          <Trophy aria-hidden="true" /> See the results
+        </Link>
+      )}
       <ul className="space-y-4">
         {rounds.map((round) => {
           const status = roundStatus(game.data, round.id)
@@ -79,26 +85,6 @@ export function Play() {
           )
         })}
       </ul>
-      {clock.phase === 'finished' && (
-        <StickyBar aboveTabs>
-          <Link
-            to={`/g/${gameId}/results`}
-            className={buttonVariants({ size: 'xl', className: 'w-full' })}
-          >
-            <Trophy aria-hidden="true" /> See the results
-          </Link>
-        </StickyBar>
-      )}
-      {live && (
-        <StickyBar aboveTabs>
-          <Link
-            to={`/g/${gameId}/r/${live.id}`}
-            className={buttonVariants({ size: 'xl', className: 'w-full' })}
-          >
-            Open {live.title}
-          </Link>
-        </StickyBar>
-      )}
     </Screen>
   )
 }

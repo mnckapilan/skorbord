@@ -1,15 +1,19 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Lock, Pencil } from 'lucide-react'
-import { useState, type SubmitEvent } from 'react'
+import { m } from 'motion/react'
+import { useEffect, useState, type SubmitEvent } from 'react'
 import { useParams } from 'react-router-dom'
 import { AnswerRules } from '@/components/AnswerRules'
-import { ChallengeBadge, StatusBadge } from '@/components/ChallengeCard'
+import { StatusBadge } from '@/components/ChallengeCard'
 import { ChallengeStub } from '@/components/ChallengeStub'
 import { ErrorScreen } from '@/components/ErrorScreen'
 import { HintBox } from '@/components/HintBox'
 import { KindIcon } from '@/components/KindIcon'
+import { Confetti } from '@/components/motion/Confetti'
+import { VerdictStamp } from '@/components/motion/VerdictStamp'
 import { OtherTeams } from '@/components/OtherTeams'
 import { PhotoAnswer } from '@/components/PhotoAnswer'
+import { PriceTag } from '@/components/PriceTag'
 import { ChallengeAnswers } from '@/components/recap/ChallengeAnswers'
 import { Screen } from '@/components/Screen'
 import { StickyBar } from '@/components/StickyBar'
@@ -30,7 +34,9 @@ import {
   takesPhoto,
   takesTag,
 } from '@/lib/challenges'
+import { buzz, SHAKE } from '@/lib/motion'
 import { useRequestIds } from '@/lib/requestId'
+import { useChange } from '@/lib/useChange'
 import { useGameData } from '@/lib/useGameData'
 
 export function Challenge() {
@@ -52,6 +58,18 @@ export function Challenge() {
     // Success or not, the server's view of our team's answers is the truth.
     onSettled: () => queryClient.invalidateQueries(),
   })
+
+  // Verdicts and new photos that land while you watch get their moment (not ones already in).
+  const current = submissions.data?.find((s) => s.challenge_id === challengeId)
+  const verdict = useChange(current?.result, submissions.isSuccess)
+  const sent = useChange(current?.id, submissions.isSuccess)
+  const won = verdict.count > 0 && verdict.to === 'correct' && (current?.points ?? 0) > 0
+  const missed =
+    verdict.count > 0 && (verdict.to === 'incorrect' || verdict.to === 'retake')
+  useEffect(() => {
+    if (won) buzz([40, 40, 90])
+    else if (missed) buzz(120)
+  }, [won, missed, verdict.count])
 
   if (game.isPending) return <Screen title="Loading…" />
   if (game.error) return <ErrorScreen title="Challenge" message={game.error.message} />
@@ -108,28 +126,25 @@ export function Challenge() {
   return (
     <Screen title={`Challenge ${round.challenges.indexOf(challenge) + 1}`}>
       <Card>
-        <CardContent className="space-y-3">
-          <p className="flex items-start gap-2 text-xl font-heading">
+        <CardContent className="space-y-4">
+          <p className="flex items-start gap-3 text-xl font-heading">
             <KindIcon kind={challenge.kind} className="mt-1 size-6 shrink-0" />
             {challenge.prompt}
           </p>
-          <div className="flex items-center gap-3">
-            <span>
-              {isCompared(challenge) && 'up to '}
-              {points} {points === 1 ? 'pt' : 'pts'}
-              {round.double_points && ' (x2)'}
-            </span>
-            {!answered && (
-              <ChallengeBadge challenge={challenge} submission={answered} open={open} />
-            )}
-          </div>
           {race && (
-            <p className="text-sm">
+            <p className="pl-9 text-sm text-foreground/70">
               {race}
               {round.double_points && ' (x2)'}
             </p>
           )}
-          {open && <AnswerRules challenge={challenge} />}
+          <div className="flex items-end justify-between gap-3 border-t-2 border-border/15 pt-4">
+            {open ? <AnswerRules challenge={challenge} /> : <span />}
+            <PriceTag className="shrink-0">
+              {isCompared(challenge) && 'up to '}
+              {points} {points === 1 ? 'pt' : 'pts'}
+              {round.double_points && ' (x2)'}
+            </PriceTag>
+          </div>
         </CardContent>
       </Card>
 
@@ -149,51 +164,79 @@ export function Challenge() {
         round={{ gameId, clock: game.data.clock }}
       />
 
+      {won && <Confetti key={verdict.count} />}
       {answered && (
-        <Card>
-          <CardContent className="space-y-2">
-            <div className="flex items-center justify-between gap-2">
-              <p className="text-sm font-heading">
-                Your{' '}
-                {answerPhotos.length > 1
-                  ? 'photos'
-                  : answerPhotos.length
-                    ? 'photo'
-                    : guess
-                      ? 'guess'
-                      : 'answer'}
+        <m.div
+          key={missed ? `shake-${verdict.count}` : 'card'}
+          className="relative"
+          animate={missed ? SHAKE : undefined}
+          transition={{ duration: 0.5 }}
+        >
+          {won && (
+            <VerdictStamp
+              key={verdict.count}
+              label={challenge.type === 'price_hunt' ? 'Valid!' : 'Correct!'}
+            />
+          )}
+          <Card>
+            <CardContent className="space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-sm font-heading">
+                  Your{' '}
+                  {answerPhotos.length > 1
+                    ? 'photos'
+                    : answerPhotos.length
+                      ? 'photo'
+                      : guess
+                        ? 'guess'
+                        : 'answer'}
+                </p>
+                <StatusBadge challenge={challenge} submission={answered} />
+              </div>
+              {answerPhotos.length > 0 ? (
+                answerPhotos.map((url, i) => (
+                  // A Polaroid: white frame, a slight tilt, dropped onto the card when just sent.
+                  <m.div
+                    key={url}
+                    className="rounded-base border-3 border-border bg-white p-2 pb-6 shadow-shadow"
+                    style={{ rotate: i % 2 === 0 ? -1.5 : 1.5 }}
+                    initial={sent.count > 0 ? { y: -80, rotate: -12, opacity: 0 } : false}
+                    animate={{ y: 0, rotate: i % 2 === 0 ? -1.5 : 1.5, opacity: 1 }}
+                    transition={{
+                      type: 'spring',
+                      stiffness: 260,
+                      damping: 18,
+                      delay: i * 0.12,
+                    }}
+                  >
+                    <img
+                      src={url}
+                      alt={
+                        answerPhotos.length > 1
+                          ? `Your team's photo ${i + 1}${labels[i] ? `: ${labels[i]}` : ''}`
+                          : "Your team's answer"
+                      }
+                      className="w-full border-2 border-border object-contain"
+                    />
+                  </m.div>
+                ))
+              ) : (
+                <p className="text-xl font-heading">{answered.answer}</p>
+              )}
+              {answered.found && <p className="font-heading">{answered.found}</p>}
+              <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+                <span>By {answered.player_name}</span>
+                {answered.attempts > 1 && <span>Changed {answered.attempts - 1}×</span>}
+                <LockState submission={answered} open={open} />
               </p>
-              <StatusBadge challenge={challenge} submission={answered} />
-            </div>
-            {answerPhotos.length > 0 ? (
-              answerPhotos.map((url, i) => (
-                <img
-                  key={url}
-                  src={url}
-                  alt={
-                    answerPhotos.length > 1
-                      ? `Your team's photo ${i + 1}${labels[i] ? `: ${labels[i]}` : ''}`
-                      : "Your team's answer"
-                  }
-                  className="w-full rounded-base border-3 border-border object-contain"
-                />
-              ))
-            ) : (
-              <p className="text-xl font-heading">{answered.answer}</p>
-            )}
-            {answered.found && <p className="font-heading">{answered.found}</p>}
-            <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-              <span>By {answered.player_name}</span>
-              {answered.attempts > 1 && <span>Changed {answered.attempts - 1}×</span>}
-              <LockState submission={answered} open={open} />
-            </p>
-            {answered.result === 'retake' && (
-              <p className="text-sm font-heading">
-                {tag ? 'Get closer. No glare.' : 'Take a sharper photo.'}
-              </p>
-            )}
-          </CardContent>
-        </Card>
+              {answered.result === 'retake' && (
+                <p className="text-sm font-heading">
+                  {tag ? 'Get closer. No glare.' : 'Take a sharper photo.'}
+                </p>
+              )}
+            </CardContent>
+          </Card>
+        </m.div>
       )}
 
       {answered && !showForm ? null : !isPlayable(challenge) ? (
@@ -284,7 +327,7 @@ export function Challenge() {
       )}
 
       {showForm && !photo && (
-        <StickyBar aboveTabs>
+        <StickyBar>
           <Button
             type="submit"
             form="answer-form"
@@ -304,7 +347,7 @@ export function Challenge() {
         </StickyBar>
       )}
       {offerChange && (
-        <StickyBar aboveTabs>
+        <StickyBar>
           <Button size="xl" variant="neutral" className="w-full" onClick={startEditing}>
             <Pencil aria-hidden="true" /> Change answer
           </Button>

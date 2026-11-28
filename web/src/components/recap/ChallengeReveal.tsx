@@ -1,6 +1,7 @@
 import { ChevronDown, Lightbulb, Pencil, Trophy } from 'lucide-react'
 import { useId, useState } from 'react'
 import { KindIcon } from '@/components/KindIcon'
+import { PriceTag } from '@/components/PriceTag'
 import { PhotoViewer } from '@/components/recap/PhotoViewer'
 import { TeamDot } from '@/components/TeamChips'
 import { Badge } from '@/components/ui/badge'
@@ -27,10 +28,10 @@ function EntryBadge({
 export function AnswerStrip({ answer, item }: { answer: string; item?: string | null }) {
   return (
     <span className="block space-y-1">
-      <span className="inline-flex max-w-full flex-wrap items-baseline gap-x-2 rounded-base border-3 border-border bg-main px-3 py-1.5 shadow-shadow">
+      <PriceTag className="max-w-full flex-wrap py-1.5 font-base">
         <span className="text-xs tracking-wide uppercase">Answer</span>
         <span className="text-lg leading-tight font-heading break-words">{answer}</span>
-      </span>
+      </PriceTag>
       {item && item !== answer && <span className="block text-sm">{item}</span>}
     </span>
   )

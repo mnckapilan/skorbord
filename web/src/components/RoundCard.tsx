@@ -1,3 +1,4 @@
+import { ArrowRight } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { Countdown } from '@/components/Countdown'
 import { TeamDot } from '@/components/TeamChips'
@@ -21,8 +22,8 @@ export function RoundCard({
   answers: Map<string, TeamAnswer[]>
 }) {
   return (
-    <Link to={`/g/${game.id}/r/${round.id}`} className="block">
-      <Card className="bg-main text-main-foreground active:translate-x-boxShadowX active:translate-y-boxShadowY active:shadow-none">
+    <Link to={`/g/${game.id}/r/${round.id}`} className="group block">
+      <Card className="bg-main text-main-foreground group-active:translate-x-boxShadowX group-active:translate-y-boxShadowY group-active:shadow-none">
         <CardContent className="space-y-3">
           <div className="flex items-center gap-2">
             <Badge>LIVE</Badge>
@@ -43,6 +44,9 @@ export function RoundCard({
               </li>
             ))}
           </ul>
+          <span className="flex h-14 items-center justify-center gap-2 rounded-base border-3 border-border bg-brand text-lg font-heading text-brand-foreground">
+            Open {round.title} <ArrowRight aria-hidden="true" strokeWidth={3} />
+          </span>
         </CardContent>
       </Card>
     </Link>
