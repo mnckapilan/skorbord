@@ -89,26 +89,30 @@ export function ChallengeCard({
           submission && 'opacity-70',
         )}
       >
-        <CardContent className="min-h-14 space-y-2">
-          <div className="flex items-center justify-between gap-3">
-            <div className="flex w-8 shrink-0 flex-col items-center gap-1">
-              <span
-                className="text-2xl font-heading tabular-nums"
-                aria-label={`Challenge ${number}`}
-              >
-                {number}
-              </span>
-              <KindIcon kind={challenge.kind} />
-            </div>
-            <p className="line-clamp-2 min-w-0 flex-1 font-heading">{challenge.prompt}</p>
-            <PointsBadge
-              points={points}
-              double={round.double_points}
-              submission={submission}
-              live={live}
-            />
+        <CardContent className="flex gap-4">
+          <div className="flex w-10 shrink-0 flex-col items-center gap-2 border-r-3 border-border pr-4">
+            <span
+              className="text-3xl leading-none font-heading tabular-nums"
+              aria-label={`Challenge ${number}`}
+            >
+              {number}
+            </span>
+            <KindIcon kind={challenge.kind} />
           </div>
-          <TeamChips teams={teams} answers={answers} myTeamId={myTeamId} />
+          <div className="min-w-0 flex-1 space-y-3">
+            <div className="flex items-start justify-between gap-3">
+              <p className="line-clamp-3 text-lg leading-snug font-heading">
+                {challenge.prompt}
+              </p>
+              <PointsBadge
+                points={points}
+                double={round.double_points}
+                submission={submission}
+                live={live}
+              />
+            </div>
+            <TeamChips teams={teams} answers={answers} myTeamId={myTeamId} />
+          </div>
         </CardContent>
       </Card>
     </Link>
