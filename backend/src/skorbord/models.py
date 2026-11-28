@@ -44,6 +44,10 @@ class ExtendBody(_Model):
     minutes: int = Field(ge=1, le=30)
 
 
+class HintBody(_Model):
+    challenge_id: str
+
+
 class SubmitBody(_Model):
     challenge_id: str
     answer: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
@@ -124,8 +128,9 @@ class AdminView(_Model):
 
 
 # "checking": the model is still judging; "review": the host has to decide; "retake": the photo
-# couldn't be read (e.g. a blurry price tag) and the team should take it again.
-Result = Literal["correct", "incorrect", "checking", "review", "retake", "pending"]
+# couldn't be read (e.g. a blurry price tag) and the team should take it again; "hidden": saved,
+# the result is revealed when the round ends.
+Result = Literal["correct", "incorrect", "checking", "review", "retake", "pending", "hidden"]
 Verdict = Literal["correct", "incorrect", "unsure", "error"]
 # "auto": a photo that counts as soon as it is uploaded. "catalogue": checked against the IKEA
 # catalogue without the model.
@@ -137,12 +142,25 @@ class MySubmission(_Model):
     challenge_id: str
     answer: str | None  # None for a photo
     photo_url: str | None  # only ever your own team's (or, for the host, any team's)
+    photo_urls: list[str] = []  # every photo, in upload order (photo_url is the first)
     player_id: str
     player_name: str
     result: Result
     points: int
     # The catalogue item your answer was matched to, e.g. "NOJIG Organiser · £0.25".
     found: str | None = None
+    can_change: bool = False  # your team may replace it now (the round runs and it isn't locked)
+    attempts: int = 1  # how many answers your team sent for this challenge (all are kept)
+    created_at: datetime
+
+
+class TakenHint(_Model):
+    """A hint your team asked for (only ever shown to that team)."""
+
+    challenge_id: str
+    hint: str
+    cost: int
+    player_name: str
     created_at: datetime
 
 
@@ -150,7 +168,8 @@ class TeamScore(_Model):
     team_id: str
     name: str
     color: str
-    points: int
+    points: int  # after hints
+    hint_points: int = 0  # points lost to hints
     rank: int
 
 
@@ -181,6 +200,7 @@ class JudgedAnswer(_Model):
     player_name: str
     answer: str | None  # None for a photo
     photo_url: str | None
+    photo_urls: list[str] = []
     result: Result
     verdict: Verdict | None
     reason: str | None
@@ -191,6 +211,8 @@ class JudgedAnswer(_Model):
     # and the price that counts in a price hunt.
     item: "CatalogueItem | None" = None
     price_gbp: float | None = None
+    # The catalogue number the answer was scored with: a guess's target, a hunt's saving.
+    value: float | None = None
     created_at: datetime
 
 
@@ -198,6 +220,7 @@ class GalleryPhoto(_Model):
     submission_id: str
     team_id: str
     photo_url: str
+    photo_urls: list[str] = []  # every photo of the submission (photo_url is the first)
     counted: bool  # False for a photo the host rejected (kept for the fun of it)
 
 

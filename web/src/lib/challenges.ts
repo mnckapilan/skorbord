@@ -11,14 +11,33 @@ export const DEFAULT_POINTS = 1
 /** The best team's points in a price hunt (others get less). Mirrors the backend. */
 export const PRICE_HUNT_POINTS = 5
 
+/** The most a correct answer can score before doubling. Mirrors the backend. */
+function basePoints(challenge: PublicChallenge) {
+  // Guesses: the closest team's points; races: the first team's.
+  const top = challenge.places?.[0] ?? challenge.points_split?.[0]
+  if (top !== undefined) return top
+  return (
+    challenge.points ??
+    (challenge.type === 'price_hunt' ? PRICE_HUNT_POINTS : DEFAULT_POINTS)
+  )
+}
+
 /**
- * What a correct answer is worth (the most a price hunt can give), doubled in a double points
- * round. Mirrors the backend.
+ * What a correct answer is worth (the most a price hunt, guess or race can give), doubled in a
+ * double points round. Mirrors the backend.
  */
 export const pointsFor = (round: PublicRound, challenge: PublicChallenge) =>
-  (challenge.points ??
-    (challenge.type === 'price_hunt' ? PRICE_HUNT_POINTS : DEFAULT_POINTS)) *
-  (round.double_points ? 2 : 1)
+  basePoints(challenge) * (round.double_points ? 2 : 1)
+
+/** Whether teams compete for the points: the best price, the closest guess, the first right. */
+export const isCompared = (challenge: PublicChallenge) =>
+  challenge.type === 'price_hunt' ||
+  challenge.type === 'guess' ||
+  Boolean(challenge.points_split)
+
+/** How many photos a photo challenge takes, with what each should show. */
+export const photoLabels = (challenge: PublicChallenge): (string | null)[] =>
+  challenge.photos.length > 0 ? challenge.photos : [null]
 
 export type RoundStatus = 'upcoming' | 'live' | 'done'
 
@@ -50,11 +69,19 @@ export const takesPhoto = (challenge: PublicChallenge) =>
   challenge.kind === 'photo' &&
   (challenge.type === 'first_correct' ||
     challenge.type === 'best_by_deadline' ||
-    challenge.type === 'price_hunt')
+    challenge.type === 'price_hunt' ||
+    challenge.type === 'item')
 
-/** Quiz, item-number and photo challenges can be answered; the rest are visible stubs. */
+/** Whether teams answer with a photo of a price tag (it's read and looked up). */
+export const takesTag = (challenge: PublicChallenge) =>
+  takesPhoto(challenge) && (challenge.type === 'price_hunt' || challenge.type === 'item')
+
+/** Quiz, item, guess and photo challenges can be answered; the rest are visible stubs. */
 export const isPlayable = (challenge: PublicChallenge) =>
-  challenge.type === 'quiz' || challenge.type === 'item' || takesPhoto(challenge)
+  challenge.type === 'quiz' ||
+  challenge.type === 'item' ||
+  challenge.type === 'guess' ||
+  takesPhoto(challenge)
 
 /** Answers can only be sent for a playable challenge in the running round. */
 export const isOpen = (game: GameView, round: PublicRound, challenge: PublicChallenge) =>
@@ -100,3 +127,49 @@ export function numberedChallenges(round: PublicRound, submissions: MySubmission
   }))
   return [...numbered.filter((x) => !x.done), ...numbered.filter((x) => x.done)]
 }
+
+export type Tone = 'good' | 'bad' | 'neutral' | 'warn'
+export type AnswerStatus = { label: string; tone: Tone; busy?: boolean }
+
+/**
+ * How your team's answer stands, in a word or two. "Valid" (a hunt entry that counts, ranked
+ * against the others) is kept apart from "Correct" (the right answer); "Saved" means the result
+ * shows at the end.
+ */
+export function answerStatus(
+  challenge: PublicChallenge,
+  submission: MySubmission,
+): AnswerStatus {
+  const hunt = challenge.type === 'price_hunt'
+  switch (submission.result) {
+    case 'hidden':
+    case 'pending':
+      return { label: 'Saved', tone: 'neutral' }
+    case 'checking':
+      return { label: 'Checking…', tone: 'neutral', busy: true }
+    case 'review':
+      return { label: 'Host check', tone: 'neutral' }
+    case 'retake':
+      return { label: 'Retake', tone: 'warn' }
+    case 'correct':
+      if (hunt) return { label: `✓ Valid +${submission.points}`, tone: 'good' }
+      if (challenge.type === 'guess' && submission.points === 0)
+        return { label: '✗ Not closest', tone: 'bad' }
+      return { label: `✓ Correct +${submission.points}`, tone: 'good' }
+    case 'incorrect':
+      return { label: hunt ? '✗ Not valid' : '✗ Wrong', tone: 'bad' }
+  }
+}
+
+/** When an answer can be changed, as a chip label. */
+export const LOCK_LABEL = {
+  never: 'Changeable',
+  when_correct: 'Locks when correct',
+  on_submit: 'One try',
+} as const
+
+/** When teams find out how they did, as a chip label. */
+export const REVEAL_LABEL = {
+  now: 'Checked at once',
+  end: 'Result at the end',
+} as const

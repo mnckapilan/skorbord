@@ -1,10 +1,11 @@
 import sqlite3
 from collections.abc import Iterator
+from datetime import datetime
 from pathlib import Path
 
 import pytest
 
-from skorbord import db
+from skorbord import db, repo
 
 NOW = "2026-01-01T00:00:00Z"
 
@@ -217,13 +218,29 @@ def test_migration_4_adds_catalogue_columns_to_judgements(raw: sqlite3.Connectio
 
 def test_migration_5_adds_retake_to_judgements(raw: sqlite3.Connection) -> None:
     assert db.migrate(raw, db.MIGRATIONS[:4]) == 4
-    assert db.migrate(raw) == 5
+    assert db.migrate(raw, db.MIGRATIONS[:5]) == 5
     columns = {r[1]: r for r in raw.execute("PRAGMA table_info(judgements)")}
     assert (columns["retake"][2], columns["retake"][3], columns["retake"][4]) == (
         "INTEGER",
         1,
         "0",
     )
+
+
+def test_migration_6_adds_hints_photos_and_value(raw: sqlite3.Connection) -> None:
+    assert db.migrate(raw, db.MIGRATIONS[:5]) == 5
+    assert db.migrate(raw) == 6
+    tables = {r[0] for r in raw.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    assert {"hints", "submission_photos"} <= tables
+    columns = [r[1] for r in raw.execute("PRAGMA table_info(judgements)")]
+    assert columns[-1] == "value"
+
+
+def test_one_hint_per_team_and_challenge(seeded: sqlite3.Connection) -> None:
+    add_player(seeded)
+    repo.insert_hint(seeded, "g1", "red", "c", "p1", datetime.fromisoformat(NOW))
+    repo.insert_hint(seeded, "g1", "red", "c", "p1", datetime.fromisoformat(NOW))
+    assert [h["challenge_id"] for h in repo.list_hints(seeded, "g1")] == ["c"]
 
 
 def test_judgement_verdict_is_constrained(seeded: sqlite3.Connection) -> None:

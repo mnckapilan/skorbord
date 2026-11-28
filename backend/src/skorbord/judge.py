@@ -3,6 +3,7 @@
 
 import base64
 import json
+from collections.abc import Sequence
 from typing import Any, Literal, Protocol
 
 import httpx
@@ -42,8 +43,10 @@ PHOTO_SYSTEM_PROMPT = """\
 You judge photos in a team scavenger hunt played in a store. Teams take the photos on their \
 phones.
 
-You get a JSON object with the keys challenge and criteria, followed by the team's photo. \
-Decide whether the photo fulfils the challenge, following criteria when it is not null.
+You get a JSON object with the keys challenge, criteria and photos, followed by the team's \
+photos. photos lists what each photo is meant to show, in order (one photo when it is empty); \
+each photo comes right after a text label naming it. Decide whether the photos together \
+fulfil the challenge, following criteria when it is not null.
 
 Be lenient on photo quality: blur, odd angles, poor lighting, clutter, people in the frame and \
 the thing being only partly visible are fine, as long as what the challenge asks for is \
@@ -152,6 +155,20 @@ class TagReading(BaseModel):
     reason: str
 
 
+class Photo(BaseModel):
+    """One photo of a submission, with what it's meant to show (None: the only photo)."""
+
+    model_config = ConfigDict(frozen=True)
+
+    label: str | None
+    data: bytes
+    mime: str
+
+    @property
+    def data_url(self) -> str:
+        return f"data:{self.mime};base64,{base64.b64encode(self.data).decode('ascii')}"
+
+
 class TagCandidate(BaseModel):
     """A catalogue item shown to the model as context when re-reading a tag."""
 
@@ -177,7 +194,7 @@ class Judge(Protocol):
     ) -> Verdict: ...
 
     async def judge_photo(
-        self, *, challenge: str, criteria: str | None, photo: bytes, mime: str
+        self, *, challenge: str, criteria: str | None, photos: Sequence[Photo]
     ) -> Verdict: ...
 
     async def read_tag(
@@ -208,7 +225,7 @@ class NullJudge:
         return Verdict(verdict="unsure", reason="No judge configured")
 
     async def judge_photo(
-        self, *, challenge: str, criteria: str | None, photo: bytes, mime: str
+        self, *, challenge: str, criteria: str | None, photos: Sequence[Photo]
     ) -> Verdict:
         return Verdict(verdict="unsure", reason="No judge configured")
 
@@ -278,9 +295,17 @@ class OpenRouterJudge:
         return await self._ask(payload, self._timeout)
 
     async def judge_photo(
-        self, *, challenge: str, criteria: str | None, photo: bytes, mime: str
+        self, *, challenge: str, criteria: str | None, photos: Sequence[Photo]
     ) -> Verdict:
-        data_url = f"data:{mime};base64,{base64.b64encode(photo).decode('ascii')}"
+        labels = [p.label for p in photos if p.label]
+        context = {"challenge": challenge, "criteria": criteria, "photos": labels}
+        content: list[dict[str, Any]] = [
+            {"type": "text", "text": json.dumps(context, ensure_ascii=False)}
+        ]
+        for i, p in enumerate(photos, start=1):
+            if p.label:
+                content.append({"type": "text", "text": f"Photo {i}: {p.label}"})
+            content.append({"type": "image_url", "image_url": {"url": p.data_url}})
         payload = {
             "model": self.model,
             "temperature": 0,
@@ -289,16 +314,7 @@ class OpenRouterJudge:
             "response_format": _RESPONSE_FORMAT,
             "messages": [
                 {"role": "system", "content": PHOTO_SYSTEM_PROMPT},
-                {
-                    "role": "user",
-                    "content": [
-                        {
-                            "type": "text",
-                            "text": json.dumps({"challenge": challenge, "criteria": criteria}),
-                        },
-                        {"type": "image_url", "image_url": {"url": data_url}},
-                    ],
-                },
+                {"role": "user", "content": content},
             ],
         }
         return await self._ask(payload, self._photo_timeout)

@@ -109,6 +109,29 @@ MIGRATIONS: list[str] = [
     """
     ALTER TABLE judgements ADD COLUMN retake INTEGER NOT NULL DEFAULT 0;
     """,
+    # 6: hints a team asked for (each costs points), extra photos of a submission (the first
+    # stays in submissions.photo_path), and the catalogue number a verdict scored with (a
+    # guess's target, a price hunt's saving).
+    """
+    CREATE TABLE hints (
+        game_id TEXT NOT NULL REFERENCES games(id),
+        team_id TEXT NOT NULL REFERENCES teams(id),
+        challenge_id TEXT NOT NULL,
+        player_id TEXT NOT NULL REFERENCES players(id),
+        created_at TEXT NOT NULL,
+        PRIMARY KEY (team_id, challenge_id)
+    );
+    CREATE INDEX idx_hints_game ON hints (game_id);
+
+    CREATE TABLE submission_photos (
+        submission_id TEXT NOT NULL REFERENCES submissions(id),
+        seq INTEGER NOT NULL,  -- 1, 2, ...: photo 0 is submissions.photo_path
+        photo_path TEXT NOT NULL,
+        PRIMARY KEY (submission_id, seq)
+    );
+
+    ALTER TABLE judgements ADD COLUMN value REAL;
+    """,
 ]
 
 

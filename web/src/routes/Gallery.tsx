@@ -65,12 +65,18 @@ export function Gallery() {
                             <Badge variant="neutral">Didn&apos;t count</Badge>
                           )}
                         </div>
-                        <img
-                          src={photo.photo_url}
-                          alt={`From ${team?.name ?? 'a team'}`}
-                          loading="lazy"
-                          className="w-full rounded-base border-3 border-border object-contain"
-                        />
+                        {(photo.photo_urls.length
+                          ? photo.photo_urls
+                          : [photo.photo_url]
+                        ).map((url, i, all) => (
+                          <img
+                            key={url}
+                            src={url}
+                            alt={`From ${team?.name ?? 'a team'}${all.length > 1 ? ` (photo ${i + 1})` : ''}`}
+                            loading="lazy"
+                            className="w-full rounded-base border-3 border-border object-contain"
+                          />
+                        ))}
                       </CardContent>
                     </Card>
                   </li>

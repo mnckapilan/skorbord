@@ -5,7 +5,8 @@ milestone lands or a rule changes. Architecture rules and conventions live in `C
 file is about product scope.
 
 _Last updated: 2026-11-28. M1–M3 and judging slice 1 are merged and live; judging slices 2
-(photo uploads + gallery) and 3 (photos judged by the LLM) are built._
+(photo uploads + gallery) and 3 (photos judged by the LLM), real content, guesses, races, hints
+and multi-photo answers are built._
 
 ## How the game works today
 
@@ -26,14 +27,15 @@ _Last updated: 2026-11-28. M1–M3 and judging slice 1 are merged and live; judg
 
 | Rule | Decision |
 |---|---|
-| Answers per challenge | One per team; any teammate can answer, the first one locks it |
+| Answers per challenge | One per team (any teammate). It can be changed while the round runs; the latest counts and every attempt is kept. `locks`: "never" (default: questions, guesses, hunts), "when_correct" (default: finds, i.e. `item` and `first_correct`; races go by when it first counted) or "on_submit" (one try). Not while the last one is being checked |
+| When teams see results | `reveal`: "end" (default for quiz and guess, so changeable answers can't be brute-forced: "Saved" until the round ends, and the board leaves them out) or "now" (default for the rest). The host sees verdicts at once |
+| Player wording | Valid (hunt entry that counts, ranked) vs Correct (the right answer); Saved (result at the end); Changeable / Locked / Final; chips on each challenge: Changeable / Locks when correct / One try, Checked at once / Result at the end |
 | When | Only while that challenge's round is playing (server time) |
 | Order | Any order within a round; challenge numbers = place in the round (stable) |
 | Points | `points` or 1 by default; doubled in a `double_points` round; only "correct" scores |
 | Text answers | Exact normalized match → correct instantly; otherwise the LLM decides |
 | Judging priority | Host decision > exact match > model verdict |
 | Unsure / judge error / no API key | Goes to the host ("Host check" for players) |
-| Retries | Text answers are final. A photo the host or the model rejected can be replaced; only the latest attempt scores, every attempt is kept (host log, gallery) |
 | Photos | `judge: "llm"` (default for `first_correct`): the vision model decides, unsure → host. `"none"` (default for `best_by_deadline`): counts on upload. `"host"`: waits for the host. The host can always overrule |
 | IKEA catalogue answers | Checked against the loaded snapshot when the answer arrives; the verdict (and the item/price it matched) is stored once, so a new snapshot never changes it. No catalogue or unknown item → host |
 | Quiz facts (`ItemFact`) | Catalogue match → correct at once; otherwise the LLM judges with the catalogue's value as the expected answer and the item's record as context |
@@ -135,11 +137,27 @@ _Last updated: 2026-11-28. M1–M3 and judging slice 1 are merged and live; judg
 - Fixed on the way: the gallery marked model-approved photos as "Didn't count".
 - Still to do: **live-test tag reading** on real Croydon tags (cheap, 50p items, blurry shots).
 
-## Next
+### Real content, guesses, races, hints and multi-photo answers
+- **Content:** a 10-minute warm-up that only checks phones work (players count, which store,
+  IKEA logo photo, team selfie), then one 75-minute round with 15 real challenges, checked
+  against the 2026-11-28 snapshot. The old placeholder lives on as `tests/sample_content.py`,
+  which the tests use, so the real content can change freely.
+- **`guess` is playable:** number input; closest wins by `places` (default 3 / 1, ties share);
+  `answer` a number or an `ItemFact` (target recorded once in `judgements.value`).
+  `ItemField` gained `packages`.
+- **Races scored:** `first_correct`, and `item` with `points_split`: earliest correct
+  submission gets `points_split[0]`, others `[1]`.
+- **Tag photos for `item`:** `kind="photo"` reads the tag like a price hunt, then checks `ItemCheck`.
+- **Savings hunt:** `PriceHuntChallenge(measure="saving")` ranks by catalogue previous price minus
+  price; no previous price in the catalogue → host.
+- **Several photos:** `photos=("Price tag", "...")` on photo challenges; the upload takes one
+  `photo` part per label; the tag (photo 1) is read, then the model checks all photos with
+  `criteria`. Extra photos live in `submission_photos` (migration 6).
+- **Hints:** `hint` + `hint_cost` (default 1), private until a team asks (`POST /api/hints`,
+  `GET /api/me/hints`); costs the team points once, shown on the board.
+- Still to do: **live-test** the multi-photo prompt and the KIVIK / Z / long-name tag reads in store.
 
-### Scoring `first_correct`
-- Earliest submission (server time) that ends up correct gets `points_split[0]`, others
-  `points_split[1]` (see the rules table). Until then photos score `points` or 1.
+## Next
 
 ### Number answers: `guess` and `best_by_deadline`
 - Number input (`inputMode="decimal"`), no LLM.

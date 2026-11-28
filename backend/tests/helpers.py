@@ -1,3 +1,4 @@
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -6,7 +7,7 @@ from typing import Any
 from fastapi.testclient import TestClient
 
 from skorbord.catalogue import build
-from skorbord.judge import TagCandidate, TagReading, Verdict, VerdictName
+from skorbord.judge import Photo, TagCandidate, TagReading, Verdict, VerdictName
 
 START = datetime(2026, 6, 1, 12, 0, 0, tzinfo=UTC)
 
@@ -34,6 +35,7 @@ class FakeJudge:
         self.reason = reason
         self.calls: list[dict[str, Any]] = []
         self.tags: list[TagReading] = []
+        self.photo_verdicts: list[Verdict] = []
 
     async def judge_text(
         self,
@@ -56,11 +58,20 @@ class FakeJudge:
         return Verdict(verdict=self.verdict, reason=self.reason)
 
     async def judge_photo(
-        self, *, challenge: str, criteria: str | None, photo: bytes, mime: str
+        self, *, challenge: str, criteria: str | None, photos: Sequence[Photo]
     ) -> Verdict:
+        """Answers with the next of `self.photo_verdicts` if any, else `verdict`."""
         self.calls.append(
-            {"challenge": challenge, "criteria": criteria, "photo": photo, "mime": mime}
+            {
+                "challenge": challenge,
+                "criteria": criteria,
+                "photo": photos[0].data,
+                "mime": photos[0].mime,
+                "labels": [p.label for p in photos],
+            }
         )
+        if self.photo_verdicts:
+            return self.photo_verdicts.pop(0)
         return Verdict(verdict=self.verdict, reason=self.reason)
 
     async def read_tag(

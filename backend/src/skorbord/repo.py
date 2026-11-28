@@ -3,6 +3,7 @@
 import secrets
 import sqlite3
 import string
+from collections.abc import Sequence
 from datetime import datetime
 
 from skorbord.clock import to_iso
@@ -189,6 +190,7 @@ def insert_submission(
     answer: str | None,
     now: datetime,
     photo_path: str | None = None,
+    extra_photos: Sequence[str] = (),
 ) -> sqlite3.Row:
     submission_id = new_id()
     conn.execute(
@@ -204,6 +206,10 @@ def insert_submission(
             photo_path,
             to_iso(now),
         ),
+    )
+    conn.executemany(
+        "INSERT INTO submission_photos (submission_id, seq, photo_path) VALUES (?,?,?)",
+        [(submission_id, seq, path) for seq, path in enumerate(extra_photos, start=1)],
     )
     row: sqlite3.Row = conn.execute(
         f"{_SUBMISSION_WITH_NAME} WHERE s.id = ?", (submission_id,)
@@ -221,6 +227,14 @@ def get_team_submission(
         (game_id, team_id, challenge_id),
     ).fetchone()
     return row
+
+
+def count_attempts(conn: sqlite3.Connection, game_id: str, team_id: str, challenge_id: str) -> int:
+    count: int = conn.execute(
+        "SELECT count(*) FROM submissions WHERE game_id = ? AND team_id = ? AND challenge_id = ?",
+        (game_id, team_id, challenge_id),
+    ).fetchone()[0]
+    return count
 
 
 def list_submissions(conn: sqlite3.Connection, game_id: str) -> list[sqlite3.Row]:
@@ -255,6 +269,30 @@ def list_submissions_newest_first(conn: sqlite3.Connection, game_id: str) -> lis
     ).fetchall()
 
 
+def photo_paths(conn: sqlite3.Connection, submission: sqlite3.Row) -> list[str]:
+    """Every photo of a submission in upload order (none for a text answer)."""
+    if submission["photo_path"] is None:
+        return []
+    extra = conn.execute(
+        "SELECT photo_path FROM submission_photos WHERE submission_id = ? ORDER BY seq",
+        (submission["id"],),
+    )
+    return [submission["photo_path"], *(r["photo_path"] for r in extra)]
+
+
+def extra_photos_by_submission(conn: sqlite3.Connection, game_id: str) -> dict[str, list[str]]:
+    rows = conn.execute(
+        "SELECT p.submission_id, p.photo_path FROM submission_photos p"
+        " JOIN submissions s ON s.id = p.submission_id WHERE s.game_id = ?"
+        " ORDER BY p.submission_id, p.seq",
+        (game_id,),
+    )
+    grouped: dict[str, list[str]] = {}
+    for r in rows:
+        grouped.setdefault(r["submission_id"], []).append(r["photo_path"])
+    return grouped
+
+
 def set_submission_status(conn: sqlite3.Connection, submission_id: str, status: str) -> None:
     conn.execute("UPDATE submissions SET status = ? WHERE id = ?", (status, submission_id))
 
@@ -281,12 +319,22 @@ def insert_judgement(
     item_no: str | None = None,
     price_gbp: float | None = None,
     retake: bool = False,
+    value: float | None = None,
 ) -> None:
     conn.execute(
-        "INSERT OR IGNORE INTO judgements"
-        " (submission_id, verdict, reason, model, created_at, item_no, price_gbp, retake)"
-        " VALUES (?,?,?,?,?,?,?,?)",
-        (submission_id, verdict, reason, model, to_iso(now), item_no, price_gbp, int(retake)),
+        "INSERT OR IGNORE INTO judgements (submission_id, verdict, reason, model, created_at,"
+        " item_no, price_gbp, retake, value) VALUES (?,?,?,?,?,?,?,?,?)",
+        (
+            submission_id,
+            verdict,
+            reason,
+            model,
+            to_iso(now),
+            item_no,
+            price_gbp,
+            int(retake),
+            value,
+        ),
     )
 
 
@@ -304,3 +352,30 @@ def judgements_by_submission(conn: sqlite3.Connection, game_id: str) -> dict[str
         (game_id,),
     )
     return {r["submission_id"]: r for r in rows}
+
+
+# --- hints -------------------------------------------------------------------
+
+
+def insert_hint(
+    conn: sqlite3.Connection,
+    game_id: str,
+    team_id: str,
+    challenge_id: str,
+    player_id: str,
+    now: datetime,
+) -> None:
+    """Record that a team took a challenge's hint (once: asking again changes nothing)."""
+    conn.execute(
+        "INSERT OR IGNORE INTO hints (game_id, team_id, challenge_id, player_id, created_at)"
+        " VALUES (?,?,?,?,?)",
+        (game_id, team_id, challenge_id, player_id, to_iso(now)),
+    )
+
+
+def list_hints(conn: sqlite3.Connection, game_id: str) -> list[sqlite3.Row]:
+    return conn.execute(
+        "SELECT h.*, p.name AS player_name FROM hints h JOIN players p ON p.id = h.player_id"
+        " WHERE h.game_id = ? ORDER BY h.created_at, h.rowid",
+        (game_id,),
+    ).fetchall()

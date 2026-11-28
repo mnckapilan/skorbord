@@ -6,6 +6,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from helpers import FakeClock, FakeJudge, GameCtx, add_team, bearer, create_game, join
+from sample_content import SAMPLE as CONTENT
 from skorbord import photos
 from skorbord.app import create_app
 from skorbord.schema import (
@@ -169,7 +170,7 @@ def test_one_photo_per_team(client: TestClient, data_dir: Path) -> None:
     w.uploaded(w.ann, PHOTO)
     r = w.upload(w.bob, PHOTO)
     assert r.status_code == 409
-    assert r.json()["detail"] == "Your team already answered this."
+    assert r.json()["detail"] == "Your team's answer is locked."  # a find locks once it counts
     assert len(list((data_dir / "photos").iterdir())) == 1  # the refused photo isn't kept
     assert w.upload(w.cat, PHOTO).status_code == 201  # other teams still can
 
@@ -244,7 +245,9 @@ def test_photos_are_not_shadowed_by_the_spa(tmp_path: Path) -> None:
     static.mkdir()
     (static / "index.html").write_text("<html>INDEX</html>")
     settings = Settings(data_dir=tmp_path / "data", static_dir=static, openrouter_api_key=None)
-    with TestClient(create_app(settings, clock=FakeClock(), judge=FakeJudge())) as c:
+    with TestClient(
+        create_app(settings, content=CONTENT, clock=FakeClock(), judge=FakeJudge())
+    ) as c:
         w = started(c)
         url = w.uploaded(w.ann, PHOTO)["photo_url"]
         assert c.get(url).content == JPEG
@@ -303,7 +306,7 @@ HOST_JUDGED = Content(
             challenges=(
                 FirstCorrectChallenge(id="fc", prompt="Find red", judge="host"),
                 BestByDeadlineChallenge(id="best", prompt="Best pose", judge="host"),
-                QuizChallenge(id="q", prompt="Q?", answer="a"),
+                QuizChallenge(reveal="now", id="q", prompt="Q?", answer="a"),
             ),
         ),
     ),
@@ -325,7 +328,7 @@ def test_host_judged_photos_wait_for_the_host(host_client: TestClient) -> None:
     assert (entry["result"], entry["decided_by"]) == ("review", None)
     approved = w.review(body["id"], "approved")
     assert (approved["result"], approved["decided_by"]) == ("correct", "host")
-    assert w.mine(w.ann)[0]["points"] == 1
+    assert w.mine(w.ann)[0]["points"] == 3  # first (and only) correct photo wins the race
     assert w.uploaded(w.cat, "best")["result"] == "review"
 
 
@@ -368,12 +371,14 @@ def test_gallery_after_the_game(client: TestClient, clock: FakeClock) -> None:
                         "submission_id": ann["id"],
                         "team_id": w.red["id"],
                         "photo_url": ann["photo_url"],
+                        "photo_urls": [ann["photo_url"]],
                         "counted": True,
                     },
                     {
                         "submission_id": cat["id"],
                         "team_id": w.blue["id"],
                         "photo_url": cat["photo_url"],
+                        "photo_urls": [cat["photo_url"]],
                         "counted": True,
                     },
                 ],
@@ -385,6 +390,7 @@ def test_gallery_after_the_game(client: TestClient, clock: FakeClock) -> None:
                         "submission_id": rejected["id"],
                         "team_id": w.blue["id"],
                         "photo_url": rejected["photo_url"],
+                        "photo_urls": [rejected["photo_url"]],
                         "counted": False,
                     }
                 ],
@@ -396,6 +402,7 @@ def test_gallery_after_the_game(client: TestClient, clock: FakeClock) -> None:
                         "submission_id": finale["id"],
                         "team_id": w.red["id"],
                         "photo_url": finale["photo_url"],
+                        "photo_urls": [finale["photo_url"]],
                         "counted": True,
                     }
                 ],
@@ -430,19 +437,16 @@ def test_a_rejected_photo_can_be_retried_and_is_kept(client: TestClient, clock: 
     assert [p["submission_id"] for p in gallery["photos"]] == [first["id"], second["id"]]
 
 
-def test_waiting_photos_and_text_answers_cannot_be_retried(host_client: TestClient) -> None:
+def test_answers_waiting_for_the_host_can_be_changed_until_they_count(
+    host_client: TestClient,
+) -> None:
     w = started(host_client)
-    w.uploaded(w.ann, "fc")  # waiting for the host
+    first = w.uploaded(w.ann, "fc")  # waiting for the host
+    assert first["can_change"] is True
+    second = w.uploaded(w.bob, "fc")
+    w.review(second["id"], "approved")
+    assert w.mine(w.ann)[0]["can_change"] is False
     assert w.upload(w.bob, "fc").status_code == 409
-    r = host_client.post(
-        "/api/submissions", json={"challenge_id": "q", "answer": "b"}, headers=bearer(w.ann)
-    )
-    sid = r.json()["id"]
-    w.review(sid, "rejected")
-    r = host_client.post(
-        "/api/submissions", json={"challenge_id": "q", "answer": "a"}, headers=bearer(w.ann)
-    )
-    assert r.status_code == 409
 
 
 # --- judged by the model ---------------------------------------------------------
@@ -461,6 +465,7 @@ def test_llm_photo_is_checked_then_judged(client: TestClient, judge: FakeJudge) 
         "criteria": "Any real computer keyboard counts, laptop keyboards too.",
         "photo": PNG,
         "mime": "image/png",
+        "labels": [None],
     }
     (mine,) = w.mine(w.ann)
     assert (mine["result"], mine["points"]) == ("correct", 1)
@@ -486,14 +491,14 @@ def test_a_photo_the_model_rejects_can_be_retried(client: TestClient, judge: Fak
     assert len(w.log()) == 2
 
 
-def test_an_unsure_photo_goes_to_the_host_and_cannot_be_retried(
+def test_an_unsure_photo_goes_to_the_host_and_can_be_replaced(
     client: TestClient, judge: FakeJudge
 ) -> None:
     judge.verdict = "unsure"
     w = started(client)
     w.uploaded(w.ann, KEYBOARD)
     assert w.mine(w.ann)[0]["result"] == "review"
-    assert w.upload(w.bob, KEYBOARD).status_code == 409
+    assert w.upload(w.bob, KEYBOARD).status_code == 201
 
 
 def test_a_missing_photo_file_goes_to_the_host(

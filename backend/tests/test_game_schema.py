@@ -4,7 +4,7 @@ from typing import Any
 import pytest
 from pydantic import ValidationError
 
-from skorbord.game import CONTENT
+from sample_content import SAMPLE as CONTENT
 from skorbord.schema import (
     BestByDeadlineChallenge,
     Content,
@@ -185,3 +185,14 @@ def test_public_view_hides_judge_and_criteria() -> None:
     assert secret not in text
     keys = set(_all_strings(json.loads(text)))
     assert not keys & {"criteria", "judge"}
+
+
+def test_the_real_game_is_valid_and_its_public_view_keeps_secrets() -> None:
+    from skorbord.game import CONTENT as REAL
+
+    public = REAL.public().model_dump_json()
+    for c in REAL.challenges():
+        for secret in (c.hint, getattr(c, "criteria", None)):
+            assert secret is None or secret not in public
+    assert '"answer"' not in public
+    assert "check" not in public

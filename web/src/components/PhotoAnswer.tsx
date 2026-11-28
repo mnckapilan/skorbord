@@ -9,72 +9,105 @@ import { resizePhoto } from '@/lib/photo'
 
 type Picked = { blob: Blob; url: string }
 
-/** The picked photo and its preview URL; the URL is revoked when replaced or on unmount. */
-function usePicked() {
-  const [picked, setPicked] = useState<Picked | null>(null)
-  const current = useRef<Picked | null>(null)
+/** One slot per photo; preview URLs are revoked when replaced or on unmount. */
+function usePicked(count: number) {
+  const [picked, setPicked] = useState<(Picked | null)[]>(() =>
+    Array.from({ length: count }, () => null),
+  )
+  const current = useRef(picked)
   useEffect(
     () => () => {
-      if (current.current) URL.revokeObjectURL(current.current.url)
+      for (const p of current.current) if (p) URL.revokeObjectURL(p.url)
     },
     [],
   )
-  const pick = (blob: Blob | null) => {
-    if (current.current) URL.revokeObjectURL(current.current.url)
-    current.current = blob ? { blob, url: URL.createObjectURL(blob) } : null
-    setPicked(current.current)
+  const pick = (slot: number, blob: Blob | null) => {
+    const old = current.current[slot]
+    if (old) URL.revokeObjectURL(old.url)
+    const next = [...current.current]
+    next[slot] = blob ? { blob, url: URL.createObjectURL(blob) } : null
+    current.current = next
+    setPicked(next)
   }
   return [picked, pick] as const
 }
 
+/** "Photo 2 of 2: Teammate sitting on it", or nothing for a single photo. */
+const slotName = (labels: (string | null)[], slot: number) =>
+  labels.length > 1
+    ? `Photo ${slot + 1} of ${labels.length}${labels[slot] ? `: ${labels[slot]}` : ''}`
+    : null
+
 /**
- * Take (or pick) a photo, shrink it on the phone, preview it, then upload it with progress.
- * A failed upload keeps the photo so "Try again" doesn't need a new one.
+ * Take (or pick) the photo(s) a challenge asks for, shrink them on the phone, preview them,
+ * then upload them together with progress. A failed upload keeps the photos so "Try again"
+ * doesn't need new ones.
  */
 export function PhotoAnswer({
   token,
   challengeId,
+  labels = [null],
+  sendLabel,
+  onSent,
 }: {
   token: string
   challengeId: string
+  /** What each photo should show, in order; [null] for a single photo. */
+  labels?: (string | null)[]
+  /** Extra words on the send button, e.g. "one try". */
+  sendLabel?: string
+  onSent?: () => void
 }) {
   const queryClient = useQueryClient()
   const input = useRef<HTMLInputElement>(null)
-  const [picked, setBlob] = usePicked()
-  const [preparing, setPreparing] = useState(false)
+  const target = useRef(0)
+  const [picked, setBlob] = usePicked(labels.length)
+  const [preparing, setPreparing] = useState<number | null>(null)
   const [prepareError, setPrepareError] = useState<string | null>(null)
   const [progress, setProgress] = useState(0)
+  const several = labels.length > 1
 
   const upload = useMutation({
-    mutationFn: (photo: Blob) => {
+    mutationFn: (photos: Blob[]) => {
       setProgress(0)
-      return uploadPhoto(token, challengeId, photo, setProgress)
+      return uploadPhoto(token, challengeId, photos, setProgress)
     },
-    onSuccess: () => toast.add({ title: 'Photo locked in', type: 'success' }),
+    onSuccess: () => {
+      onSent?.()
+      toast.add({ title: several ? 'Photos sent' : 'Photo sent', type: 'success' })
+    },
     onSettled: () => queryClient.invalidateQueries(),
   })
 
-  const choose = () => input.current?.click()
+  const nextEmpty = picked.findIndex((p) => p === null)
+  const ready = picked.filter((p): p is Picked => p !== null)
+  const complete = nextEmpty === -1
+
+  const choose = (slot: number) => {
+    target.current = slot
+    input.current?.click()
+  }
 
   const onPick = async (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
     e.target.value = '' // picking the same file again still fires a change
     if (!file) return
+    const slot = target.current
     upload.reset()
     setPrepareError(null)
-    setPreparing(true)
+    setPreparing(slot)
     try {
-      setBlob(await resizePhoto(file))
+      setBlob(slot, await resizePhoto(file))
     } catch (err) {
-      setBlob(null)
+      setBlob(slot, null)
       setPrepareError(err instanceof Error ? err.message : "Couldn't read that photo.")
     } finally {
-      setPreparing(false)
+      setPreparing(null)
     }
   }
 
   const percent = Math.round(progress * 100)
-  const busy = preparing || upload.isPending
+  const busy = preparing !== null || upload.isPending
 
   return (
     <div className="space-y-3">
@@ -88,25 +121,60 @@ export function PhotoAnswer({
         data-testid="photo-input"
         onChange={(e) => void onPick(e)}
       />
-      {picked ? (
-        <img
-          src={picked.url}
-          alt="What you took, ready to send"
-          className="w-full rounded-base border-3 border-border object-contain"
-        />
-      ) : (
-        <button
-          type="button"
-          onClick={choose}
-          disabled={busy}
-          className="flex aspect-4/3 w-full flex-col items-center justify-center gap-3 rounded-base border-3 border-dashed border-border p-4 text-center"
-        >
-          <Camera aria-hidden="true" className="size-16" />
-          <span className="font-heading">
-            {preparing ? 'Getting your photo ready…' : 'Tap to take a photo'}
-          </span>
-        </button>
-      )}
+      {labels.map((_, slot) => {
+        const shot = picked[slot]
+        const name = slotName(labels, slot)
+        if (shot) {
+          return (
+            <div key={slot} className="space-y-2">
+              {name && <p className="font-heading">{name}</p>}
+              <img
+                src={shot.url}
+                alt={name ?? 'What you took, ready to send'}
+                className="w-full rounded-base border-3 border-border object-contain"
+              />
+              <Button
+                variant="neutral"
+                className="w-full"
+                disabled={busy}
+                onClick={() => choose(slot)}
+              >
+                <RotateCcw aria-hidden="true" />{' '}
+                {several ? `Retake photo ${slot + 1}` : 'Retake'}
+              </Button>
+            </div>
+          )
+        }
+        // Empty slots are filled in order: only the next one is tappable.
+        if (slot !== nextEmpty) {
+          return (
+            <p
+              key={slot}
+              className="rounded-base border-3 border-dashed border-border p-4"
+            >
+              {name}
+            </p>
+          )
+        }
+        return (
+          <button
+            key={slot}
+            type="button"
+            onClick={() => choose(slot)}
+            disabled={busy}
+            className="flex aspect-4/3 w-full flex-col items-center justify-center gap-3 rounded-base border-3 border-dashed border-border p-4 text-center"
+          >
+            <Camera aria-hidden="true" className="size-16" />
+            <span className="font-heading">
+              {preparing === slot
+                ? 'Getting your photo ready…'
+                : name
+                  ? `Tap to take ${name.charAt(0).toLowerCase()}${name.slice(1)}`
+                  : 'Tap to take a photo'}
+            </span>
+          </button>
+        )
+      })}
 
       {upload.isPending && (
         <div
@@ -123,36 +191,29 @@ export function PhotoAnswer({
       {prepareError && <p role="alert">{prepareError}</p>}
       {upload.error && <p role="alert">{upload.error.message}</p>}
 
-      {picked ? (
-        <>
-          <Button variant="neutral" className="w-full" disabled={busy} onClick={choose}>
-            <RotateCcw aria-hidden="true" /> Retake
-          </Button>
-          <p className="text-sm">
-            Your team gets one photo. Check it before you send it.
-          </p>
-        </>
-      ) : (
-        <p className="text-sm">Your team gets one photo.</p>
-      )}
-
       <StickyBar aboveTabs>
-        {picked ? (
+        {complete ? (
           <Button
             size="xl"
             className="w-full"
             disabled={busy}
-            onClick={() => upload.mutate(picked.blob)}
+            onClick={() => upload.mutate(ready.map((p) => p.blob))}
           >
             {upload.isPending
               ? `Uploading… ${percent}%`
               : upload.isError
                 ? 'Try again'
-                : 'Send photo'}
+                : `${several ? 'Send photos' : 'Send photo'}${sendLabel ? ` · ${sendLabel}` : ''}`}
           </Button>
         ) : (
-          <Button size="xl" className="w-full" disabled={busy} onClick={choose}>
-            <Camera aria-hidden="true" /> Take photo
+          <Button
+            size="xl"
+            className="w-full"
+            disabled={busy}
+            onClick={() => choose(nextEmpty)}
+          >
+            <Camera aria-hidden="true" />{' '}
+            {several ? `Take photo ${nextEmpty + 1}` : 'Take photo'}
           </Button>
         )}
       </StickyBar>

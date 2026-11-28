@@ -11,11 +11,11 @@ from fastapi.testclient import TestClient
 from pydantic import SecretStr
 
 from helpers import FakeClock, FakeJudge, GameCtx, add_team, bearer, create_game, join
+from sample_content import SAMPLE as CONTENT
 from skorbord import db, repo
 from skorbord.app import create_app
 from skorbord.catalogue import CatalogueStore
 from skorbord.events import Broker
-from skorbord.game import CONTENT
 from skorbord.judge import NullJudge, OpenRouterJudge
 from skorbord.judging import judge_submission, recover_unjudged
 from skorbord.schema import Content, QuizChallenge, Round
@@ -26,7 +26,7 @@ NO_CATALOGUE = CatalogueStore(Path("/nonexistent/ikea.db"))
 
 QUIZ = "warmup-quiz-1"  # answer "aisle 7", accepted "7" and "seven"
 OTHER = "warmup-quiz-2"  # answer "red"
-GUESS = "warmup-guess-1"
+TOWER = "scavenger-tower"  # best_by_deadline number: not playable
 
 CUSTOM = Content(
     title="Custom",
@@ -36,8 +36,11 @@ CUSTOM = Content(
             title="One",
             minutes=10,
             challenges=(
-                QuizChallenge(id="strict", prompt="Strict?", answer="Cobalt", judge="exact"),
                 QuizChallenge(
+                    reveal="now", id="strict", prompt="Strict?", answer="Cobalt", judge="exact"
+                ),
+                QuizChallenge(
+                    reveal="now",
                     id="fuzzy",
                     prompt="Fuzzy?",
                     answer="aisle 7",
@@ -275,7 +278,7 @@ def test_review_of_a_non_text_submission_is_404(client: TestClient) -> None:
     w = World(client)
     conn: sqlite3.Connection = client.app.state.db  # type: ignore[attr-defined]
     row = repo.insert_submission(
-        conn, w.game.id, w.ann["player_id"], w.red["id"], GUESS, "42", FakeClock()()
+        conn, w.game.id, w.ann["player_id"], w.red["id"], "scavenger-tower", "42", FakeClock()()
     )
     assert w.review(row["id"], "approved").status_code == 404
     assert w.log() == []
@@ -306,6 +309,7 @@ def test_log_is_newest_first_with_all_fields(client: TestClient, clock: FakeCloc
         "player_name",
         "answer",
         "photo_url",
+        "photo_urls",
         "result",
         "verdict",
         "reason",
@@ -313,6 +317,7 @@ def test_log_is_newest_first_with_all_fields(client: TestClient, clock: FakeCloc
         "decided_by",
         "item",
         "price_gbp",
+        "value",
         "created_at",
     }
 
@@ -389,7 +394,10 @@ def test_judging_details_never_reach_players_or_public_endpoints(
             "challenge_id",
             "answer",
             "photo_url",
+            "photo_urls",
             "player_id",
+            "can_change",
+            "attempts",
             "player_name",
             "result",
             "points",
@@ -438,7 +446,7 @@ async def test_recover_unjudged_judges_only_what_is_missing(
             "c": (QUIZ, "nope", "approved"),  # host already decided
             "d": (QUIZ, "already", "pending"),  # already judged
             "e": ("gone", "whatever", "pending"),  # unknown challenge
-            "f": (GUESS, "3", "pending"),  # not a text answer
+            "f": (TOWER, "3", "pending"),  # not playable
         },
     )
     # a photo left unjudged: judged from its file on disk
@@ -499,7 +507,7 @@ def test_startup_recovers_answers_left_unjudged(
     settings: Settings, clock: FakeClock, judge: FakeJudge
 ) -> None:
     judge.verdict = "correct"
-    with TestClient(create_app(settings, clock=clock, judge=judge)) as client:
+    with TestClient(create_app(settings, content=CONTENT, clock=clock, judge=judge)) as client:
         w = World(client)
         # Simulate a crash mid-judging: a stored answer with no verdict.
         conn: sqlite3.Connection = client.app.state.db  # type: ignore[attr-defined]
@@ -507,7 +515,7 @@ def test_startup_recovers_answers_left_unjudged(
             conn, w.game.id, w.ann["player_id"], w.red["id"], QUIZ, "the 7th aisle", clock()
         )
     judge.calls.clear()
-    with TestClient(create_app(settings, clock=clock, judge=judge)) as client:
+    with TestClient(create_app(settings, content=CONTENT, clock=clock, judge=judge)) as client:
         conn = client.app.state.db  # type: ignore[attr-defined]
         client.get("/api/health")
         for _ in range(100):  # the recovery task runs on the app's loop; give it a moment
@@ -521,7 +529,7 @@ def test_startup_recovers_answers_left_unjudged(
 
 
 def test_default_judge_is_null_without_a_key(settings: Settings) -> None:
-    with TestClient(create_app(settings)) as client:
+    with TestClient(create_app(settings, content=CONTENT)) as client:
         assert isinstance(client.app.state.judge, NullJudge)  # type: ignore[attr-defined]
 
 
@@ -533,7 +541,7 @@ def test_default_judge_is_openrouter_with_a_key(settings: Settings) -> None:
             "judge_timeout_seconds": 3,
         }
     )
-    app: FastAPI = create_app(keyed)
+    app: FastAPI = create_app(keyed, content=CONTENT)
     with TestClient(app) as client:
         judge = client.app.state.judge  # type: ignore[attr-defined]
         assert isinstance(judge, OpenRouterJudge)
@@ -544,7 +552,7 @@ def test_default_judge_is_openrouter_with_a_key(settings: Settings) -> None:
 def test_null_judge_sends_non_exact_answers_to_the_host(
     settings: Settings, clock: FakeClock
 ) -> None:
-    with TestClient(create_app(settings, clock=clock)) as client:
+    with TestClient(create_app(settings, content=CONTENT, clock=clock)) as client:
         w = World(client)
         w.submit(w.ann, QUIZ, "the 7th aisle")
         assert w.mine(w.ann)[0]["result"] == "review"

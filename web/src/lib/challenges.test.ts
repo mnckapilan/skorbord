@@ -3,10 +3,14 @@ import type { GameView, MySubmission, PublicChallenge } from './api'
 import {
   answeredCount,
   answersByChallenge,
+  isCompared,
   isOpen,
   isPlayable,
   numberedChallenges,
+  photoLabels,
+  pointsFor,
   roundStatus,
+  takesTag,
   teamProgress,
 } from './challenges'
 import { gameView } from '@/test/utils'
@@ -18,7 +22,7 @@ const rounds = ['a', 'b', 'c'].map((id) => ({
   title: id,
   minutes: 5,
   double_points: false,
-  challenges: [ch(`${id}1`), ch(`${id}2`, 'guess')],
+  challenges: [ch(`${id}1`), ch(`${id}2`, 'best_by_deadline')],
 }))
 const game = (clock: Record<string, unknown>) =>
   gameView({ rounds, clock: { ...gameView().clock, ...clock } }) as unknown as GameView
@@ -50,10 +54,29 @@ it('only opens playable challenges of the live round', () => {
   const g = game({ phase: 'playing', round_id: 'a' })
   expect(isPlayable(ch('x'))).toBe(true)
   expect(isPlayable(ch('x', 'item'))).toBe(true)
-  expect(isPlayable(ch('x', 'guess'))).toBe(false)
+  expect(isPlayable(ch('x', 'guess'))).toBe(true)
+  expect(isPlayable(ch('x', 'best_by_deadline'))).toBe(false)
   expect(isOpen(g, g.rounds[0]!, g.rounds[0]!.challenges[0]!)).toBe(true)
   expect(isOpen(g, g.rounds[0]!, g.rounds[0]!.challenges[1]!)).toBe(false)
   expect(isOpen(g, g.rounds[1]!, g.rounds[1]!.challenges[0]!)).toBe(false)
+})
+
+it('knows what a challenge is worth and what it takes', () => {
+  const r = { ...rounds[0]!, double_points: true }
+  const c = (over: Partial<PublicChallenge>) => ({ ...ch('x'), photos: [], ...over })
+  expect(pointsFor(r, c({ type: 'guess', places: [3, 1] }))).toBe(6)
+  expect(pointsFor(r, c({ type: 'item', points_split: [3, 1] }))).toBe(6)
+  expect(pointsFor(r, c({ type: 'price_hunt' }))).toBe(10)
+  expect(pointsFor(r, c({ points: 4 }))).toBe(8)
+  expect(pointsFor(r, c({}))).toBe(2)
+  expect(isCompared(c({ type: 'guess' }))).toBe(true)
+  expect(isCompared(c({ points_split: [3, 1] }))).toBe(true)
+  expect(isCompared(c({}))).toBe(false)
+  const tagged = c({ type: 'item', kind: 'photo', photos: ['Price tag', 'Selfie'] })
+  expect(takesTag(tagged)).toBe(true)
+  expect(takesTag(c({ type: 'first_correct', kind: 'photo' }))).toBe(false)
+  expect(photoLabels(tagged)).toEqual(['Price tag', 'Selfie'])
+  expect(photoLabels(c({ kind: 'photo' }))).toEqual([null])
 })
 
 it('sums team progress and groups answers', () => {

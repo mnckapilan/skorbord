@@ -114,7 +114,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** My Submissions */
+        /**
+         * My Submissions
+         * @description Your team's latest answer per challenge (earlier attempts stay stored).
+         */
         get: operations["my_submissions_api_me_submissions_get"];
         put?: never;
         post?: never;
@@ -152,10 +155,49 @@ export interface paths {
         put?: never;
         /**
          * Submit Photo
-         * @description Upload a photo answer (multipart). `now` is when the request arrived, so an upload that
-         *     started before the deadline still counts.
+         * @description Upload a photo answer (multipart, one `photo` part per photo the challenge asks for, in
+         *     order). `now` is when the request arrived, so an upload that started before the deadline
+         *     still counts.
          */
         post: operations["submit_photo_api_submissions_photo_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/hints": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** My Hints */
+        get: operations["my_hints_api_me_hints_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/hints": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Take Hint
+         * @description Reveal a challenge's hint to the player's team, for `hint_cost` points (once: asking
+         *     again returns the same hint). Only while the challenge's round is running.
+         */
+        post: operations["take_hint_api_hints_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -473,7 +515,7 @@ export interface components {
             /** Challenge Id */
             challenge_id: string;
             /** Photo */
-            photo: string;
+            photo: string[];
         };
         /** CatalogueItem */
         CatalogueItem: {
@@ -635,6 +677,11 @@ export interface components {
             team_id: string;
             /** Photo Url */
             photo_url: string;
+            /**
+             * Photo Urls
+             * @default []
+             */
+            photo_urls: string[];
             /** Counted */
             counted: boolean;
         };
@@ -662,6 +709,11 @@ export interface components {
              * @default ok
              */
             status: string;
+        };
+        /** HintBody */
+        HintBody: {
+            /** Challenge Id */
+            challenge_id: string;
         };
         /** JoinBody */
         JoinBody: {
@@ -699,10 +751,15 @@ export interface components {
             /** Photo Url */
             photo_url: string | null;
             /**
+             * Photo Urls
+             * @default []
+             */
+            photo_urls: string[];
+            /**
              * Result
              * @enum {string}
              */
-            result: "correct" | "incorrect" | "checking" | "review" | "retake" | "pending";
+            result: "correct" | "incorrect" | "checking" | "review" | "retake" | "pending" | "hidden";
             /** Verdict */
             verdict: ("correct" | "incorrect" | "unsure" | "error") | null;
             /** Reason */
@@ -714,6 +771,8 @@ export interface components {
             item?: components["schemas"]["CatalogueItem"] | null;
             /** Price Gbp */
             price_gbp?: number | null;
+            /** Value */
+            value?: number | null;
             /**
              * Created At
              * Format: date-time
@@ -748,6 +807,11 @@ export interface components {
             answer: string | null;
             /** Photo Url */
             photo_url: string | null;
+            /**
+             * Photo Urls
+             * @default []
+             */
+            photo_urls: string[];
             /** Player Id */
             player_id: string;
             /** Player Name */
@@ -756,11 +820,21 @@ export interface components {
              * Result
              * @enum {string}
              */
-            result: "correct" | "incorrect" | "checking" | "review" | "retake" | "pending";
+            result: "correct" | "incorrect" | "checking" | "review" | "retake" | "pending" | "hidden";
             /** Points */
             points: number;
             /** Found */
             found?: string | null;
+            /**
+             * Can Change
+             * @default false
+             */
+            can_change: boolean;
+            /**
+             * Attempts
+             * @default 1
+             */
+            attempts: number;
             /**
              * Created At
              * Format: date-time
@@ -799,6 +873,29 @@ export interface components {
             ] | null;
             /** Rank */
             rank?: ("lowest" | "highest") | null;
+            /** Measure */
+            measure?: ("price" | "saving") | null;
+            /** Places */
+            places?: number[] | null;
+            /** Hint Cost */
+            hint_cost?: number | null;
+            /**
+             * Photos
+             * @default []
+             */
+            photos: string[];
+            /**
+             * Locks
+             * @default never
+             * @enum {string}
+             */
+            locks: "never" | "when_correct" | "on_submit";
+            /**
+             * Reveal
+             * @default now
+             * @enum {string}
+             */
+            reveal: "now" | "end";
         };
         /** PublicRound */
         PublicRound: {
@@ -840,6 +937,25 @@ export interface components {
             answer: string;
         };
         /**
+         * TakenHint
+         * @description A hint your team asked for (only ever shown to that team).
+         */
+        TakenHint: {
+            /** Challenge Id */
+            challenge_id: string;
+            /** Hint */
+            hint: string;
+            /** Cost */
+            cost: number;
+            /** Player Name */
+            player_name: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /**
          * TeamAnswer
          * @description That a team answered a challenge and how it went; never the answer text.
          */
@@ -850,7 +966,7 @@ export interface components {
              * Result
              * @enum {string}
              */
-            result: "correct" | "incorrect" | "checking" | "review" | "retake" | "pending";
+            result: "correct" | "incorrect" | "checking" | "review" | "retake" | "pending" | "hidden";
             /** Points */
             points: number;
         };
@@ -864,6 +980,11 @@ export interface components {
             color: string;
             /** Points */
             points: number;
+            /**
+             * Hint Points
+             * @default 0
+             */
+            hint_points: number;
             /** Rank */
             rank: number;
         };
@@ -1203,6 +1324,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MySubmission"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    my_hints_api_me_hints_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TakenHint"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    take_hint_api_hints_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HintBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TakenHint"];
                 };
             };
             /** @description Validation Error */

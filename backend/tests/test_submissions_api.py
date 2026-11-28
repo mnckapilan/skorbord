@@ -4,7 +4,7 @@ from typing import Any
 from fastapi.testclient import TestClient
 
 from helpers import FakeClock, GameCtx, add_team, bearer, create_game, join
-from skorbord.game import CONTENT
+from sample_content import SAMPLE as CONTENT
 
 QUIZ = "warmup-quiz-1"
 GUESS = "warmup-guess-1"
@@ -127,21 +127,54 @@ def test_not_open_after_round_ended_early(client: TestClient) -> None:
     assert w.submit(w.ann, QUIZ, "7").status_code == 409
 
 
-def test_non_quiz_not_playable(client: TestClient) -> None:
+def test_number_challenges_other_than_guesses_are_not_playable(client: TestClient) -> None:
     w = started(client)
-    r = w.submit(w.ann, GUESS, "42")
+    w.round_action("end")
+    w.round_action("next")  # the scavenger hunt, with the tower
+    r = w.submit(w.ann, "scavenger-tower", "42")
     assert r.status_code == 409
     assert r.json()["detail"] == "This challenge type isn't playable yet."
 
 
-def test_one_answer_per_team_including_teammate(client: TestClient) -> None:
+def test_a_guess_needs_a_number(client: TestClient) -> None:
     w = started(client)
-    assert w.submit(w.ann, QUIZ, "wrong").status_code == 201
-    for who in (w.ann, w.bob):
-        r = w.submit(who, QUIZ, "7")
-        assert r.status_code == 409
-        assert r.json()["detail"] == "Your team already answered this."
-    assert len(client.get("/api/me/submissions", headers=bearer(w.ann)).json()) == 1
+    r = w.submit(w.ann, GUESS, "lots")
+    assert (r.status_code, r.json()["detail"]) == (422, "Enter a number.")
+    r = w.submit(w.ann, GUESS, "about 40")
+    assert r.status_code == 201
+    assert (r.json()["result"], r.json()["points"]) == ("correct", 3)  # the only guess so far
+    changed = w.submit(w.bob, GUESS, "42")  # a teammate changes the team's guess
+    assert (changed.status_code, changed.json()["attempts"]) == (201, 2)
+
+
+def test_closest_guess_wins(client: TestClient) -> None:
+    w = started(client)
+    w.submit(w.ann, GUESS, "30")  # answer: 42
+    w.submit(w.cat, GUESS, "41.5")
+    board = w.board()
+    (guess,) = (c for c in board["challenges"] if c["challenge_id"] == GUESS)
+    assert [(a["team_id"], a["points"]) for a in guess["answers"]] == [
+        (w.red["id"], 1),
+        (w.blue["id"], 3),
+    ]
+
+
+def test_answers_can_be_changed_and_every_attempt_is_kept(client: TestClient) -> None:
+    w = started(client)
+    first = w.submit(w.ann, QUIZ, "wrong").json()
+    # Still being checked: it can't be changed yet (that's a moment; then it can).
+    assert (first["result"], first["can_change"], first["attempts"]) == ("checking", False, 1)
+    (mine,) = client.get("/api/me/submissions", headers=bearer(w.ann)).json()
+    assert mine["can_change"] is True
+    second = w.submit(w.bob, QUIZ, "7").json()  # any teammate can change it
+    assert (second["answer"], second["result"], second["attempts"]) == ("7", "correct", 2)
+    (mine,) = client.get("/api/me/submissions", headers=bearer(w.ann)).json()
+    assert mine["id"] == second["id"]  # the latest counts
+    log = client.get(f"{w.game.path}/judging", headers=w.game.admin).json()
+    assert [e["answer"] for e in log] == ["7", "wrong"]  # all attempts are kept
+    w.round_action("end")
+    (mine,) = client.get("/api/me/submissions", headers=bearer(w.ann)).json()
+    assert mine["can_change"] is False  # time's up
 
 
 def test_other_team_can_still_answer(client: TestClient) -> None:

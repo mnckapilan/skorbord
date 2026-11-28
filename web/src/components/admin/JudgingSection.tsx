@@ -69,14 +69,30 @@ function JudgeRow({
         {entry.photo_url ? (
           <div className="space-y-2">
             <ResultBadge result={entry.result} />
-            <a href={entry.photo_url} target="_blank" rel="noreferrer" className="block">
-              <img
-                src={entry.photo_url}
-                alt={`From ${team?.name ?? 'a team'}`}
-                loading="lazy"
-                className="max-h-80 w-full rounded-base border-3 border-border object-contain"
-              />
-            </a>
+            {(entry.photo_urls.length ? entry.photo_urls : [entry.photo_url]).map(
+              (url, i, all) => (
+                <a
+                  key={url}
+                  href={url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="block"
+                >
+                  {all.length > 1 && (
+                    <span className="text-xs font-heading">
+                      Photo {i + 1}
+                      {challenge?.photos[i] ? `: ${challenge.photos[i]}` : ''}
+                    </span>
+                  )}
+                  <img
+                    src={url}
+                    alt={`From ${team?.name ?? 'a team'}${all.length > 1 ? ` (photo ${i + 1})` : ''}`}
+                    loading="lazy"
+                    className="max-h-80 w-full rounded-base border-3 border-border object-contain"
+                  />
+                </a>
+              ),
+            )}
           </div>
         ) : (
           <div className="flex items-start justify-between gap-3">
@@ -99,6 +115,13 @@ function JudgeRow({
         )}
         {typeof entry.price_gbp === 'number' && (
           <p className="text-sm font-heading">Counts at {gbp.format(entry.price_gbp)}</p>
+        )}
+        {typeof entry.value === 'number' && (
+          <p className="text-sm font-heading">
+            {challenge?.type === 'guess'
+              ? `Answer: ${entry.value}`
+              : `Saving: ${gbp.format(entry.value)}`}
+          </p>
         )}
         <p className="text-sm">Decided by: {decidedBy}</p>
         <div className="flex gap-2">

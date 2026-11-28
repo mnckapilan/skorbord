@@ -49,6 +49,7 @@ LAMPS = PriceHuntChallenge(
 )
 HOSTED = PriceHuntChallenge(id="hosted", prompt="Cheapest tag, host reads it", judge="host")
 FACT = QuizChallenge(
+    reveal="now",
     id="fact",
     prompt="Which aisle is the white BILLY in?",
     answer=ItemFact(item_no=BILLY, field="aisle"),
@@ -56,6 +57,7 @@ FACT = QuizChallenge(
     criteria="The aisle number matters",
 )
 STRICT = QuizChallenge(
+    reveal="now",
     id="strict",
     prompt="What does the white BILLY cost?",
     answer=ItemFact(item_no=BILLY, field="price"),
@@ -453,7 +455,7 @@ def test_catalogue_verdict_edge_cases(cat: Catalogue) -> None:
     assert judged is not None
     assert judged.reason == "The catalogue has no aisle for HÖKGÖK"
     assert catalogue_verdict(HUNT, row, cat) is None  # photos are read by the model
-    plain = QuizChallenge(id="q", prompt="?", answer="x")
+    plain = QuizChallenge(reveal="now", id="q", prompt="?", answer="x")
     assert catalogue_verdict(plain, row, cat) is None
     assert judged.model == "catalogue:2026-11-28"
     assert catalogue_model(None) == "catalogue"

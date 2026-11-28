@@ -39,7 +39,7 @@ describe('uploadPhoto', () => {
 
   it('posts multipart with the token and reports progress', async () => {
     const progress = vi.fn()
-    const done = uploadPhoto('ptok', 'c5', new Blob(['jpeg']), progress)
+    const done = uploadPhoto('ptok', 'c5', [new Blob(['jpeg'])], progress)
     const xhr = FakeXHR.last!
     expect([xhr.method, xhr.url]).toEqual(['POST', '/api/submissions/photo'])
     expect(xhr.headers).toEqual({
@@ -54,14 +54,14 @@ describe('uploadPhoto', () => {
   })
 
   it('works without a progress callback', async () => {
-    const done = uploadPhoto('t', 'c', new Blob(['x']))
+    const done = uploadPhoto('t', 'c', [new Blob(['x'])])
     FakeXHR.last!.progress(1, 2)
     FakeXHR.last!.respond(201, { id: 's1' })
     await expect(done).resolves.toEqual({ id: 's1' })
   })
 
   it('carries the server detail', async () => {
-    const done = uploadPhoto('t', 'c', new Blob(['x']))
+    const done = uploadPhoto('t', 'c', [new Blob(['x'])])
     FakeXHR.last!.respond(413, { detail: 'That photo is too big.' }, 'Too Large')
     const err: unknown = await done.catch((e: unknown) => e)
     expect(err).toBeInstanceOf(ApiError)
@@ -70,16 +70,16 @@ describe('uploadPhoto', () => {
   })
 
   it('falls back to the status line for a non-JSON error', async () => {
-    const done = uploadPhoto('t', 'c', new Blob(['x']))
+    const done = uploadPhoto('t', 'c', [new Blob(['x'])])
     FakeXHR.last!.respond(502, '<html>Bad gateway</html>', 'Bad Gateway')
     await expect(done).rejects.toThrow('502 Bad Gateway (/api/submissions/photo)')
   })
 
   it('explains a network failure or timeout', async () => {
-    const failed = uploadPhoto('t', 'c', new Blob(['x']))
+    const failed = uploadPhoto('t', 'c', [new Blob(['x'])])
     FakeXHR.last!.fail()
     await expect(failed).rejects.toThrow('The upload failed.')
-    const timedOut = uploadPhoto('t', 'c', new Blob(['x']))
+    const timedOut = uploadPhoto('t', 'c', [new Blob(['x'])])
     FakeXHR.last!.ontimeout?.()
     await expect(timedOut).rejects.toThrow('The upload failed.')
   })

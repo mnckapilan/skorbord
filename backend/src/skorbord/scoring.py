@@ -2,7 +2,7 @@
 
 import math
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping, Sequence, Set
 from typing import Any, Protocol
 
 from skorbord.models import (
@@ -18,12 +18,14 @@ from skorbord.models import (
 from skorbord.schema import (
     Challenge,
     Content,
+    GuessChallenge,
     ItemChallenge,
     ItemCheck,
     ItemFact,
     PriceHuntChallenge,
     QuizChallenge,
     Round,
+    race_split,
     takes_photo,
 )
 
@@ -66,6 +68,8 @@ def needs_judgement(challenge: Challenge, submission: Row) -> bool:
         return challenge.judge == "llm" and bool(submission["photo_path"])
     if isinstance(challenge, ItemChallenge):
         return True
+    if isinstance(challenge, GuessChallenge):
+        return isinstance(challenge.answer, ItemFact)
     if not isinstance(challenge, QuizChallenge) or is_exact(challenge, submission["answer"]):
         return False
     return challenge.judge == "llm" or isinstance(challenge.answer, ItemFact)
@@ -108,8 +112,8 @@ def fact_matches(fact: ItemFact, item: CatalogueItem, given: str) -> bool | None
     """Whether `given` states `fact` about `item`; None if the catalogue lacks that fact."""
     got = numbers(given)
     match fact.field:
-        case "price" | "quantity":
-            want = item.price_gbp if fact.field == "price" else item.quantity
+        case "price" | "quantity" | "packages":
+            want = fact_number(fact, item)
             if want is None:
                 return None
             return bool(got) and abs(got[0] - want) < 0.005
@@ -124,6 +128,33 @@ def fact_matches(fact: ItemFact, item: CatalogueItem, given: str) -> bool | None
         case _:
             text: str | None = getattr(item, fact.field)
             return None if text is None else normalize(given) == normalize(text)
+
+
+def fact_number(fact: ItemFact, item: CatalogueItem) -> float | None:
+    """A numeric fact about `item` (price, stock, packages of a set), None if not numeric or
+    the catalogue doesn't have it."""
+    match fact.field:
+        case "price":
+            return item.price_gbp
+        case "quantity":
+            return None if item.quantity is None else float(item.quantity)
+        case "packages":
+            return float(len(item.packages)) if item.packages else None
+        case _:
+            return None
+
+
+def saving(item: CatalogueItem) -> float | None:
+    """How much cheaper the item is than its previous price, if the catalogue has one."""
+    was, now = item.previous_price_gbp, item.price_gbp
+    if was is None or now is None or was <= now:
+        return None
+    return round(was - now, 2)
+
+
+def first_number(text: str | None) -> float | None:
+    found = numbers(text or "")
+    return found[0] if found else None
 
 
 def _in_stock(item: CatalogueItem) -> bool:
@@ -174,12 +205,15 @@ def decide(
         if challenge.judge == "llm":
             return _model_result(judgement)
         return ("correct", "auto") if challenge.judge == "none" else ("review", None)
-    if not isinstance(challenge, QuizChallenge | ItemChallenge):
+    if not isinstance(challenge, QuizChallenge | ItemChallenge | GuessChallenge):
         return "pending", None
     if status == "approved":
         return "correct", "host"
     if status == "rejected":
         return "incorrect", "host"
+    if isinstance(challenge, GuessChallenge) and not isinstance(challenge.answer, ItemFact):
+        # Every guess counts; how close it is decides the points (score_submissions).
+        return "correct", "auto"
     if isinstance(challenge, QuizChallenge):
         if is_exact(challenge, submission["answer"]):
             return "correct", "exact"
@@ -230,14 +264,61 @@ def latest_only[R: Row](submissions: Sequence[R]) -> list[R]:
     return kept[::-1]
 
 
-def can_retry(challenge: Challenge, latest: Row, judgement: Row | None) -> bool:
-    """Text answers are final; a photo the host or the model rejected, or that couldn't be
-    read, can be replaced. In a price hunt a team may send a better tag at any time once the
-    last one is judged."""
+def can_change(challenge: Challenge, latest: Row, judgement: Row | None) -> bool:
+    """Whether a team may replace its latest answer (while the round runs). Never while it's
+    still being checked; then per the challenge's `lock_mode`. Every attempt stays stored."""
     result = decide(challenge, latest, judgement)[0]
-    if isinstance(challenge, PriceHuntChallenge):
-        return result != "checking"
-    return takes_photo(challenge) and result in ("incorrect", "retake")
+    if result == "checking":
+        return False
+    match challenge.lock_mode:
+        case "never":
+            return True
+        case "when_correct":
+            return result != "correct"
+        case "on_submit":
+            return result == "retake"
+
+
+def guess_points(challenge: GuessChallenge, distances: Sequence[float | None]) -> list[int]:
+    """Points for each guess by how close it is: the closest gets `places[0]`, the next
+    `places[1]`, and so on (ties share the better place), the rest nothing. A guess with no
+    known distance (the host approved it anyway) gets the last place's points."""
+    known = [d for d in distances if d is not None]
+    out = []
+    for d in distances:
+        if d is None:
+            out.append(challenge.places[-1])
+            continue
+        place = sum(1 for other in known if other < d)
+        out.append(challenge.places[place] if place < len(challenge.places) else 0)
+    return out
+
+
+def guess_distance(
+    challenge: GuessChallenge, submission: Row, judgement: Row | None
+) -> float | None:
+    """How far the guess is from the answer (the catalogue's value, for an ItemFact)."""
+    target = (
+        challenge.answer
+        if isinstance(challenge.answer, float | int)
+        else (judgement["value"] if judgement is not None else None)
+    )
+    guess = first_number(submission["answer"])
+    return None if target is None or guess is None else abs(guess - target)
+
+
+def hunt_value(challenge: PriceHuntChallenge, judgement: Row | None) -> float | None:
+    """What a price hunt entry is ranked by: the price, or the saving on the item."""
+    if judgement is None:
+        return None
+    value: float | None = judgement["price_gbp" if challenge.measure == "price" else "value"]
+    return value
+
+
+def race_points(split: tuple[int, int], submissions: Sequence[Row]) -> list[int]:
+    """The earliest correct submission (server time) wins the race; ties share it."""
+    first = min(s["created_at"] for s in submissions)
+    return [split[0] if s["created_at"] == first else split[1] for s in submissions]
 
 
 def price_hunt_points(challenge: PriceHuntChallenge, prices: Sequence[float | None]) -> list[int]:
@@ -267,26 +348,49 @@ def score_submissions(
 ) -> dict[str, tuple[Result, int]]:
     """Result and points for each submission (pass each team's latest per challenge).
 
-    Most points depend only on the submission; price hunts compare teams' prices.
+    Most points depend only on the submission; price hunts, guesses and races compare teams.
     """
     judgements = judgements or {}
     scores: dict[str, tuple[Result, int]] = {}
-    hunts: dict[str, list[Row]] = {}
+    compared: dict[str, list[Row]] = {}
     for s in submissions:
         result, points = submission_points(content, s, judgements.get(s["id"]))
         scores[s["id"]] = (result, points)
         challenge = content.challenge(s["challenge_id"])
-        if isinstance(challenge, PriceHuntChallenge) and result == "correct":
-            hunts.setdefault(challenge.id, []).append(s)
-    for challenge_id, entries in hunts.items():
+        ranked = isinstance(challenge, PriceHuntChallenge | GuessChallenge)
+        if challenge is not None and result == "correct" and (ranked or race_split(challenge)):
+            compared.setdefault(challenge.id, []).append(s)
+    for challenge_id, entries in compared.items():
         challenge = content.challenge(challenge_id)
         rnd = round_of(content, challenge_id)
-        assert isinstance(challenge, PriceHuntChallenge)
+        assert challenge is not None
         assert rnd is not None
-        prices = [(judgements.get(s["id"]) or {"price_gbp": None})["price_gbp"] for s in entries]
-        for s, points in zip(entries, price_hunt_points(challenge, prices), strict=True):
+        found = [judgements.get(s["id"]) for s in entries]
+        if isinstance(challenge, PriceHuntChallenge):
+            values = [hunt_value(challenge, j) for j in found]
+            points_list = price_hunt_points(challenge, values)
+        elif isinstance(challenge, GuessChallenge):
+            distances = [
+                guess_distance(challenge, s, j) for s, j in zip(entries, found, strict=True)
+            ]
+            points_list = guess_points(challenge, distances)
+        else:
+            split = race_split(challenge)
+            assert split is not None
+            points_list = race_points(split, entries)
+        for s, points in zip(entries, points_list, strict=True):
             scores[s["id"]] = ("correct", points * 2 if rnd.double_points else points)
     return scores
+
+
+def hint_costs(content: Content, hints: Sequence[Row]) -> dict[str, int]:
+    """Points each team lost to hints (challenges no longer in the content cost nothing)."""
+    costs: dict[str, int] = {}
+    for h in hints:
+        challenge = content.challenge(h["challenge_id"])
+        if challenge is not None and challenge.hint:
+            costs[h["team_id"]] = costs.get(h["team_id"], 0) + challenge.hint_cost
+    return costs
 
 
 def leaderboard(
@@ -294,8 +398,13 @@ def leaderboard(
     teams: Sequence[Row],
     submissions: Sequence[Row],
     judgements: Mapping[str, Row] | None = None,
+    hints: Sequence[Row] = (),
+    hidden: Set[str] = frozenset(),
 ) -> Leaderboard:
-    totals = {t["id"]: 0 for t in teams}
+    """Totals and every team's result per challenge. Challenges in `hidden` (revealed at the
+    end of a round that's still running) show as "hidden" and don't count yet."""
+    costs = hint_costs(content, hints)
+    totals = {t["id"]: -costs.get(t["id"], 0) for t in teams}
     answers: dict[str, list[TeamAnswer]] = {c.id: [] for c in content.challenges()}
     latest = latest_only(submissions)
     by_submission = score_submissions(content, latest, judgements)
@@ -303,6 +412,8 @@ def leaderboard(
         if s["team_id"] not in totals or s["challenge_id"] not in answers:
             continue
         result, points = by_submission[s["id"]]
+        if s["challenge_id"] in hidden:
+            result, points = "hidden", 0
         totals[s["team_id"]] += points
         answers[s["challenge_id"]].append(
             TeamAnswer(team_id=s["team_id"], result=result, points=points)
@@ -314,6 +425,7 @@ def leaderboard(
             name=t["name"],
             color=t["color"],
             points=totals[t["id"]],
+            hint_points=costs.get(t["id"], 0),
             rank=1 + sum(1 for other in totals.values() if other > totals[t["id"]]),
         )
         for t in ordered

@@ -4,8 +4,10 @@ Teams are not content: the host creates them at runtime in the app.
 
 How to edit:
   * Rounds: ordered list; `minutes` is the round length, `double_points` doubles its scores.
-  * Challenges: pick a type -- `guess` (closest number wins), `first_correct` (first team
-    to submit a correct answer gets `points_split[0]`, others `points_split[1]`),
+  * Challenges: pick a type -- `guess` (closest number wins: `places`, default (3, 1), so the
+    closest team gets 3, the next 1, ties share; `answer` a number or an `ItemFact`),
+    `first_correct` (first team to submit a correct answer gets `points_split[0]`, others
+    `points_split[1]`),
     `best_by_deadline` (best submission at the deadline; `rank` "lowest"/"highest" or None
     for admin judging), `quiz` (text `answer`, plus optional `accepted` alternates).
   * Quiz answers: an exact (normalized) match with `answer`/`accepted` counts instantly.
@@ -23,15 +25,26 @@ How to edit:
       - a quiz `answer` can be `ItemFact(item_no=..., field=...)` (price, aisle, aisle_bin,
         quantity, name, type, design, measure). A match with the loaded catalogue counts at
         once; otherwise the LLM judges with the catalogue's value as the expected answer.
-      - `item` challenges: teams type an item number from the price tag; it is checked against
+      - `item` challenges: teams type an item number from the price tag (kind "text") or
+        photograph the tag (kind "photo", read by the model); the item is checked against
         `ItemCheck` (max/min price, in stock, self-serve, set or single, name regex, type,
-        category) without the model.
+        category). `points_split` makes it a race.
       - `price_hunt`: teams photograph a price tag; the model reads it, the catalogue confirms
         the item and price, `rank` "lowest" (cheapest wins) or "highest". Points are relative
         to the best team (`points`, default 5, then points x best / theirs, at least 1) and
         teams may send a better tag while the round runs. A tag the model can't read asks
-        the team to retake it.
+        the team to retake it. `measure="saving"` ranks by the catalogue's previous price
+        minus the price instead (an item without one goes to the host).
       Unknown items or no catalogue loaded: the host decides.
+  * Several photos: `photos=("Price tag", "Someone sitting on it")` asks for one photo per
+    label, in order. The model sees them all (with `criteria`); a price tag is always first.
+  * Changing answers: every challenge can be answered again while its round runs (the latest
+    counts, every attempt is kept). `locks` says when that stops: "never" (default; questions
+    and hunts), "when_correct" (default for item and first_correct: a find locks once it counts)
+    or "on_submit" (one try). `reveal` says when teams see if they're right: "end" (default for
+    quiz and guess, so answers can't be brute-forced) or "now" (default for the rest).
+  * Hints: `hint="..."` (private) with `hint_cost` (default 1). A team that asks for it sees
+    it and loses `hint_cost` points, whatever happens to their answer.
   * `kind` is what teams hand in: "text", "number" or "photo" (the app shows an icon).
     quiz is always text and guess always a number; first_correct and best_by_deadline default
     to "photo" (best_by_deadline can be "number", e.g. a measured height).
@@ -52,99 +65,165 @@ from skorbord.schema import (
     Round,
 )
 
+# Facts below were checked against the Croydon snapshot of 2026-11-28 (store 144). ItemFact
+# answers follow the loaded catalogue; refresh it on game morning (see the roadmap).
+FRAKTA_LARGE = "20611108"  # FRAKTA carrier bag, large, blue: ~21,000 in stock
+BILLY_WHITE = "00263850"  # BILLY bookcase 80x28x202 white: ~120 in stock
+KALLAX_WHITE = "00275848"  # KALLAX shelving unit 42x147 white: aisle 00, bin 03
+MALM_HIGH_DOUBLE = "29006978"  # MALM bed frame, high, white/Luröy, Standard Double: 3 packages
+NOJIG = "60477037"  # NOJIG organiser: £0.25, the cheapest thing in the store
+
 CONTENT = Content(
-    title="Store Showdown",
+    title="Skorbord: IKEA Croydon",
     rounds=(
+        # A quick check that every phone can join, type, guess and send a photo.
         Round(
             id="warmup",
             title="Warm-up",
-            minutes=20,
+            minutes=10,
             challenges=(
-                QuizChallenge(
-                    id="warmup-quiz-1",
-                    prompt="Which aisle sells the cheapest umbrella?",
-                    answer="aisle 7",
-                    accepted=("7", "seven"),
-                ),
                 GuessChallenge(
-                    id="warmup-guess-1",
-                    prompt="How many items are on the top shelf of the front display?",
-                    answer=42,
-                ),
-                FirstCorrectChallenge(
-                    id="warmup-photo-1",
-                    prompt="Team selfie with the most expensive item in the store.",
-                    judge="none",  # the model can't know what's most expensive: count it
+                    id="warmup-players",
+                    prompt="How many players are in the game right now? The Board tab lists them.",
+                    answer=12,  # 3 teams of 4
+                    places=(1,),  # every guess that's closest scores; it's a phone check
+                    reveal="now",
                 ),
                 QuizChallenge(
-                    id="warmup-quiz-2",
-                    prompt="What colour are the shopping baskets?",
-                    answer="red",
+                    id="warmup-store",
+                    prompt="Which IKEA are you in right now?",
+                    answer="Croydon",
+                    accepted=("IKEA Croydon",),
+                    criteria="Any answer naming the Croydon store counts.",
+                    reveal="now",
                 ),
                 FirstCorrectChallenge(
-                    id="warmup-photo-keyboard",
-                    prompt="Take a photo of a keyboard.",
-                    criteria="Any real computer keyboard counts, laptop keyboards too.",
+                    id="warmup-logo",
+                    prompt="Take a photo of the IKEA logo.",
+                    criteria="Any IKEA logo counts: a sign, a bag, a price tag, a catalogue.",
+                    points_split=(1, 1),
+                ),
+                BestByDeadlineChallenge(
+                    id="warmup-selfie",
+                    prompt="Take a team selfie.",
+                    points=1,
                 ),
             ),
         ),
         Round(
-            id="scavenger",
-            title="Scavenger Hunt",
-            minutes=30,
+            id="main",
+            title="The Hunt",
+            minutes=75,
             challenges=(
-                FirstCorrectChallenge(
-                    id="scavenger-photo-1",
-                    prompt="Find something red that costs under 5 euros.",
-                    criteria="A red item and its price tag (under 5 euros) must both be visible.",
-                ),
-                BestByDeadlineChallenge(
-                    id="scavenger-tower",
-                    prompt="Build the tallest stable tower from store products (in cm).",
-                    rank="highest",
-                    kind="number",
-                ),
-                FirstCorrectChallenge(
-                    id="scavenger-photo-2",
-                    prompt="Photograph a product with a palindrome in its name.",
-                ),
-                QuizChallenge(
-                    id="scavenger-quiz-1",
-                    prompt="How many checkout lanes does the store have?",
-                    answer="4",
-                    accepted=("four",),
+                GuessChallenge(
+                    id="frakta-stock",
+                    prompt="How many big blue FRAKTA bags does this store have in stock right "
+                    "now? Closest team wins.",
+                    answer=ItemFact(item_no=FRAKTA_LARGE, field="quantity"),
                 ),
                 ItemChallenge(
-                    id="scavenger-item-1",
-                    prompt="Find a soft toy under £5 that's in stock. Enter its item number.",
-                    check=ItemCheck(max_price=5, type_contains="soft toy"),
+                    id="palindrome",
+                    prompt="Only one product name in the whole IKEA catalogue is a palindrome. "
+                    "Find it and photograph its price tag.",
+                    kind="photo",
+                    check=ItemCheck(name_pattern=r"^KIVIK\b", in_stock=None),
+                    points_split=(3, 1),
+                    hint="You can sit on it!",
                 ),
-                QuizChallenge(
-                    id="scavenger-quiz-2",
-                    prompt="Which self-serve aisle holds the white BILLY bookcase?",
-                    answer=ItemFact(item_no="00263850", field="aisle"),
+                ItemChallenge(
+                    id="starts-with-z",
+                    prompt="Find a product whose name starts with Z and photograph its price "
+                    "tag. There are only 2 in the store. Good luck.",
+                    kind="photo",
+                    check=ItemCheck(name_pattern="^Z"),
+                    points_split=(3, 1),
+                    hint="One is a houseplant, the other hangs from the ceiling.",
+                ),
+                FirstCorrectChallenge(
+                    id="kapilans-house",
+                    prompt="Team photo with an item Kapilan definitely has in his house.",
+                    judge="host",  # only Kapilan knows
+                ),
+                GuessChallenge(
+                    id="billy-stock",
+                    prompt="How many white BILLY bookcases (80x28x202 cm) are in stock here "
+                    "right now? Closest team wins.",
+                    answer=ItemFact(item_no=BILLY_WHITE, field="quantity"),
                 ),
                 PriceHuntChallenge(
-                    id="scavenger-cheapest",
-                    prompt="Photograph the price tag of the cheapest thing you can find.",
+                    id="dearest-seat",
+                    prompt="The most expensive thing you can sit on: photograph its price tag, "
+                    "then a teammate sitting on it. Dearest wins.",
+                    rank="highest",
+                    photos=("Price tag", "Teammate sitting on it"),
+                    criteria="Photo 2 must show a person sitting on the item whose tag is in "
+                    "photo 1: a sofa, chair, stool, bench, bed and so on. For a set (e.g. a "
+                    "table and chairs), sitting on one of its chairs counts.",
                 ),
-            ),
-        ),
-        Round(
-            id="finale",
-            title="Grand Finale",
-            minutes=25,
-            double_points=True,
-            challenges=(
-                BestByDeadlineChallenge(
-                    id="finale-creative",
-                    prompt="Create the best team slogan photo. The admin judges.",
+                PriceHuntChallenge(
+                    id="biggest-saving",
+                    prompt="Find the biggest saving: photograph a price tag with a new lower "
+                    "price. The more money saved, the more points.",
+                    rank="highest",
+                    measure="saving",
+                ),
+                PriceHuntChallenge(
+                    id="cheapest-lamp",
+                    prompt='Photograph the price tag of the cheapest item with "lamp" in its '
+                    "product type.",
+                    check=ItemCheck(in_stock=None, type_contains="lamp"),
+                ),
+                ItemChallenge(
+                    id="soft-toy",
+                    prompt="Find a soft toy under £5 and photograph its price tag.",
+                    kind="photo",
+                    check=ItemCheck(max_price=5, type_contains="soft toy"),
+                    points=2,
                 ),
                 QuizChallenge(
-                    id="finale-quiz-1",
-                    prompt="What year was the store founded?",
-                    answer="1998",
-                    points=5,
+                    id="kallax-aisle",
+                    prompt="Which aisle and bin hold the white KALLAX shelving unit (42x147 cm)?",
+                    answer=ItemFact(item_no=KALLAX_WHITE, field="aisle_bin"),
+                    criteria="Both the aisle and the bin number must be right.",
+                    points=2,
+                ),
+                GuessChallenge(
+                    id="malm-packages",
+                    prompt="How many packages does a white MALM high bed frame (double) come "
+                    "in? Closest team wins.",
+                    answer=ItemFact(item_no=MALM_HIGH_DOUBLE, field="packages"),
+                ),
+                ItemChallenge(
+                    id="long-name",
+                    prompt="Find a product whose name is at least 20 characters long (spaces "
+                    "count). Photograph its price tag, then a teammate trying to say it.",
+                    kind="photo",
+                    check=ItemCheck(name_pattern=r"^[^/]{20,}$", in_stock=None),
+                    points_split=(3, 1),
+                    photos=("Price tag", "Teammate saying the name"),
+                    criteria="Photo 2 must show a person with the product from photo 1; any "
+                    "pose counts.",
+                    hint="Have a look at the houseplants.",
+                ),
+                PriceHuntChallenge(
+                    id="cheapest-christmas",
+                    prompt="Find the cheapest thing in the Christmas Shop. Photograph its price "
+                    "tag, then your team in a festive pose with it.",
+                    check=ItemCheck(in_stock=None, category="Christmas Shop"),
+                    photos=("Price tag", "Festive team photo"),
+                    criteria="Photo 2 must show people with the item from photo 1.",
+                ),
+                GuessChallenge(
+                    id="vinterfint-count",
+                    prompt="How many different VINTERFINT Christmas products does IKEA UK sell "
+                    "(colours don't count separately)? Closest team wins.",
+                    answer=204,  # the 2026-11-28 snapshot, colour variants not counted
+                ),
+                GuessChallenge(
+                    id="cheapest-price",
+                    prompt="What does the cheapest thing for sale in this store cost, in "
+                    "pounds? Closest team wins.",
+                    answer=ItemFact(item_no=NOJIG, field="price"),
                 ),
             ),
         ),

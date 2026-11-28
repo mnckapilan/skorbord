@@ -12,13 +12,14 @@ const score = (id: string, name: string, points: number, rank: number) => ({
   name,
   color: '#00f',
   points,
+  hint_points: 0,
   rank,
 })
 const board = {
   teams: [
     score('t1', 'Red', 5, 1),
     score('t2', 'Blue', 5, 1),
-    score('t3', 'Green', 2, 3),
+    { ...score('t3', 'Green', 2, 3), hint_points: 2 },
   ],
   challenges: [],
 }
@@ -44,7 +45,11 @@ it('ranks teams with shared ranks, points and players', async () => {
   renderApp(<App />, '/g/g1/board')
   await screen.findByText('Red')
   const items = Array.from(document.querySelectorAll('ol > li'))
-  expect(items.map((li) => li.textContent)).toEqual(['1Red5Ann, Bo', '1Blue5', '3Green2'])
+  expect(items.map((li) => li.textContent)).toEqual([
+    '1Red5Ann, Bo',
+    '1Blue5',
+    '3Green2−2 for hints',
+  ])
   expect(document.querySelector('[aria-current="true"]')).toBeNull()
 })
 

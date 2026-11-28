@@ -12,6 +12,7 @@ from skorbord.judge import (
     TAG_SYSTEM_PROMPT,
     NullJudge,
     OpenRouterJudge,
+    Photo,
     TagCandidate,
     TagReading,
     Verdict,
@@ -205,11 +206,15 @@ async def test_without_a_client_it_opens_one_with_the_timeout(
     assert timeouts == [7.5]
 
 
+def shot(data: bytes = b"x", label: str | None = None, mime: str = "image/jpeg") -> Photo:
+    return Photo(label=label, data=data, mime=mime)
+
+
 async def test_null_judge_sends_everything_to_the_host() -> None:
     judge = NullJudge()
     assert judge.model == "none"
     assert await judge.judge_text(**ASK) == Verdict(verdict="unsure", reason="No judge configured")
-    photo = await judge.judge_photo(challenge="Snap", criteria=None, photo=b"x", mime="image/png")
+    photo = await judge.judge_photo(challenge="Snap", criteria=None, photos=[shot()])
     assert photo == Verdict(verdict="unsure", reason="No judge configured")
 
 
@@ -228,8 +233,7 @@ async def test_photo_is_sent_as_a_data_url_with_its_own_prompt() -> None:
     verdict = await make(handler).judge_photo(
         challenge="Take a photo of a keyboard.",
         criteria="Laptops count",
-        photo=b"\xff\xd8\xffjpeg",
-        mime="image/jpeg",
+        photos=[shot(b"\xff\xd8\xffjpeg")],
     )
     assert verdict == Verdict(verdict="incorrect", reason="A mouse, not a keyboard")
     body = json.loads(seen[0].content)
@@ -241,11 +245,33 @@ async def test_photo_is_sent_as_a_data_url_with_its_own_prompt() -> None:
     assert json.loads(text["text"]) == {
         "challenge": "Take a photo of a keyboard.",
         "criteria": "Laptops count",
+        "photos": [],
     }
     assert image == {
         "type": "image_url",
         "image_url": {"url": "data:image/jpeg;base64,/9j/anBlZw=="},
     }
+
+
+async def test_several_photos_are_sent_in_order_with_their_labels() -> None:
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return completion({"verdict": "correct", "reason": "Tag and someone sitting"})
+
+    await make(handler).judge_photo(
+        challenge="Most expensive thing you can sit on",
+        criteria=None,
+        photos=[shot(b"tag", "Price tag"), shot(b"sit", "Someone sitting on it", "image/png")],
+    )
+    _, user = json.loads(seen[0].content)["messages"]
+    text, label1, image1, label2, image2 = user["content"]
+    assert json.loads(text["text"])["photos"] == ["Price tag", "Someone sitting on it"]
+    assert label1 == {"type": "text", "text": "Photo 1: Price tag"}
+    assert image1["image_url"]["url"] == "data:image/jpeg;base64,dGFn"
+    assert label2 == {"type": "text", "text": "Photo 2: Someone sitting on it"}
+    assert image2["image_url"]["url"] == "data:image/png;base64,c2l0"
 
 
 def test_photo_prompt_covers_the_rules() -> None:
@@ -268,11 +294,9 @@ async def test_photos_get_their_own_timeout(monkeypatch: pytest.MonkeyPatch) -> 
     monkeypatch.setattr(httpx, "AsyncClient", factory)
     judge = OpenRouterJudge(KEY, "m", 7.5, photo_timeout=45)
     await judge.judge_text(**ASK)
-    await judge.judge_photo(challenge="c", criteria=None, photo=b"x", mime="image/jpeg")
+    await judge.judge_photo(challenge="c", criteria=None, photos=[shot()])
     assert timeouts == [7.5, 45]
-    await OpenRouterJudge(KEY, "m", 7.5).judge_photo(
-        challenge="c", criteria=None, photo=b"x", mime="image/jpeg"
-    )
+    await OpenRouterJudge(KEY, "m", 7.5).judge_photo(challenge="c", criteria=None, photos=[shot()])
     assert timeouts == [7.5, 45, 7.5]  # defaults to the text timeout
 
 

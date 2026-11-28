@@ -97,7 +97,7 @@ it('lists challenges with icons, your badges and the other teams', async () => {
   expect(screen.getByRole('timer')).toBeInTheDocument()
   expect(await screen.findByText('Your team: 1 of 4 done')).toBeInTheDocument()
   const card = (text: string) => screen.getByRole('link', { name: new RegExp(text) })
-  expect(within(card('Q q1')).getByText('✓ +2')).toBeInTheDocument()
+  expect(within(card('Q q1')).getByText('✓ Correct +2')).toBeInTheDocument()
   expect(card('Q q1').firstElementChild).toHaveClass('opacity-70')
   expect(card('Q q2').firstElementChild).not.toHaveClass('opacity-70')
   // Chips only for other teams that got it right: Blue was wrong on q1, right on q2.

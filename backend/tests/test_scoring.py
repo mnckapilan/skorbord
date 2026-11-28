@@ -2,7 +2,14 @@ from typing import Any
 
 import pytest
 
-from skorbord.schema import Content, FirstCorrectChallenge, GuessChallenge, QuizChallenge, Round
+from skorbord.schema import (
+    BestByDeadlineChallenge,
+    Content,
+    FirstCorrectChallenge,
+    GuessChallenge,
+    QuizChallenge,
+    Round,
+)
 from skorbord.scoring import (
     DEFAULT_POINTS,
     decide,
@@ -110,8 +117,10 @@ def test_decide_host_beats_model_and_exact() -> None:
     assert decide(QUIZ, sub("q", "t", "x", "approved"), judgement("unsure")) == ("correct", "host")
 
 
-def test_decide_non_quiz_is_pending() -> None:
-    assert decide(GUESS, sub("g", "t", "3"), None) == ("pending", None)
+def test_decide_guesses_count_and_unplayable_types_are_pending() -> None:
+    assert decide(GUESS, sub("g", "t", "3"), None) == ("correct", "auto")
+    tower = BestByDeadlineChallenge(id="b", prompt="Tallest", kind="number", rank="highest")
+    assert decide(tower, sub("b", "t", "3"), None) == ("pending", None)
 
 
 def test_points_default_explicit_double_and_not_correct() -> None:
@@ -150,7 +159,7 @@ def test_leaderboard_totals_ties_and_scored_teams() -> None:
     assert [(t.team_id, t.points, t.rank) for t in board.teams] == [
         ("c", 10, 1),
         ("d", 10, 1),
-        ("a", 1, 3),
+        ("a", 4, 3),
         ("b", 0, 4),
     ]
     assert {
@@ -158,7 +167,7 @@ def test_leaderboard_totals_ties_and_scored_teams() -> None:
         for c in board.challenges
     } == {
         "q": [("a", "correct", 1), ("b", "incorrect", 0)],
-        "g": [("a", "pending", 0)],
+        "g": [("a", "correct", 3)],  # the only guess is the closest
         "five": [("c", "correct", 10), ("d", "correct", 10)],
     }
 

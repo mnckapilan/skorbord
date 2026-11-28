@@ -46,15 +46,62 @@ Kind = Literal["text", "number", "photo"]
 PhotoJudge = Literal["llm", "none", "host"]
 
 
+MAX_PHOTOS = 4
+
+# When a team's answer stops being changeable: "never" (change it until time's up), "when_correct"
+# (change it until it counts, then it's locked) or "on_submit" (one try; only an unreadable photo
+# can be retaken).
+Locks = Literal["never", "when_correct", "on_submit"]
+# When a team sees whether it's right: "now" (as soon as it's checked) or "end" (when the round
+# ends, so changeable answers can't be brute-forced). The host always sees verdicts at once.
+Reveal = Literal["now", "end"]
+
+# Places for a guess: the closest team gets the first, the next the second, and so on; any team
+# further back gets nothing.
+GUESS_PLACES = (3, 1)
+
+
 class _ChallengeBase(_Identified):
     prompt: str = Field(min_length=1)
     points: int | None = Field(default=None, ge=0)
+    # Private until a team asks for it; asking costs the team `hint_cost` points.
+    hint: str | None = Field(default=None, min_length=1)
+    hint_cost: int = Field(default=1, ge=0)
+    # Photo challenges: what each photo shows, in upload order, e.g. ("Price tag", "Team
+    # selfie"). Empty means one photo. Price tags always come first.
+    photos: tuple[Annotated[str, Field(min_length=1, max_length=40)], ...] = Field(
+        default=(), max_length=MAX_PHOTOS
+    )
+    # None: the type's default (see `lock_mode` / `reveal_mode`).
+    locks: Locks | None = None
+    reveal: Reveal | None = None
 
+    @property
+    def photo_count(self) -> int:
+        return max(1, len(self.photos))
 
-class GuessChallenge(_ChallengeBase):
-    type: Literal["guess"] = "guess"
-    kind: Literal["number"] = "number"
-    answer: float
+    @property
+    def lock_mode(self) -> Locks:
+        """Finding something locks once it counts (races are decided by then); the rest can be
+        changed until time's up."""
+        if self.locks is not None:
+            return self.locks
+        kind: str = getattr(self, "type", "")
+        return "when_correct" if kind in ("item", "first_correct") else "never"
+
+    @property
+    def reveal_mode(self) -> Reveal:
+        """Questions with one right answer are revealed at the end; the rest right away."""
+        if self.reveal is not None:
+            return self.reveal
+        kind: str = getattr(self, "type", "")
+        return "end" if kind in ("quiz", "guess") else "now"
+
+    @model_validator(mode="after")
+    def _lock_and_reveal(self) -> Self:
+        if self.lock_mode == "when_correct" and self.reveal_mode == "end":
+            raise ValueError("locks='when_correct' would reveal the result: use reveal='now'")
+        return self
 
 
 class FirstCorrectChallenge(_ChallengeBase):
@@ -82,7 +129,9 @@ ItemNo = Annotated[str, Field(pattern=r"^\d{8}$")]  # e.g. "00263850" (tag shows
 
 # What an `ItemFact` reads from the item. Numeric facts accept any answer containing that number
 # ("£55", "55.00", "aisle 7" all match), text facts are compared like quiz answers.
-ItemField = Literal["price", "aisle", "aisle_bin", "quantity", "name", "type", "design", "measure"]
+ItemField = Literal[
+    "price", "aisle", "aisle_bin", "quantity", "packages", "name", "type", "design", "measure"
+]
 
 
 class ItemFact(_Frozen):
@@ -120,6 +169,28 @@ class ItemCheck(_Frozen):
         return self
 
 
+def _descending(places: tuple[int, ...]) -> tuple[int, ...]:
+    if list(places) != sorted(places, reverse=True):
+        raise ValueError("places must not increase")
+    return places
+
+
+class GuessChallenge(_ChallengeBase):
+    """Teams type a number; the closest team wins (see `places`)."""
+
+    type: Literal["guess"] = "guess"
+    kind: Literal["number"] = "number"
+    answer: float | ItemFact
+    places: Annotated[tuple[int, ...], Field(min_length=1)] = GUESS_PLACES
+
+    @model_validator(mode="after")
+    def _places(self) -> Self:
+        _descending(self.places)
+        if any(p < 0 for p in self.places):
+            raise ValueError("places must not be negative")
+        return self
+
+
 class QuizChallenge(_ChallengeBase):
     type: Literal["quiz"] = "quiz"
     kind: Literal["text"] = "text"
@@ -131,11 +202,16 @@ class QuizChallenge(_ChallengeBase):
 
 
 class ItemChallenge(_ChallengeBase):
-    """Teams answer with an item number; it is correct when the item passes `check`."""
+    """Teams answer with an item: its number (kind "text") or a photo of its price tag (kind
+    "photo", read by the model, `judge` "host" skips it). Correct when the item passes `check`.
+    With `points_split` it's a race, like `first_correct`."""
 
     type: Literal["item"] = "item"
-    kind: Literal["text"] = "text"
+    kind: Literal["text", "photo"] = "text"
     check: ItemCheck
+    points_split: tuple[int, int] | None = None
+    judge: Literal["llm", "host"] = "llm"
+    criteria: str | None = None
 
 
 class PriceHuntChallenge(_ChallengeBase):
@@ -151,6 +227,9 @@ class PriceHuntChallenge(_ChallengeBase):
     type: Literal["price_hunt"] = "price_hunt"
     kind: Literal["photo"] = "photo"
     rank: Literal["lowest", "highest"] = "lowest"
+    # What's ranked: the item's price, or the saving on it (catalogue's previous price minus
+    # its price; an item without one goes to the host).
+    measure: Literal["price", "saving"] = "price"
     # Stock doesn't matter by default: a tag on the shelf counts even if the item just sold out.
     check: ItemCheck = ItemCheck(in_stock=None)
     judge: Literal["llm", "host"] = "llm"
@@ -166,12 +245,23 @@ Challenge = Annotated[
     | PriceHuntChallenge,
     Field(discriminator="type"),
 ]
-PhotoChallenge = FirstCorrectChallenge | BestByDeadlineChallenge | PriceHuntChallenge
+PhotoChallenge = (
+    FirstCorrectChallenge | BestByDeadlineChallenge | PriceHuntChallenge | ItemChallenge
+)
+# Photo challenges whose first photo is a price tag the model reads.
+TagChallenge = PriceHuntChallenge | ItemChallenge
 
 
 def takes_photo(challenge: Challenge) -> TypeGuard[PhotoChallenge]:
     """Whether teams answer this challenge with a photo upload."""
     return isinstance(challenge, PhotoChallenge) and challenge.kind == "photo"
+
+
+def race_split(challenge: Challenge) -> tuple[int, int] | None:
+    """(first, others) points for a race: the first team to get it right gets more."""
+    if isinstance(challenge, FirstCorrectChallenge | ItemChallenge):
+        return challenge.points_split
+    return None
 
 
 class Round(_Identified):
@@ -189,6 +279,9 @@ class Content(_Frozen):
     def _validate_unique(self) -> Self:
         _unique([r.id for r in self.rounds], "round id")
         _unique([c.id for c in self.challenges()], "challenge id")
+        for c in self.challenges():
+            if c.photos and not takes_photo(c):
+                raise ValueError(f"{c.id}: only photo challenges take photos")
         return self
 
     def challenges(self) -> list[Challenge]:
@@ -202,7 +295,7 @@ class Content(_Frozen):
         return {
             c.answer.item_no
             for c in self.challenges()
-            if isinstance(c, QuizChallenge) and isinstance(c.answer, ItemFact)
+            if isinstance(c, QuizChallenge | GuessChallenge) and isinstance(c.answer, ItemFact)
         }
 
     def public(self) -> "PublicContent":
@@ -240,6 +333,12 @@ class PublicChallenge(_Frozen):
     points: int | None = None
     points_split: tuple[int, int] | None = None
     rank: Literal["lowest", "highest"] | None = None
+    measure: Literal["price", "saving"] | None = None  # price hunts
+    places: tuple[int, ...] | None = None  # guesses
+    hint_cost: int | None = None  # None: no hint (the hint itself is never public)
+    photos: list[str] = []  # labels for each photo to send; empty: one photo
+    locks: Locks = "never"
+    reveal: Reveal = "now"
 
 
 class PublicRound(_Frozen):
@@ -256,11 +355,24 @@ class PublicContent(_Frozen):
 
 
 def _public_challenge(c: Challenge) -> PublicChallenge:
-    base = PublicChallenge(id=c.id, type=c.type, kind=c.kind, prompt=c.prompt, points=c.points)
+    base = PublicChallenge(
+        id=c.id,
+        type=c.type,
+        kind=c.kind,
+        prompt=c.prompt,
+        points=c.points,
+        points_split=race_split(c),
+        hint_cost=c.hint_cost if c.hint else None,
+        photos=list(c.photos),
+        locks=c.lock_mode,
+        reveal=c.reveal_mode,
+    )
     match c:
-        case FirstCorrectChallenge():
-            return base.model_copy(update={"points_split": c.points_split})
-        case BestByDeadlineChallenge() | PriceHuntChallenge():
+        case PriceHuntChallenge():
+            return base.model_copy(update={"rank": c.rank, "measure": c.measure})
+        case BestByDeadlineChallenge():
             return base.model_copy(update={"rank": c.rank})
+        case GuessChallenge():
+            return base.model_copy(update={"places": c.places})
         case _:
             return base

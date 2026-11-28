@@ -55,12 +55,14 @@ it('shows every photo by challenge once the game is over', async () => {
               submission_id: 's1',
               team_id: 't1',
               photo_url: '/photos/a.jpg',
+              photo_urls: ['/photos/a.jpg'],
               counted: true,
             },
             {
               submission_id: 's2',
               team_id: 'gone',
               photo_url: '/photos/b.jpg',
+              photo_urls: ['/photos/b.jpg', '/photos/b2.jpg'],
               counted: false,
             },
           ],
@@ -71,6 +73,10 @@ it('shows every photo by challenge once the game is over', async () => {
   })
   renderApp(<App />, '/g/g1/gallery')
   const section = await screen.findByRole('region', { name: 'Snap a hat' })
+  expect(screen.getByRole('img', { name: 'From a team (photo 2)' })).toHaveAttribute(
+    'src',
+    '/photos/b2.jpg',
+  )
   expect(within(section).getByRole('heading')).toHaveTextContent(
     'Warm-up · 2. Snap a hat',
   )
@@ -78,7 +84,9 @@ it('shows every photo by challenge once the game is over', async () => {
     'src',
     '/photos/a.jpg',
   )
-  expect(within(section).getByRole('img', { name: 'From a team' })).toBeInTheDocument()
+  expect(
+    within(section).getByRole('img', { name: 'From a team (photo 1)' }),
+  ).toBeInTheDocument()
   expect(within(section).getAllByText("Didn't count")).toHaveLength(1)
   expect(screen.getByRole('heading', { name: 'old' })).toBeInTheDocument()
   expect(screen.getByRole('link', { name: '← Play' })).toHaveAttribute('href', '/g/g1')

@@ -9,6 +9,7 @@ const STATUS = {
   checking: 'Answered',
   review: 'Answered',
   retake: 'Answered',
+  hidden: 'Answered',
 }
 
 /** How every other team did on one challenge. */

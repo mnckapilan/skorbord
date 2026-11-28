@@ -7,23 +7,26 @@ facts as context where the challenge points at items. Either way a verdict is st
 
 import logging
 import sqlite3
-from dataclasses import dataclass
+from collections.abc import Sequence
+from dataclasses import dataclass, replace
 from datetime import datetime
 from pathlib import Path
 
 from skorbord import photos, repo, scoring
 from skorbord.catalogue import Catalogue, CatalogueStore, format_item_no, item_summary
 from skorbord.events import Broker
-from skorbord.judge import Judge, TagCandidate, TagReading, VerdictName
+from skorbord.judge import Judge, Photo, TagCandidate, TagReading, VerdictName
 from skorbord.models import CatalogueItem
 from skorbord.schema import (
     Challenge,
     Content,
+    GuessChallenge,
     ItemChallenge,
     ItemCheck,
     ItemFact,
     PriceHuntChallenge,
     QuizChallenge,
+    TagChallenge,
     takes_photo,
 )
 
@@ -41,6 +44,7 @@ class Judged:
     item_no: str | None = None
     price_gbp: float | None = None
     retake: bool = False  # couldn't read the photo: ask the team to take it again
+    value: float | None = None  # a guess's target, a price hunt's saving
 
 
 def catalogue_model(catalogue: Catalogue | None) -> str:
@@ -55,8 +59,9 @@ def fact_texts(fact: ItemFact, item: CatalogueItem) -> list[str]:
     match fact.field:
         case "price":
             return [f"£{item.price_gbp:.2f}"] if item.price_gbp is not None else []
-        case "quantity":
-            return [str(item.quantity)] if item.quantity is not None else []
+        case "quantity" | "packages":
+            number = scoring.fact_number(fact, item)
+            return [] if number is None else [f"{number:g}"]
         case "aisle" | "aisle_bin":
             pairs = dict.fromkeys(scoring.aisle_bins(item))
             if fact.field == "aisle":
@@ -87,6 +92,8 @@ def catalogue_verdict(
         reason = f"{item_summary(item)}: {'meets' if ok else 'does not meet'} the challenge"
         verdict: VerdictName = "correct" if ok else "incorrect"
         return Judged(verdict, reason, model, item.item_no, item.price_gbp)
+    if isinstance(challenge, GuessChallenge):
+        return _guess_verdict(challenge, catalogue, model)
     if not (isinstance(challenge, QuizChallenge) and isinstance(challenge.answer, ItemFact)):
         return None
     fact = challenge.answer
@@ -104,6 +111,25 @@ def catalogue_verdict(
         expected = ", ".join(fact_texts(fact, item))
         return Judged("incorrect", f"Catalogue says {expected}", model, item.item_no)
     return None  # e.g. "aisle seven": let the model judge, with the catalogue's answer
+
+
+def _guess_verdict(
+    challenge: GuessChallenge, catalogue: Catalogue | None, model: str
+) -> Judged | None:
+    """A guess at a catalogue number: record the number it's measured against."""
+    fact = challenge.answer
+    if not isinstance(fact, ItemFact):
+        return None
+    if catalogue is None:
+        return _no_catalogue(model)
+    item = catalogue.item(fact.item_no)
+    if item is None:
+        return Judged("unsure", f"Item {fact.item_no} isn't in the catalogue", model)
+    target = scoring.fact_number(fact, item)
+    if target is None:
+        return Judged("unsure", f"The catalogue has no {fact.field} for {item.name}", model)
+    reason = f"Catalogue: {item.name} {fact.field} {target:g}"
+    return Judged("correct", reason, model, item.item_no, value=target)
 
 
 def price_verdict(
@@ -133,9 +159,20 @@ def _candidate(item: CatalogueItem) -> TagCandidate:
     )
 
 
+def saving_verdict(judged: Judged, item: CatalogueItem) -> Judged:
+    """For a hunt for the biggest saving: the saving that counts, from the catalogue."""
+    if judged.verdict != "correct":
+        return judged
+    saved = scoring.saving(item)
+    if saved is None:
+        reason = f"{item.name}: no lower price in the catalogue; check the tag"
+        return replace(judged, verdict="unsure", reason=reason)
+    return replace(judged, reason=f"{judged.reason}, saves £{saved:.2f}", value=saved)
+
+
 async def _read_price_tag(
     judge: Judge,
-    challenge: PriceHuntChallenge,
+    challenge: TagChallenge,
     photo: bytes,
     mime: str,
     catalogue: Catalogue | None,
@@ -173,30 +210,64 @@ async def _read_price_tag(
     if item is None:
         seen = " ".join(x for x in (reading.item_no, reading.name) if x) or "nothing legible"
         return Judged("unsure", f"Tag reads {seen}; not in the catalogue", model)
-    return price_verdict(challenge.check, item, reading.price_gbp, model)
+    judged = price_verdict(challenge.check, item, reading.price_gbp, model)
+    if isinstance(challenge, PriceHuntChallenge) and challenge.measure == "saving":
+        return saving_verdict(judged, item)
+    return judged
+
+
+def _load_photos(
+    challenge: Challenge, names: Sequence[str], photos_dir: Path
+) -> list[Photo] | None:
+    """The submission's photos with their labels, or None if a file is missing."""
+    labels: Sequence[str | None] = challenge.photos or (None,)
+    loaded = []
+    for name, label in zip(names, labels, strict=False):
+        path = photos.path_for(photos_dir, name)
+        if path is None:
+            return None
+        loaded.append(Photo(label=label, data=path.read_bytes(), mime=photos.mime_type(name)))
+    return loaded or None
+
+
+async def _judge_photos(judge: Judge, challenge: Challenge, shots: list[Photo]) -> Judged:
+    assert takes_photo(challenge)
+    v = await judge.judge_photo(
+        challenge=challenge.prompt, criteria=challenge.criteria, photos=shots
+    )
+    return Judged(v.verdict, v.reason, judge.model)
+
+
+async def _judge_tag(
+    judge: Judge, challenge: TagChallenge, shots: list[Photo], catalogue: Catalogue | None
+) -> Judged:
+    """Read the tag (the first photo); with more photos, the model checks them all too."""
+    tag = shots[0]
+    judged = await _read_price_tag(judge, challenge, tag.data, tag.mime, catalogue)
+    if judged.verdict != "correct" or len(shots) == 1:
+        return judged
+    seen = await _judge_photos(judge, challenge, shots)
+    if seen.verdict == "correct":
+        return judged
+    verdict: VerdictName = "incorrect" if seen.verdict == "incorrect" else "unsure"
+    return replace(judged, verdict=verdict, reason=f"{judged.reason}. Photos: {seen.reason}")
 
 
 async def _ask(
     judge: Judge,
     challenge: Challenge,
     row: sqlite3.Row,
+    photo_names: Sequence[str],
     photos_dir: Path,
     catalogue: Catalogue | None,
 ) -> Judged:
     if takes_photo(challenge):
-        path = photos.path_for(photos_dir, row["photo_path"])
-        if path is None:
+        shots = _load_photos(challenge, photo_names, photos_dir)
+        if shots is None:
             return Judged("error", "Photo file is missing", judge.model)
-        mime = photos.mime_type(row["photo_path"])
-        if isinstance(challenge, PriceHuntChallenge):
-            return await _read_price_tag(judge, challenge, path.read_bytes(), mime, catalogue)
-        v = await judge.judge_photo(
-            challenge=challenge.prompt,
-            criteria=challenge.criteria,
-            photo=path.read_bytes(),
-            mime=mime,
-        )
-        return Judged(v.verdict, v.reason, judge.model)
+        if isinstance(challenge, PriceHuntChallenge | ItemChallenge):
+            return await _judge_tag(judge, challenge, shots, catalogue)
+        return await _judge_photos(judge, challenge, shots)
     assert isinstance(challenge, QuizChallenge)
     expected, accepted, criteria, item_no = challenge.answer, challenge.accepted, None, None
     if isinstance(expected, ItemFact):
@@ -229,6 +300,7 @@ def _record(conn: sqlite3.Connection, submission_id: str, judged: Judged, now: d
         judged.item_no,
         judged.price_gbp,
         judged.retake,
+        judged.value,
     )
 
 
@@ -258,6 +330,8 @@ def judge_now(
     if pending is None:
         return True
     row, challenge = pending
+    if takes_photo(challenge):
+        return False  # catalogue_verdict reads typed answers; a tag photo needs the model
     judged = catalogue_verdict(challenge, row, catalogue)
     if judged is None:
         return False
@@ -283,7 +357,8 @@ async def judge_submission(
     assert pending is not None
     row, challenge = pending
     try:
-        judged = await _ask(judge, challenge, row, photos_dir, catalogues.current)
+        names = repo.photo_paths(conn, row)
+        judged = await _ask(judge, challenge, row, names, photos_dir, catalogues.current)
     except Exception:  # never leave an answer stuck on "checking": send it to the host
         logger.exception("judging submission %s failed", submission_id)
         judged = Judged("error", "Judge crashed", judge.model)

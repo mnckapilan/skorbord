@@ -3,6 +3,7 @@
 import secrets
 import sqlite3
 import zlib
+from collections import Counter
 from collections.abc import AsyncIterator
 from datetime import datetime
 from itertools import cycle, islice
@@ -49,6 +50,7 @@ from skorbord.models import (
     ExtendBody,
     Gallery,
     GameView,
+    HintBody,
     JoinBody,
     JoinInfo,
     JudgedAnswer,
@@ -58,9 +60,10 @@ from skorbord.models import (
     ReviewBody,
     Session,
     SubmitBody,
+    TakenHint,
     UpdateTeamBody,
 )
-from skorbord.schema import Challenge, Content, takes_photo
+from skorbord.schema import MAX_PHOTOS, Challenge, Content, GuessChallenge, takes_photo
 from skorbord.settings import Settings
 
 router = APIRouter(prefix="/api")
@@ -78,10 +81,11 @@ PALETTE = (
 )
 
 
-# Text challenge types teams can answer so far (photos go through /submissions/photo).
-PLAYABLE_TEXT = ("quiz", "item")
+# Challenge types teams answer by typing (photos go through /submissions/photo).
+PLAYABLE_TEXT = ("quiz", "item", "guess")
 # Upper bound for an uploaded catalogue file, after gzip decoding (a full snapshot is ~60 MB).
 MAX_CATALOGUE_BYTES = 512 * 1024 * 1024
+MAX_PHOTOS_PER_UPLOAD = MAX_PHOTOS
 
 
 class Health(BaseModel):
@@ -189,12 +193,16 @@ async def me(player: Player) -> Me:
 
 @router.get("/me/submissions")
 async def my_submissions(
-    player: Player, conn: Db, content: ContentDep, catalogue: CatalogueDep
+    player: Player, conn: Db, content: ContentDep, catalogue: CatalogueDep, now: Now
 ) -> list[MySubmission]:
+    """Your team's latest answer per challenge (earlier attempts stay stored)."""
     rows = repo.list_team_submissions(conn, player["game_id"], player["team_id"])
     scores = views.game_scores(conn, content, player["game_id"])
+    clock = views.load_clock(conn, content, player["game_id"], now)
+    attempts = Counter(r["challenge_id"] for r in rows)
     return [
-        views.my_submission(conn, content, r, catalogue, scores) for r in scoring.latest_only(rows)
+        views.my_submission(conn, content, r, catalogue, clock, scores, attempts[r["challenge_id"]])
+        for r in scoring.latest_only(rows)
     ]
 
 
@@ -206,7 +214,7 @@ def _open_challenge(
     now: datetime,
 ) -> Challenge:
     """The challenge, if it's in the running round and the player's team may answer it (no
-    answer yet, or a photo the host rejected)."""
+    answer yet, or one it may change)."""
     challenge = content.challenge(challenge_id)
     if challenge is None:
         raise _not_found("Challenge")
@@ -215,11 +223,17 @@ def _open_challenge(
     if clock.phase != "playing" or rnd is None or rnd.id != clock.round_id:
         raise _conflict("This challenge isn't open.")
     latest = repo.get_team_submission(conn, player["game_id"], player["team_id"], challenge.id)
-    if latest is not None and not scoring.can_retry(
+    if latest is not None and not scoring.can_change(
         challenge, latest, repo.get_judgement(conn, latest["id"])
     ):
-        raise _conflict("Your team already answered this.")
+        raise _conflict(_locked_reason(challenge, latest, repo.get_judgement(conn, latest["id"])))
     return challenge
+
+
+def _locked_reason(challenge: Challenge, latest: sqlite3.Row, judgement: sqlite3.Row | None) -> str:
+    if scoring.decide(challenge, latest, judgement)[0] == "checking":
+        return "Your last answer is still being checked. Try again in a moment."
+    return "Your team's answer is locked."
 
 
 def _start_judging(
@@ -268,18 +282,21 @@ async def submit(
         raise _conflict("This challenge takes a photo.")
     if challenge.type not in PLAYABLE_TEXT:
         raise _conflict("This challenge type isn't playable yet.")
+    if isinstance(challenge, GuessChallenge) and scoring.first_number(body.answer) is None:
+        raise HTTPException(status_code=422, detail="Enter a number.")
     row = repo.insert_submission(
         conn, player["game_id"], player["id"], player["team_id"], challenge.id, body.answer, now
     )
     _start_judging(conn, content, judge, broker, settings, catalogues, background, row, now)
     broker.publish()
-    return views.my_submission(conn, content, row, catalogues.current)
+    clock = views.load_clock(conn, content, player["game_id"], now)
+    return views.my_submission(conn, content, row, catalogues.current, clock)
 
 
 @router.post("/submissions/photo", status_code=201)
 async def submit_photo(
     challenge_id: Annotated[str, Form()],
-    photo: UploadFile,
+    photo: list[UploadFile],
     player: Player,
     conn: Db,
     content: ContentDep,
@@ -290,25 +307,68 @@ async def submit_photo(
     now: Now,
     background: BackgroundTasks,
 ) -> MySubmission:
-    """Upload a photo answer (multipart). `now` is when the request arrived, so an upload that
-    started before the deadline still counts."""
-    data = await photo.read(photos.MAX_BYTES + 1)
-    if len(data) > photos.MAX_BYTES:
-        raise HTTPException(status_code=413, detail="That photo is too big.")
-    ext = photos.image_extension(data)
-    if ext is None:
-        raise HTTPException(status_code=415, detail="That doesn't look like a photo.")
+    """Upload a photo answer (multipart, one `photo` part per photo the challenge asks for, in
+    order). `now` is when the request arrived, so an upload that started before the deadline
+    still counts."""
+    if len(photo) > MAX_PHOTOS_PER_UPLOAD:
+        raise HTTPException(status_code=413, detail="Too many photos.")
+    files: list[tuple[bytes, str]] = []
+    for upload in photo:
+        data = await upload.read(photos.MAX_BYTES + 1)
+        if len(data) > photos.MAX_BYTES:
+            raise HTTPException(status_code=413, detail="That photo is too big.")
+        ext = photos.image_extension(data)
+        if ext is None:
+            raise HTTPException(status_code=415, detail="That doesn't look like a photo.")
+        files.append((data, ext))
     # No awaits from here on: the checks and the insert can't interleave with another upload.
     challenge = _open_challenge(conn, content, player, challenge_id, now)
     if not takes_photo(challenge):
         raise _conflict("This challenge doesn't take a photo.")
-    name = photos.save(settings.photos_dir, data, ext)
+    if len(files) != challenge.photo_count:
+        raise HTTPException(
+            status_code=422, detail=f"This challenge takes {challenge.photo_count} photos."
+        )
+    names = [photos.save(settings.photos_dir, data, ext) for data, ext in files]
     row = repo.insert_submission(
-        conn, player["game_id"], player["id"], player["team_id"], challenge.id, None, now, name
+        conn,
+        player["game_id"],
+        player["id"],
+        player["team_id"],
+        challenge.id,
+        None,
+        now,
+        names[0],
+        names[1:],
     )
     _start_judging(conn, content, judge, broker, settings, catalogues, background, row, now)
     broker.publish()
-    return views.my_submission(conn, content, row, catalogues.current)
+    clock = views.load_clock(conn, content, player["game_id"], now)
+    return views.my_submission(conn, content, row, catalogues.current, clock)
+
+
+@router.get("/me/hints")
+async def my_hints(player: Player, conn: Db, content: ContentDep) -> list[TakenHint]:
+    return views.taken_hints(conn, content, player["game_id"], player["team_id"])
+
+
+@router.post("/hints", status_code=201)
+async def take_hint(
+    body: HintBody, player: Player, conn: Db, content: ContentDep, broker: BrokerDep, now: Now
+) -> TakenHint:
+    """Reveal a challenge's hint to the player's team, for `hint_cost` points (once: asking
+    again returns the same hint). Only while the challenge's round is running."""
+    challenge = content.challenge(body.challenge_id)
+    if challenge is None or challenge.hint is None:
+        raise _not_found("Hint")
+    clock = views.load_clock(conn, content, player["game_id"], now)
+    rnd = scoring.round_of(content, challenge.id)
+    if clock.phase != "playing" or rnd is None or rnd.id != clock.round_id:
+        raise _conflict("This challenge isn't open.")
+    repo.insert_hint(conn, player["game_id"], player["team_id"], challenge.id, player["id"], now)
+    broker.publish()
+    taken = views.taken_hints(conn, content, player["game_id"], player["team_id"])
+    return next(h for h in taken if h.challenge_id == challenge.id)
 
 
 @router.get("/games/{game_id}/gallery")
@@ -322,10 +382,10 @@ async def get_gallery(game_id: str, conn: Db, content: ContentDep, now: Now) -> 
 
 
 @router.get("/games/{game_id}/leaderboard")
-async def get_leaderboard(game_id: str, conn: Db, content: ContentDep) -> Leaderboard:
+async def get_leaderboard(game_id: str, conn: Db, content: ContentDep, now: Now) -> Leaderboard:
     if repo.get_game(conn, game_id) is None:
         raise _not_found("Game")
-    return views.leaderboard(conn, content, game_id)
+    return views.leaderboard(conn, content, game_id, now)
 
 
 # --- admin: view and teams ---------------------------------------------------
@@ -434,7 +494,8 @@ async def review_submission(
     updated = repo.get_submission(conn, game["id"], submission_id)
     assert updated is not None
     judgement = repo.get_judgement(conn, submission_id)
-    result = views.judged_answer(content, updated, judgement, catalogue)
+    extra = repo.photo_paths(conn, updated)[1:]
+    result = views.judged_answer(content, updated, judgement, catalogue, extra)
     assert result is not None
     return result
 

@@ -1,4 +1,4 @@
-import { Loader2 } from 'lucide-react'
+import { EyeOff, Loader2 } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { KindIcon } from '@/components/KindIcon'
 import { TeamChips } from '@/components/TeamChips'
@@ -11,15 +11,30 @@ import type {
   TeamAnswer,
   TeamView,
 } from '@/lib/api'
-import { isPlayable, pointsFor } from '@/lib/challenges'
+import { answerStatus, isPlayable, pointsFor } from '@/lib/challenges'
 import { cn } from '@/lib/utils'
 
-/** "Checking…" while the model judges; the spinner only moves if motion is welcome. */
-function CheckingBadge() {
+const TONE = {
+  good: 'bg-green-300',
+  bad: 'bg-red-200',
+  warn: 'bg-orange-300',
+  neutral: 'bg-secondary-background',
+} as const
+
+/** Your team's answer in a word or two: Saved, Checking…, ✓ Correct, ✓ Valid, ✗ Wrong… */
+export function StatusBadge({
+  challenge,
+  submission,
+}: {
+  challenge: PublicChallenge
+  submission: MySubmission
+}) {
+  const status = answerStatus(challenge, submission)
   return (
-    <Badge variant="neutral" aria-live="polite">
-      <Loader2 aria-hidden="true" className="motion-safe:animate-spin" />
-      Checking…
+    <Badge className={TONE[status.tone]} aria-live="polite">
+      {status.busy && <Loader2 aria-hidden="true" className="motion-safe:animate-spin" />}
+      {submission.result === 'hidden' && <EyeOff aria-hidden="true" />}
+      {status.label}
     </Badge>
   )
 }
@@ -33,36 +48,26 @@ export function ChallengeBadge({
   submission: MySubmission | undefined
   open: boolean
 }) {
-  if (submission) {
-    if (submission.result === 'correct') return <Badge>✓ +{submission.points}</Badge>
-    if (submission.result === 'incorrect') return <Badge variant="neutral">✗</Badge>
-    if (submission.result === 'checking') return <CheckingBadge />
-    if (submission.result === 'review') return <Badge variant="neutral">Host check</Badge>
-    if (submission.result === 'retake')
-      return <Badge className="bg-red-300">Retake</Badge>
-    return <Badge variant="neutral">Pending</Badge>
-  }
+  if (submission) return <StatusBadge challenge={challenge} submission={submission} />
   if (!isPlayable(challenge)) return <Badge variant="neutral">Soon</Badge>
   return open ? <Badge>Open</Badge> : <Badge variant="neutral">Closed</Badge>
 }
 
 /** The card's right-hand slot: what it's worth, or how your team did once answered. */
 function PointsBadge({
+  challenge,
   points,
   double,
   submission,
   live,
 }: {
+  challenge: PublicChallenge
   points: number
   double: boolean
   submission: MySubmission | undefined
   live: boolean
 }) {
-  if (submission?.result === 'correct') return <Badge>✓ +{submission.points}</Badge>
-  if (submission?.result === 'incorrect') return <Badge variant="neutral">✗ 0</Badge>
-  if (submission?.result === 'checking') return <CheckingBadge />
-  if (submission?.result === 'review') return <Badge variant="neutral">Host check</Badge>
-  if (submission?.result === 'retake') return <Badge className="bg-red-300">Retake</Badge>
+  if (submission) return <StatusBadge challenge={challenge} submission={submission} />
   return (
     <Badge
       variant="neutral"
@@ -122,6 +127,7 @@ export function ChallengeCard({
           </p>
           <div className="flex shrink-0 flex-col items-end gap-2">
             <PointsBadge
+              challenge={challenge}
               points={points}
               double={round.double_points}
               submission={submission}

@@ -28,6 +28,7 @@ const judged = (id: string, over: Record<string, unknown> = {}) => ({
   player_name: 'Ann',
   answer: `Answer ${id}`,
   photo_url: null,
+  photo_urls: [] as string[],
   result: 'correct',
   verdict: 'correct',
   reason: 'Matches the answer.',
@@ -312,6 +313,53 @@ it('judging log: review items first, count in heading, row details', async () =>
   expect(within(wait).getByText('Checking…')).toBeInTheDocument()
 })
 
+it('judging log: every photo of an answer, and the number a guess or saving counts with', async () => {
+  const twoPhotoRounds = gameView({
+    rounds: [
+      {
+        id: 'r1',
+        title: 'Hunt',
+        minutes: 10,
+        double_points: false,
+        challenges: [
+          {
+            id: 'q0',
+            type: 'price_hunt',
+            kind: 'photo',
+            prompt: 'Dearest seat',
+            photos: ['Price tag', 'Sitting on it'],
+          },
+          { id: 'q1', type: 'guess', kind: 'number', prompt: 'How many bags?' },
+        ],
+      },
+    ],
+  })
+  mockApi(
+    base({
+      'GET /api/games/g1': () => twoPhotoRounds,
+      'GET /api/games/g1/judging': () => [
+        judged('s', {
+          challenge_id: 'q0',
+          answer: null,
+          photo_url: '/photos/tag.jpg',
+          photo_urls: ['/photos/tag.jpg', '/photos/sit.jpg'],
+          value: 400,
+        }),
+        judged('g', { challenge_id: 'q1', answer: '20000', value: 21254 }),
+      ],
+    }),
+  )
+  renderApp(<App />, '/g/g1/admin')
+  expect(await screen.findByRole('img', { name: 'From Red (photo 2)' })).toHaveAttribute(
+    'src',
+    '/photos/sit.jpg',
+  )
+  expect(screen.getByText('Photo 1: Price tag')).toBeInTheDocument()
+  expect(screen.getByText('Photo 2: Sitting on it')).toBeInTheDocument()
+  expect(screen.getByText('Saving: £400.00')).toBeInTheDocument()
+  expect(screen.getByText('Answer: 21254')).toBeInTheDocument()
+})
+
 it('judging log: photos show the picture and can be rejected', async () => {
   const calls = mockApi(
     base({
@@ -320,11 +368,17 @@ it('judging log: photos show the picture and can be rejected', async () => {
         judged('p', {
           answer: null,
           photo_url: '/photos/abc.jpg',
+          photo_urls: ['/photos/abc.jpg'],
           verdict: null,
           reason: null,
           decided_by: 'auto',
         }),
-        judged('q', { answer: null, photo_url: '/photos/q.jpg', team_id: 'gone' }),
+        judged('q', {
+          answer: null,
+          photo_url: '/photos/q.jpg',
+          photo_urls: ['/photos/q.jpg'],
+          team_id: 'gone',
+        }),
       ],
       'POST /api/games/g1/submissions/p/review': () => judged('p'),
     }),
@@ -580,6 +634,7 @@ it('judging log: shows the catalogue item and the price that counts', async () =
         judged('cat', {
           answer: null,
           photo_url: '/photos/tag.jpg',
+          photo_urls: ['/photos/tag.jpg'],
           verdict: 'correct',
           reason: 'HÖKGÖK Scented candle in glass · £0.50',
           source: 'catalogue',

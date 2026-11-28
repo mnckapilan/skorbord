@@ -48,7 +48,7 @@ it('invalidates the game query once at zero', () => {
   act(() => void vi.advanceTimersByTime(5000))
   expect(screen.getByRole('timer')).toHaveTextContent('0:00')
   expect(spy).toHaveBeenCalledTimes(1)
-  expect(spy).toHaveBeenCalledWith({ queryKey: ['game', 'g1'] })
+  expect(spy).toHaveBeenCalledWith() // everything: the clock and results revealed at the end
 })
 
 it('renders nothing without a deadline', () => {

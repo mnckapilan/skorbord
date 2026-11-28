@@ -20,7 +20,8 @@ export function Countdown({
   const receivedAt =
     queryClient.getQueryState(gameQuery(gameId).queryKey)?.dataUpdatedAt || mountedAt
   const seconds = useCountdown(clock, receivedAt, () => {
-    void queryClient.invalidateQueries({ queryKey: ['game', gameId] })
+    // Time's up: the clock, and results revealed at the end, change.
+    void queryClient.invalidateQueries()
   })
   if (seconds === null) return null
   return (

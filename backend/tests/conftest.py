@@ -6,6 +6,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from helpers import FakeClock, FakeJudge
+from sample_content import SAMPLE
 from skorbord.app import create_app
 from skorbord.settings import Settings
 
@@ -34,7 +35,7 @@ def judge() -> FakeJudge:
 
 @pytest.fixture
 def app(settings: Settings, clock: FakeClock, judge: FakeJudge) -> FastAPI:
-    return create_app(settings, clock=clock, judge=judge)
+    return create_app(settings, clock=clock, judge=judge, content=SAMPLE)
 
 
 @pytest.fixture

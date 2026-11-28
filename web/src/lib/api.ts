@@ -25,6 +25,7 @@ export type JudgedAnswer = Schemas['JudgedAnswer']
 export type ReviewDecision = Schemas['ReviewBody']['decision']
 export type Gallery = Schemas['Gallery']
 export type GalleryPhoto = Schemas['GalleryPhoto']
+export type TakenHint = Schemas['TakenHint']
 
 export class ApiError extends Error {
   readonly status: number
@@ -140,6 +141,10 @@ export const submitAnswer = (token: string, challengeId: string, answer: string)
   )
 export const fetchMySubmissions = (token: string) =>
   getJSON<MySubmission[]>('/api/me/submissions', player(token))
+export const fetchMyHints = (token: string) =>
+  getJSON<TakenHint[]>('/api/me/hints', player(token))
+export const takeHint = (token: string, challengeId: string) =>
+  postJSON<TakenHint>('/api/hints', { challenge_id: challengeId }, player(token))
 export const fetchLeaderboard = (gameId: string) =>
   getJSON<Leaderboard>(`${g(gameId)}/leaderboard`)
 
@@ -168,19 +173,20 @@ export const reviewSubmission = (
 export const fetchGallery = (gameId: string) => getJSON<Gallery>(`${g(gameId)}/gallery`)
 
 /**
- * Upload a photo answer. Uses XMLHttpRequest because fetch can't report upload progress;
- * `onProgress` gets 0..1. Fails with an ApiError (server said no) or a plain Error (network).
+ * Upload a photo answer: one photo per photo the challenge asks for, in order. Uses
+ * XMLHttpRequest because fetch can't report upload progress; `onProgress` gets 0..1. Fails
+ * with an ApiError (server said no) or a plain Error (network).
  */
 export function uploadPhoto(
   token: string,
   challengeId: string,
-  photo: Blob,
+  photos: Blob[],
   onProgress: (fraction: number) => void = () => {},
 ): Promise<MySubmission> {
   const url = '/api/submissions/photo'
   const form = new FormData()
   form.append('challenge_id', challengeId)
-  form.append('photo', photo, 'photo.jpg')
+  photos.forEach((photo, i) => form.append('photo', photo, `photo-${i + 1}.jpg`))
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest()
     xhr.open('POST', url)

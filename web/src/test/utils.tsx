@@ -49,7 +49,26 @@ export function mockApi(routes: Record<string, Handler>): Calls {
   return calls
 }
 
+type RoundFixture = { challenges: Record<string, unknown>[] } & Record<string, unknown>
+
+/** Fill in the fields the server always sends for a challenge (e.g. `photos`). */
+const withDefaults = (rounds: RoundFixture[]) =>
+  rounds.map((r) => ({
+    ...r,
+    challenges: r.challenges.map((c) => ({
+      photos: [],
+      locks: 'never',
+      reveal: 'now',
+      ...c,
+    })),
+  }))
+
 export const gameView = (over: Record<string, unknown> = {}) => ({
+  ...gameViewRaw(over),
+  ...(over.rounds ? { rounds: withDefaults(over.rounds as RoundFixture[]) } : {}),
+})
+
+const gameViewRaw = (over: Record<string, unknown> = {}) => ({
   id: 'g1',
   title: 'Store Showdown',
   rounds: [

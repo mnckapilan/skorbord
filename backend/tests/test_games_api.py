@@ -4,7 +4,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from helpers import FakeClock, add_team, bearer, create_game, join
-from skorbord.game import CONTENT
+from sample_content import SAMPLE as CONTENT
 from skorbord.settings import DEFAULT_ADMIN_KEY
 
 

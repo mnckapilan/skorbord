@@ -1,10 +1,13 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { Lock, Pencil } from 'lucide-react'
 import { useState, type SubmitEvent } from 'react'
 import { useParams } from 'react-router-dom'
-import { ChallengeBadge } from '@/components/ChallengeCard'
+import { AnswerRules } from '@/components/AnswerRules'
+import { ChallengeBadge, StatusBadge } from '@/components/ChallengeCard'
 import { ChallengeStub } from '@/components/ChallengeStub'
 import { Countdown } from '@/components/Countdown'
 import { ErrorScreen } from '@/components/ErrorScreen'
+import { HintBox } from '@/components/HintBox'
 import { KindIcon } from '@/components/KindIcon'
 import { OtherTeams } from '@/components/OtherTeams'
 import { PhotoAnswer } from '@/components/PhotoAnswer'
@@ -14,8 +17,17 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { toast } from '@/components/ui/toast'
-import { submitAnswer } from '@/lib/api'
-import { isOpen, isPlayable, pointsFor, roundStatus, takesPhoto } from '@/lib/challenges'
+import { submitAnswer, type MySubmission } from '@/lib/api'
+import {
+  isCompared,
+  isOpen,
+  isPlayable,
+  photoLabels,
+  pointsFor,
+  roundStatus,
+  takesPhoto,
+  takesTag,
+} from '@/lib/challenges'
 import { useGameData } from '@/lib/useGameData'
 
 export function Challenge() {
@@ -23,9 +35,13 @@ export function Challenge() {
   const queryClient = useQueryClient()
   const { mine, game, submissions, answers } = useGameData(gameId)
   const [answer, setAnswer] = useState('')
+  const [editing, setEditing] = useState(false)
   const submit = useMutation({
     mutationFn: (text: string) => submitAnswer(mine?.token ?? '', challengeId, text),
-    onSuccess: () => toast.add({ title: 'Answer locked in', type: 'success' }),
+    onSuccess: () => {
+      setEditing(false)
+      toast.add({ title: 'Answer saved', type: 'success' })
+    },
     // Success or not, the server's view of our team's answers is the truth.
     onSettled: () => queryClient.invalidateQueries(),
   })
@@ -45,21 +61,30 @@ export function Challenge() {
   const open = isOpen(game.data, round, challenge)
   const points = pointsFor(round, challenge)
   const photo = takesPhoto(challenge)
-  const hunt = challenge.type === 'price_hunt'
-  const isItem = challenge.type === 'item'
-  // Mirrors the server: text answers are final; a photo the host rejected or the judge couldn't
-  // read can be replaced (the old one is kept); in a price hunt a better tag can be sent once
-  // the last one is judged.
-  const retake = answered?.result === 'retake'
-  const retry =
-    photo &&
-    answered !== undefined &&
-    (hunt ? answered.result !== 'checking' : answered.result === 'incorrect' || retake)
-  const canAnswer = mine !== null && open && submissions.isSuccess && (!answered || retry)
+  const tag = takesTag(challenge)
+  const isItem = challenge.type === 'item' && !photo
+  const guess = challenge.type === 'guess'
+  const oneTry = challenge.locks === 'on_submit'
+  const labels = photoLabels(challenge)
+  const answerPhotos = answered?.photo_urls.length
+    ? answered.photo_urls
+    : answered?.photo_url
+      ? [answered.photo_url]
+      : []
+  const ready = mine !== null && open && submissions.isSuccess
+  // The server says whether the answer may be replaced; a rejected or unreadable one opens the
+  // form straight away, anything else behind "Change answer".
+  const failed = answered?.result === 'incorrect' || answered?.result === 'retake'
+  const showForm = ready && (!answered || (answered.can_change && (editing || failed)))
+  const offerChange = ready && answered?.can_change === true && !showForm
 
   const onSubmit = (e: SubmitEvent<HTMLFormElement>) => {
     e.preventDefault()
     if (answer.trim() !== '' && !submit.isPending) submit.mutate(answer.trim())
+  }
+  const startEditing = () => {
+    setAnswer(photo ? '' : (answered?.answer ?? ''))
+    setEditing(true)
   }
 
   return (
@@ -85,88 +110,116 @@ export function Challenge() {
           </p>
           <div className="flex items-center gap-3">
             <span>
-              {hunt && 'up to '}
+              {isCompared(challenge) && 'up to '}
               {points} {points === 1 ? 'pt' : 'pts'}
-              {round.double_points && ' (double points round)'}
+              {round.double_points && ' (x2)'}
             </span>
-            <ChallengeBadge challenge={challenge} submission={answered} open={open} />
+            {!answered && (
+              <ChallengeBadge challenge={challenge} submission={answered} open={open} />
+            )}
           </div>
+          {open && <AnswerRules challenge={challenge} />}
         </CardContent>
       </Card>
+
+      {mine !== null && challenge.hint_cost != null && (
+        <HintBox
+          token={mine.token}
+          challengeId={challenge.id}
+          cost={challenge.hint_cost}
+          open={open}
+        />
+      )}
 
       {submissions.error && <p role="alert">{submissions.error.message}</p>}
       {submit.error && <p role="alert">{submit.error.message}</p>}
 
       {answered && (
         <Card>
-          <CardContent className="space-y-1">
-            <p className="text-sm">
-              Your team&apos;s {answered.photo_url ? 'photo' : 'answer'}
-            </p>
-            {answered.photo_url ? (
-              <img
-                src={answered.photo_url}
-                alt="Your team's answer"
-                className="w-full rounded-base border-3 border-border object-contain"
-              />
+          <CardContent className="space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-sm font-heading">
+                Your{' '}
+                {answerPhotos.length > 1
+                  ? 'photos'
+                  : answerPhotos.length
+                    ? 'photo'
+                    : guess
+                      ? 'guess'
+                      : 'answer'}
+              </p>
+              <StatusBadge challenge={challenge} submission={answered} />
+            </div>
+            {answerPhotos.length > 0 ? (
+              answerPhotos.map((url, i) => (
+                <img
+                  key={url}
+                  src={url}
+                  alt={
+                    answerPhotos.length > 1
+                      ? `Your team's photo ${i + 1}${labels[i] ? `: ${labels[i]}` : ''}`
+                      : "Your team's answer"
+                  }
+                  className="w-full rounded-base border-3 border-border object-contain"
+                />
+              ))
             ) : (
               <p className="text-xl font-heading">{answered.answer}</p>
             )}
             {answered.found && <p className="font-heading">{answered.found}</p>}
-            <p>
-              Answered by {answered.player_name}:{' '}
-              {answered.result === 'correct'
-                ? `✓ +${answered.points}`
-                : answered.result === 'incorrect'
-                  ? retry && !hunt
-                    ? "✗ that one didn't count"
-                    : '✗ not quite'
-                  : answered.result === 'checking'
-                    ? `Checking your ${photo ? 'photo' : 'answer'}…`
-                    : answered.result === 'review'
-                      ? 'The host will check this one.'
-                      : retake
-                        ? "We couldn't read it. Take it again so it's sharp and fills the frame."
-                        : 'waiting for a result'}
+            <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+              <span>By {answered.player_name}</span>
+              {answered.attempts > 1 && <span>Changed {answered.attempts - 1}×</span>}
+              <LockState submission={answered} open={open} />
             </p>
+            {answered.result === 'retake' && (
+              <p className="text-sm font-heading">
+                {tag ? 'Get closer. No glare.' : 'Take a sharper photo.'}
+              </p>
+            )}
           </CardContent>
         </Card>
       )}
 
-      {answered && !canAnswer ? null : !isPlayable(challenge) ? (
+      {answered && !showForm ? null : !isPlayable(challenge) ? (
         <ChallengeStub kind={challenge.kind} />
       ) : !open ? (
         <p>This challenge isn&apos;t open.</p>
       ) : mine === null ? (
         <p>Open your team&apos;s join link on this phone to answer.</p>
       ) : photo ? (
-        canAnswer && (
+        showForm && (
           <>
-            {hunt && (
-              <p className="text-sm">
-                The best tag across all teams scores the most. You can send a better one
-                until the round ends; your latest counts.
+            {answered && (
+              <p className="text-lg font-heading">
+                New {labels.length > 1 ? 'photos' : 'photo'}
               </p>
             )}
-            {retry && (
-              <p className="font-heading">
-                {retake
-                  ? hunt
-                    ? 'Retake the tag: get close, avoid glare, and make sure the price and the article number are readable.'
-                    : 'Retake the photo:'
-                  : hunt
-                    ? 'Found a better one? Send its tag:'
-                    : 'Try another photo:'}
-              </p>
+            <PhotoAnswer
+              key={answered?.id ?? 'first'}
+              token={mine.token}
+              challengeId={challenge.id}
+              labels={labels}
+              sendLabel={oneTry ? 'one try' : undefined}
+              onSent={() => setEditing(false)}
+            />
+            {editing && (
+              <Button
+                variant="neutral"
+                className="w-full"
+                onClick={() => setEditing(false)}
+              >
+                Keep current {labels.length > 1 ? 'photos' : 'photo'}
+              </Button>
             )}
-            <PhotoAnswer token={mine.token} challengeId={challenge.id} />
           </>
         )
       ) : (
-        canAnswer && (
+        showForm && (
           <form id="answer-form" onSubmit={onSubmit} className="space-y-2">
             <label htmlFor="answer" className="text-lg font-heading">
-              {isItem ? 'Item number' : 'Your answer'}
+              {answered ? 'New ' : 'Your '}
+              {isItem ? 'item number' : guess ? 'guess' : 'answer'}
             </label>
             <Input
               id="answer"
@@ -174,13 +227,27 @@ export function Challenge() {
               maxLength={200}
               autoComplete="off"
               enterKeyHint="send"
-              inputMode={isItem ? 'decimal' : undefined}
-              placeholder={isItem ? '002.638.50' : undefined}
+              inputMode={isItem || guess ? 'decimal' : undefined}
+              placeholder={isItem ? '002.638.50' : guess ? 'A number' : undefined}
               onChange={(e) => setAnswer(e.target.value)}
             />
-            <p className="text-sm">
-              {isItem && "It's on the price tag. "}Your team gets one answer.
-            </p>
+            {isItem && <p className="text-sm">On the price tag</p>}
+            {guess && challenge.places && (
+              <p className="text-sm">
+                Closest: {challenge.places[0]} pts
+                {challenge.places.length > 1 && ` · next: ${challenge.places[1]}`}
+              </p>
+            )}
+            {editing && (
+              <Button
+                type="button"
+                variant="neutral"
+                className="w-full"
+                onClick={() => setEditing(false)}
+              >
+                Keep current answer
+              </Button>
+            )}
           </form>
         )
       )}
@@ -191,7 +258,7 @@ export function Challenge() {
         myTeamId={mine?.teamId ?? null}
       />
 
-      {canAnswer && !photo && (
+      {showForm && !photo && (
         <StickyBar aboveTabs>
           <Button
             type="submit"
@@ -200,10 +267,34 @@ export function Challenge() {
             className="w-full"
             disabled={submit.isPending || answer.trim() === ''}
           >
-            Submit answer
+            {oneTry ? <Lock aria-hidden="true" /> : null}
+            {oneTry ? 'Submit · one try' : guess ? 'Save guess' : 'Save answer'}
+          </Button>
+        </StickyBar>
+      )}
+      {offerChange && (
+        <StickyBar aboveTabs>
+          <Button size="xl" variant="neutral" className="w-full" onClick={startEditing}>
+            <Pencil aria-hidden="true" /> Change answer
           </Button>
         </StickyBar>
       )}
     </Screen>
+  )
+}
+
+/** Whether your answer can still be changed: a small icon and a word. */
+function LockState({ submission, open }: { submission: MySubmission; open: boolean }) {
+  if (submission.can_change)
+    return (
+      <span className="inline-flex items-center gap-1">
+        <Pencil aria-hidden="true" className="size-4" /> Changeable
+      </span>
+    )
+  if (submission.result === 'checking') return null
+  return (
+    <span className="inline-flex items-center gap-1">
+      <Lock aria-hidden="true" className="size-4" /> {open ? 'Locked' : 'Final'}
+    </span>
   )
 }

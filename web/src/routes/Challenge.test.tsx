@@ -41,7 +41,13 @@ const rounds = [
       quiz('q1'),
       quiz('q2'),
       quiz('q3', { points: 3 }),
-      { id: 'c4', type: 'guess', kind: 'number', prompt: 'Guess the price' },
+      {
+        id: 'c4',
+        type: 'guess',
+        kind: 'number',
+        prompt: 'Guess the price',
+        places: [3, 1],
+      },
       { id: 'c5', type: 'first_correct', kind: 'photo', prompt: 'Snap a hat' },
     ],
   },
@@ -58,6 +64,9 @@ const sub = (challenge_id: string, result: string, points: number, answer = 'x')
   challenge_id,
   answer,
   photo_url: null,
+  photo_urls: [] as string[],
+  can_change: false,
+  attempts: 1,
   player_id: 'p2',
   player_name: 'Bo',
   result,
@@ -84,19 +93,23 @@ it('submits an answer and shows the result', async () => {
     },
   })
   renderApp(<App />, '/g/g1/c/q1')
-  const button = await screen.findByRole('button', { name: 'Submit answer' })
+  const button = await screen.findByRole('button', { name: 'Save answer' })
   expect(button).toBeDisabled()
-  expect(screen.getByText('Your team gets one answer.')).toBeInTheDocument()
+  const rules = screen.getByRole('list', { name: 'Answer rules' })
+  expect(within(rules).getByText('Changeable')).toBeInTheDocument()
+  expect(within(rules).getByText('Checked at once')).toBeInTheDocument()
   await userEvent.type(screen.getByLabelText('Your answer'), '  Aisle 7 ')
   await userEvent.click(button)
-  expect(await screen.findByText("Your team's answer")).toBeInTheDocument()
+  expect(await screen.findByText('Your answer')).toBeInTheDocument()
   expect(screen.getByText('Aisle 7')).toBeInTheDocument()
-  expect(screen.getByText(/Answered by Bo: ✓ \+2/)).toBeInTheDocument()
-  expect(screen.queryByRole('button', { name: 'Submit answer' })).not.toBeInTheDocument()
+  expect(screen.getByText('✓ Correct +2')).toBeInTheDocument()
+  expect(screen.getByText('By Bo')).toBeInTheDocument()
+  expect(screen.getByText('Locked')).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Save answer' })).not.toBeInTheDocument()
   const post = calls.find((c) => c.method === 'POST')!
   expect(post.body).toEqual({ challenge_id: 'q1', answer: 'Aisle 7' })
   expect(post.headers.get('Authorization')).toBe('Bearer ptok')
-  expect(await screen.findByText('Answer locked in')).toBeInTheDocument()
+  expect(await screen.findByText('Answer saved')).toBeInTheDocument()
 })
 
 it('shows the server detail when a teammate answered first, then their answer', async () => {
@@ -112,19 +125,19 @@ it('shows the server detail when a teammate answered first, then their answer', 
   })
   renderApp(<App />, '/g/g1/c/q1')
   await userEvent.type(await screen.findByLabelText('Your answer'), 'Late')
-  await userEvent.click(screen.getByRole('button', { name: 'Submit answer' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Save answer' }))
   expect(await screen.findByRole('alert')).toHaveTextContent(
     'Your team already answered this.',
   )
   expect(await screen.findByText('Nope')).toBeInTheDocument()
-  expect(screen.getByText(/Answered by Bo: ✗/)).toBeInTheDocument()
+  expect(screen.getByText('✗ Wrong')).toBeInTheDocument()
 })
 
 it('is read-only for non-players', async () => {
   mockApi({ 'GET /api/games/g1': () => game() })
   renderApp(<App />, '/g/g1/c/q1')
   expect(await screen.findByText(/join link/)).toBeInTheDocument()
-  expect(screen.queryByRole('button', { name: 'Submit answer' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Save answer' })).not.toBeInTheDocument()
 })
 
 it('says when a challenge is closed or missing', async () => {
@@ -178,6 +191,7 @@ describe('photo challenges', () => {
     ...sub('c5', result, points),
     answer: null,
     photo_url: '/photos/abc.jpg',
+    photo_urls: ['/photos/abc.jpg'],
   })
 
   const revoke = vi.fn()
@@ -231,9 +245,67 @@ describe('photo challenges', () => {
     expect(
       await screen.findByRole('img', { name: "Your team's answer" }),
     ).toHaveAttribute('src', '/photos/abc.jpg')
-    expect(screen.getByText("Your team's photo")).toBeInTheDocument()
-    expect(screen.getByText(/✓ \+2/, { selector: 'p' })).toBeInTheDocument()
+    expect(screen.getByText('Your photo')).toBeInTheDocument()
+    expect(screen.getByText('✓ Correct +2')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Send photo|Take photo/ })).toBeNull()
+  })
+
+  it('takes several labelled photos in order and sends them together', async () => {
+    vi.mocked(resizePhoto)
+      .mockResolvedValueOnce(new Blob(['tag']))
+      .mockResolvedValueOnce(new Blob(['sit']))
+      .mockResolvedValueOnce(new Blob(['tag2']))
+    const seat = {
+      id: 'c8',
+      type: 'price_hunt',
+      kind: 'photo',
+      prompt: 'Dearest seat',
+      rank: 'highest',
+      photos: ['Price tag', 'Teammate sitting on it'],
+    }
+    let uploaded = false
+    const both = {
+      ...sub('c8', 'correct', 5),
+      answer: null,
+      photo_url: '/photos/a.jpg',
+      photo_urls: ['/photos/a.jpg', '/photos/b.jpg'],
+    }
+    mockApi({
+      'GET /api/games/g1': () =>
+        gameView({ rounds: [{ ...rounds[0]!, challenges: [seat] }], clock: playing }),
+      'GET /api/me/submissions': () => (uploaded ? [both] : []),
+    })
+    renderApp(<App />, '/g/g1/c/c8')
+    expect(
+      await screen.findByText('Photo 2 of 2: Teammate sitting on it'),
+    ).toBeInTheDocument()
+    await userEvent.click(
+      screen.getByRole('button', { name: /Tap to take photo 1 of 2: Price tag/ }),
+    )
+    await pick()
+    expect(
+      await screen.findByRole('img', { name: 'Photo 1 of 2: Price tag' }),
+    ).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Take photo 2' }))
+    await pick()
+    await screen.findByRole('img', { name: 'Photo 2 of 2: Teammate sitting on it' })
+    // Retaking one photo keeps the other.
+    await userEvent.click(screen.getByRole('button', { name: 'Retake photo 1' }))
+    await pick()
+    await userEvent.click(await screen.findByRole('button', { name: 'Send photos' }))
+    const parts = FakeXHR.last!.body!.getAll('photo')
+    expect(parts).toHaveLength(2)
+    expect(await (parts[0] as Blob).text()).toBe('tag2')
+    expect(await (parts[1] as Blob).text()).toBe('sit')
+    uploaded = true
+    act(() => FakeXHR.last!.respond(201, both))
+    expect(await screen.findByText('Photos sent')).toBeInTheDocument()
+    expect(
+      await screen.findByRole('img', {
+        name: "Your team's photo 2: Teammate sitting on it",
+      }),
+    ).toHaveAttribute('src', '/photos/b.jpg')
+    expect(screen.getByText('Your photos')).toBeInTheDocument()
   })
 
   it('keeps the photo after a failed upload so it can be retried', async () => {
@@ -314,12 +386,14 @@ describe('photo challenges', () => {
     vi.mocked(resizePhoto).mockResolvedValue(new Blob(['small']))
     mockApi({
       'GET /api/games/g1': () => game(),
-      'GET /api/me/submissions': () => [photoSub('incorrect', 0)],
+      'GET /api/me/submissions': () => [
+        { ...photoSub('incorrect', 0), can_change: true },
+      ],
     })
     renderApp(<App />, '/g/g1/c/c5')
-    expect(await screen.findByText(/✗ that one didn't count/)).toBeInTheDocument()
+    expect(await screen.findByText('✗ Wrong')).toBeInTheDocument()
     expect(screen.getByRole('img', { name: "Your team's answer" })).toBeInTheDocument()
-    expect(screen.getByText('Try another photo:')).toBeInTheDocument()
+    expect(screen.getByText('New photo')).toBeInTheDocument()
     await pick()
     await userEvent.click(await screen.findByRole('button', { name: 'Send photo' }))
     expect(FakeXHR.last!.body?.get('challenge_id')).toBe('c5')
@@ -331,7 +405,7 @@ describe('photo challenges', () => {
       'GET /api/me/submissions': () => [photoSub('review', 0)],
     })
     renderApp(<App />, '/g/g1/c/c5')
-    expect(await screen.findByText(/The host will check this one\./)).toBeInTheDocument()
+    expect(await screen.findByText('Host check')).toBeInTheDocument()
     expect(screen.getByRole('img', { name: "Your team's answer" })).toBeInTheDocument()
   })
 
@@ -341,21 +415,201 @@ describe('photo challenges', () => {
       'GET /api/me/submissions': () => [photoSub('checking', 0)],
     })
     renderApp(<App />, '/g/g1/c/c5')
-    expect(await screen.findByText(/Checking your photo…/)).toBeInTheDocument()
+    expect(await screen.findByText('Checking…')).toBeInTheDocument()
   })
 })
 
-it('shows a disabled number stub', async () => {
-  mockApi({ 'GET /api/games/g1': () => game() })
+it('saves a guess, hides the result till the end, and lets you change it', async () => {
+  setSession(session)
+  let guesses: string[] = []
+  const saved = (answer: string) => ({
+    ...sub('c4', 'hidden', 0, answer),
+    can_change: true,
+    attempts: guesses.length,
+  })
+  const calls = mockApi({
+    'GET /api/games/g1': () =>
+      gameView({
+        rounds: [
+          {
+            ...rounds[0]!,
+            challenges: [
+              {
+                id: 'c4',
+                type: 'guess',
+                kind: 'number',
+                prompt: 'Guess the price',
+                places: [3, 1],
+                reveal: 'end',
+              },
+            ],
+          },
+        ],
+        teams: teams3,
+        clock: playing,
+      }),
+    'GET /api/me/submissions': () => (guesses.length ? [saved(guesses.at(-1)!)] : []),
+    'POST /api/submissions': (init) => {
+      const { answer } = JSON.parse(init.body as string) as { answer: string }
+      guesses = [...guesses, answer]
+      return jsonResponse(saved(guesses.at(-1)!), { status: 201 })
+    },
+  })
   renderApp(<App />, '/g/g1/c/c4')
+  const input = await screen.findByLabelText('Your guess')
+  expect(input).toHaveAttribute('inputmode', 'decimal')
+  expect(screen.getByText('Up to', { exact: false })).toHaveTextContent('up to 6 pts')
+  expect(screen.getByText('Closest: 3 pts · next: 1')).toBeInTheDocument()
+  expect(screen.getByText('Result at the end')).toBeInTheDocument()
+  await userEvent.type(input, '12')
+  await userEvent.click(screen.getByRole('button', { name: 'Save guess' }))
+  expect(await screen.findByText('Your guess')).toBeInTheDocument()
+  expect(screen.getByText('Saved')).toBeInTheDocument()
+  expect(screen.queryByText(/✓|✗/)).toBeNull()
+  // Change it: the input starts with the current guess.
+  await userEvent.click(screen.getByRole('button', { name: 'Change answer' }))
+  const again = screen.getByLabelText('New guess')
+  expect(again).toHaveValue('12')
+  await userEvent.clear(again)
+  await userEvent.type(again, '15')
+  await userEvent.click(screen.getByRole('button', { name: 'Save guess' }))
+  expect(await screen.findByText('15')).toBeInTheDocument()
+  expect(screen.getByText('Changed 1×')).toBeInTheDocument()
+  expect(calls.filter((c) => c.method === 'POST').map((c) => c.body)).toEqual([
+    { challenge_id: 'c4', answer: '12' },
+    { challenge_id: 'c4', answer: '15' },
+  ])
+})
+
+it('can keep the current answer instead of changing it', async () => {
+  setSession(session)
+  mockApi({
+    'GET /api/games/g1': () => game(),
+    'GET /api/me/submissions': () => [
+      { ...sub('q1', 'hidden', 0, 'Aisle 7'), can_change: true },
+    ],
+  })
+  renderApp(<App />, '/g/g1/c/q1')
+  await userEvent.click(await screen.findByRole('button', { name: 'Change answer' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Keep current answer' }))
+  expect(screen.queryByLabelText('New answer')).toBeNull()
+})
+
+it('shows how a revealed guess did', async () => {
+  setSession(session)
+  mockApi({
+    'GET /api/games/g1': () => game({ phase: 'finished', next_round_id: null }),
+    'GET /api/me/submissions': () => [
+      sub('c4', 'correct', 6, '40'),
+      sub('q1', 'correct', 0),
+    ],
+  })
+  renderApp(<App />, '/g/g1/c/c4')
+  expect(await screen.findByText('✓ Correct +6')).toBeInTheDocument()
+  expect(screen.getByText('Final')).toBeInTheDocument()
+})
+
+it('says when a guess was not the closest, and a one-try answer is marked', async () => {
+  setSession(session)
+  const once = quiz('o1', { locks: 'on_submit' })
+  mockApi({
+    'GET /api/games/g1': () =>
+      gameView({
+        rounds: [{ ...rounds[0]!, challenges: [rounds[0]!.challenges[3], once] }],
+        teams: teams3,
+        clock: playing,
+      }),
+    'GET /api/me/submissions': () => [sub('c4', 'correct', 0, '1')],
+  })
+  renderApp(<App />, '/g/g1/c/c4')
+  expect(await screen.findByText('✗ Not closest')).toBeInTheDocument()
+  renderApp(<App />, '/g/g1/c/o1')
+  expect(await screen.findByRole('button', { name: 'Submit · one try' })).toBeDisabled()
+  expect(screen.getAllByText('One try').length).toBeGreaterThan(0)
+})
+
+it('shows a disabled number stub for number answers that are not guesses', async () => {
+  const tower = { id: 'c7', type: 'best_by_deadline', kind: 'number', prompt: 'Tallest' }
+  mockApi({
+    'GET /api/games/g1': () =>
+      gameView({ rounds: [{ ...rounds[0]!, challenges: [tower] }], clock: playing }),
+  })
+  renderApp(<App />, '/g/g1/c/c7')
   expect(await screen.findByText('Number answers are coming soon.')).toBeInTheDocument()
   expect(screen.getByLabelText('Your answer')).toBeDisabled()
-  expect(screen.getByLabelText('Your answer')).toHaveAttribute('inputmode', 'decimal')
-  expect(screen.getByRole('button', { name: 'Submit answer' })).toBeDisabled()
+})
+
+describe('hints', () => {
+  const hinted = quiz('h1', { hint_cost: 2 })
+  const view = (clock: Record<string, unknown> = playing) =>
+    gameView({ rounds: [{ ...rounds[0]!, challenges: [hinted] }], teams: teams3, clock })
+  const taken = {
+    challenge_id: 'h1',
+    hint: 'You can sit on it!',
+    cost: 2,
+    player_name: 'Bo',
+    created_at: '2026-01-01T12:02:00Z',
+  }
+
+  it('asks twice, then shows the hint', async () => {
+    setSession(session)
+    let asked = false
+    const calls = mockApi({
+      'GET /api/games/g1': () => view(),
+      'GET /api/me/submissions': () => [],
+      'GET /api/me/hints': () => (asked ? [taken] : []),
+      'POST /api/hints': () => {
+        asked = true
+        return jsonResponse(taken, { status: 201 })
+      },
+    })
+    renderApp(<App />, '/g/g1/c/h1')
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'Get a hint (costs 2 pts)' }),
+    )
+    expect(screen.getByText(/Your team loses 2 pts whatever happens/)).toBeInTheDocument()
+    expect(calls.some((c) => c.method === 'POST')).toBe(false)
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Yes, show the hint (−2 pts)' }),
+    )
+    expect(await screen.findByText('You can sit on it!')).toBeInTheDocument()
+    expect(screen.getByText('Hint (−2 pts, asked by Bo)')).toBeInTheDocument()
+    expect(calls.find((c) => c.method === 'POST')!.body).toEqual({ challenge_id: 'h1' })
+  })
+
+  it('shows an error, and no button once the round is over', async () => {
+    setSession(session)
+    mockApi({
+      'GET /api/games/g1': () => view(),
+      'GET /api/me/submissions': () => [],
+      'GET /api/me/hints': () => [],
+      'POST /api/hints': () =>
+        jsonResponse({ detail: "This challenge isn't open." }, { status: 409 }),
+    })
+    renderApp(<App />, '/g/g1/c/h1')
+    const button = await screen.findByRole('button', { name: /Get a hint/ })
+    await userEvent.click(button)
+    await userEvent.click(screen.getByRole('button', { name: /Yes, show the hint/ }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      "This challenge isn't open.",
+    )
+  })
+
+  it('keeps a taken hint visible after the round, with 1 pt wording', async () => {
+    setSession(session)
+    mockApi({
+      'GET /api/games/g1': () => view({ phase: 'finished', next_round_id: null }),
+      'GET /api/me/submissions': () => [],
+      'GET /api/me/hints': () => [{ ...taken, cost: 1 }],
+    })
+    renderApp(<App />, '/g/g1/c/h1')
+    expect(await screen.findByText('Hint (−1 pt, asked by Bo)')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Get a hint/ })).toBeNull()
+  })
 })
 
 it('shows a text stub for a non-quiz text challenge', async () => {
-  const text = { id: 'c6', type: 'guess', kind: 'text', prompt: 'Name it' }
+  const text = { id: 'c6', type: 'best_by_deadline', kind: 'text', prompt: 'Name it' }
   mockApi({
     'GET /api/games/g1': () =>
       gameView({
@@ -384,15 +638,13 @@ it('shows checking and host-check states without any reason', async () => {
     }),
   })
   const { unmount } = renderApp(<App />, '/g/g1/c/q1')
-  expect(await screen.findByText(/Checking your answer…/)).toBeInTheDocument()
-  expect(screen.getByText('Checking…')).toBeInTheDocument()
+  expect(await screen.findByText('Checking…')).toBeInTheDocument()
   expect(screen.getByText('Answered')).toBeInTheDocument()
   expect(screen.queryByText(/✓|✗/)).not.toBeInTheDocument()
   unmount()
   result = 'review'
   renderApp(<App />, '/g/g1/c/q1')
-  expect(await screen.findByText(/The host will check this one\./)).toBeInTheDocument()
-  expect(screen.getByText('Host check')).toBeInTheDocument()
+  expect(await screen.findByText('Host check')).toBeInTheDocument()
 })
 
 it('item challenges ask for the item number from the price tag', async () => {
@@ -406,14 +658,12 @@ it('item challenges ask for the item number from the price tag', async () => {
       jsonResponse(sub('i1', 'pending', 0, '002.638.50'), { status: 201 }),
   })
   renderApp(<App />, '/g/g1/c/i1')
-  const input = await screen.findByLabelText('Item number')
+  const input = await screen.findByLabelText('Your item number')
   expect(input).toHaveAttribute('inputmode', 'decimal')
   expect(input).toHaveAttribute('placeholder', '002.638.50')
-  expect(
-    screen.getByText("It's on the price tag. Your team gets one answer."),
-  ).toBeInTheDocument()
+  expect(screen.getByText('On the price tag')).toBeInTheDocument()
   await userEvent.type(input, '002.638.50')
-  await userEvent.click(screen.getByRole('button', { name: 'Submit answer' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Save answer' }))
   const post = calls.find((c) => c.method === 'POST')
   expect(post?.body).toEqual({ challenge_id: 'i1', answer: '002.638.50' })
 })
@@ -435,6 +685,7 @@ describe('price hunts', () => {
     ...sub('h1', result, points),
     answer: null,
     photo_url: '/photos/tag.jpg',
+    photo_urls: ['/photos/tag.jpg'],
     found,
   })
 
@@ -447,7 +698,10 @@ describe('price hunts', () => {
     mockApi({
       'GET /api/games/g1': huntGame,
       'GET /api/me/submissions': () => [
-        huntSub('correct', 3, 'HÖKGÖK Scented candle in glass · £0.50'),
+        {
+          ...huntSub('correct', 3, 'HÖKGÖK Scented candle in glass · £0.50'),
+          can_change: true,
+        },
       ],
     })
     renderApp(<App />, '/g/g1/c/h1')
@@ -455,25 +709,26 @@ describe('price hunts', () => {
       await screen.findByText('HÖKGÖK Scented candle in glass · £0.50'),
     ).toBeInTheDocument()
     expect(screen.getByText('up to 5 pts')).toBeInTheDocument()
-    expect(screen.getByText(/Answered by Bo: ✓ \+3/)).toBeInTheDocument()
-    expect(screen.getByText('Found a better one? Send its tag:')).toBeInTheDocument()
-    expect(
-      screen.getByText(/The best tag across all teams scores the most/),
-    ).toBeInTheDocument()
+    expect(screen.getByText('✓ Valid +3')).toBeInTheDocument()
+    expect(screen.getByText('Changeable', { selector: 'span' })).toBeInTheDocument()
+    // A better tag replaces it: behind a button, with a way back.
+    await userEvent.click(screen.getByRole('button', { name: 'Change answer' }))
+    expect(screen.getByText('New photo')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Take photo' })).toBeEnabled()
+    await userEvent.click(screen.getByRole('button', { name: 'Keep current photo' }))
+    expect(screen.getByRole('button', { name: 'Change answer' })).toBeInTheDocument()
   })
 
   it('asks for a retake when the tag could not be read', async () => {
     mockApi({
       'GET /api/games/g1': huntGame,
-      'GET /api/me/submissions': () => [huntSub('retake', 0, null)],
+      'GET /api/me/submissions': () => [
+        { ...huntSub('retake', 0, null), can_change: true },
+      ],
     })
     renderApp(<App />, '/g/g1/c/h1')
-    expect(
-      await screen.findByText(/We couldn't read it\. Take it again so it's sharp/),
-    ).toBeInTheDocument()
-    expect(screen.getByText(/Retake the tag: get close, avoid glare/)).toBeInTheDocument()
-    expect(screen.getByText('Retake')).toBeInTheDocument()
+    expect(await screen.findByText('Retake')).toBeInTheDocument()
+    expect(screen.getByText('Get closer. No glare.')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Take photo' })).toBeEnabled()
   })
 
@@ -483,17 +738,20 @@ describe('price hunts', () => {
       'GET /api/me/submissions': () => [huntSub('checking', 0, null)],
     })
     renderApp(<App />, '/g/g1/c/h1')
-    expect(await screen.findByText(/Checking your photo/)).toBeInTheDocument()
+    expect(await screen.findByText('Checking…')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Take photo' })).toBeNull()
   })
 
-  it('a tag that did not count can be replaced without "didn\'t count" wording', async () => {
+  it('a tag that is not valid can be replaced straight away', async () => {
     mockApi({
       'GET /api/games/g1': huntGame,
-      'GET /api/me/submissions': () => [huntSub('incorrect', 0, null)],
+      'GET /api/me/submissions': () => [
+        { ...huntSub('incorrect', 0, null), can_change: true, attempts: 3 },
+      ],
     })
     renderApp(<App />, '/g/g1/c/h1')
-    expect(await screen.findByText(/✗ not quite/)).toBeInTheDocument()
-    expect(screen.getByText('Found a better one? Send its tag:')).toBeInTheDocument()
+    expect(await screen.findByText('✗ Not valid')).toBeInTheDocument()
+    expect(screen.getByText('Changed 2×')).toBeInTheDocument()
+    expect(screen.getByText('New photo')).toBeInTheDocument()
   })
 })

@@ -38,7 +38,12 @@ export function Board() {
                     {t.name}
                     {isMine && ' (you)'}
                   </CardTitle>
-                  <span className="text-4xl font-heading tabular-nums">{t.points}</span>
+                  <span className="flex flex-col items-end">
+                    <span className="text-4xl font-heading tabular-nums">{t.points}</span>
+                    {t.hint_points > 0 && (
+                      <span className="text-xs">−{t.hint_points} for hints</span>
+                    )}
+                  </span>
                 </CardHeader>
                 {players.length > 0 && (
                   <CardContent>

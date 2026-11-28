@@ -8,6 +8,7 @@ import {
   fetchJudging,
   fetchLeaderboard,
   fetchMe,
+  fetchMyHints,
   fetchMySubmissions,
   searchCatalogue,
 } from './api'
@@ -36,6 +37,13 @@ export const mySubmissionsQuery = (token: string) =>
   queryOptions({
     queryKey: ['me', 'submissions', token],
     queryFn: () => fetchMySubmissions(token),
+    retry: false,
+  })
+
+export const myHintsQuery = (token: string) =>
+  queryOptions({
+    queryKey: ['me', 'hints', token],
+    queryFn: () => fetchMyHints(token),
     retry: false,
   })
 
