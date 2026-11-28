@@ -3,6 +3,7 @@ from fastapi.testclient import TestClient
 
 from helpers import GameCtx, add_team, bearer, create_game, join
 from sample_content import SAMPLE as CONTENT
+from skorbord.api import PALETTE
 from skorbord.settings import DEFAULT_ADMIN_KEY
 
 ADMIN_PATHS = [
@@ -67,9 +68,10 @@ def test_admin_view_includes_invite_codes_and_players(client: TestClient, game: 
 
 
 def test_default_colors_cycle_through_palette(client: TestClient, game: GameCtx) -> None:
-    colors = [add_team(client, game, f"T{i}")["color"] for i in range(10)]
-    assert len(set(colors[:8])) == 8
-    assert colors[8:] == colors[:2]
+    n = len(PALETTE)
+    colors = [add_team(client, game, f"T{i}")["color"] for i in range(n + 2)]
+    assert len(set(colors[:n])) == n
+    assert colors[n:] == colors[:2]
     assert all(len(c) == 7 and c.startswith("#") for c in colors)
 
 
