@@ -59,15 +59,16 @@ it('without a token the admin screen explains itself', () => {
   expect(screen.getByRole('alert')).toHaveTextContent(/admin link/)
 })
 
-it('shows server errors such as a wrong token', async () => {
+it('shows other server errors as they are', async () => {
   mockApi(
     base({
       'GET /api/games/g1/admin': () =>
-        jsonResponse({ detail: 'Not the admin.' }, { status: 403 }),
+        jsonResponse({ detail: 'Something broke.' }, { status: 500 }),
     }),
   )
   renderApp(<App />, '/g/g1/admin')
-  expect(await screen.findByRole('alert')).toHaveTextContent('Not the admin.')
+  expect(await screen.findByRole('alert')).toHaveTextContent('Something broke.')
+  expect(getAdminToken('g1')).toBe('atok')
 })
 
 it('start round: primary sticky action posts to rounds/next', async () => {
@@ -197,4 +198,32 @@ it('removes a player after confirming and toasts a server error', async () => {
   expect(
     await screen.findByText('This player already has submissions.'),
   ).toBeInTheDocument()
+})
+
+it('ignores a mangled #token (e.g. a literal "…") instead of crashing fetch', async () => {
+  localStorage.clear()
+  const calls = mockApi(base())
+  renderApp(<App />, '/g/g1/admin#token=%E2%80%A6')
+  expect(await screen.findByRole('alert')).toHaveTextContent('valid admin link')
+  expect(getAdminToken('g1')).toBeNull()
+  expect(calls.some((c) => c.url.endsWith('/admin'))).toBe(false)
+})
+
+it('ignores a non-token value already in storage', async () => {
+  localStorage.setItem('skorbord.admin', JSON.stringify({ g1: '…' }))
+  mockApi(base())
+  renderApp(<App />, '/g/g1/admin')
+  expect(await screen.findByRole('alert')).toHaveTextContent('valid admin link')
+})
+
+it('forgets a token the server rejects', async () => {
+  mockApi(
+    base({
+      'GET /api/games/g1/admin': () =>
+        jsonResponse({ detail: 'Admin access required.' }, { status: 403 }),
+    }),
+  )
+  renderApp(<App />, '/g/g1/admin')
+  expect(await screen.findByRole('alert')).toHaveTextContent('valid admin link')
+  await waitFor(() => expect(getAdminToken('g1')).toBeNull())
 })
