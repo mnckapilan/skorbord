@@ -1,6 +1,9 @@
 {
   "worktree": {
-    "setup": ["make install"]
+    "setup": [
+      "[ ! -f \"$PASEO_SOURCE_CHECKOUT_PATH/.env\" ] || cp \"$PASEO_SOURCE_CHECKOUT_PATH/.env\" .env",
+      "make install"
+    ]
   },
   "scripts": {
     "api": {
@@ -11,11 +14,21 @@
       "type": "service",
       "command": "make dev-web HOST=\"$HOST\" WEB_PORT=\"$PASEO_PORT\" API_PORT=\"$PASEO_SERVICE_API_PORT\""
     },
-    "check": { "command": "make check" },
-    "test": { "command": "make test" },
-    "fix": { "command": "make fix" },
-    "api-types": { "command": "make api-types" },
-    "reset-data": { "command": "make reset-data" }
+    "check": {
+      "command": "make check"
+    },
+    "test": {
+      "command": "make test"
+    },
+    "fix": {
+      "command": "make fix"
+    },
+    "api-types": {
+      "command": "make api-types"
+    },
+    "reset-data": {
+      "command": "make reset-data"
+    }
   },
   "metadataGeneration": {
     "branchName": {
