@@ -1,3 +1,4 @@
+import { Loader2 } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { KindIcon } from '@/components/KindIcon'
 import { TeamChips } from '@/components/TeamChips'
@@ -13,6 +14,16 @@ import type {
 import { isPlayable, pointsFor } from '@/lib/challenges'
 import { cn } from '@/lib/utils'
 
+/** "Checking…" while the model judges; the spinner only moves if motion is welcome. */
+function CheckingBadge() {
+  return (
+    <Badge variant="neutral" aria-live="polite">
+      <Loader2 aria-hidden="true" className="motion-safe:animate-spin" />
+      Checking…
+    </Badge>
+  )
+}
+
 export function ChallengeBadge({
   challenge,
   submission,
@@ -25,6 +36,8 @@ export function ChallengeBadge({
   if (submission) {
     if (submission.result === 'correct') return <Badge>✓ +{submission.points}</Badge>
     if (submission.result === 'incorrect') return <Badge variant="neutral">✗</Badge>
+    if (submission.result === 'checking') return <CheckingBadge />
+    if (submission.result === 'review') return <Badge variant="neutral">Host check</Badge>
     return <Badge variant="neutral">Pending</Badge>
   }
   if (!isPlayable(challenge)) return <Badge variant="neutral">Soon</Badge>
@@ -45,6 +58,8 @@ function PointsBadge({
 }) {
   if (submission?.result === 'correct') return <Badge>✓ +{submission.points}</Badge>
   if (submission?.result === 'incorrect') return <Badge variant="neutral">✗ 0</Badge>
+  if (submission?.result === 'checking') return <CheckingBadge />
+  if (submission?.result === 'review') return <Badge variant="neutral">Host check</Badge>
   return (
     <Badge
       variant="neutral"

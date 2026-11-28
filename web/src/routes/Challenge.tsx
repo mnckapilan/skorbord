@@ -95,7 +95,11 @@ export function Challenge() {
                 ? `✓ +${answered.points}`
                 : answered.result === 'incorrect'
                   ? '✗ not quite'
-                  : 'waiting for a result'}
+                  : answered.result === 'checking'
+                    ? 'Checking your answer…'
+                    : answered.result === 'review'
+                      ? 'The host will check this one.'
+                      : 'waiting for a result'}
             </p>
           </CardContent>
         </Card>

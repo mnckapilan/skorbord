@@ -21,8 +21,37 @@ const playing = {
   server_now: '2026-01-01T12:00:00Z',
 }
 
+const judged = (id: string, over: Record<string, unknown> = {}) => ({
+  submission_id: id,
+  challenge_id: 'q1',
+  team_id: 't1',
+  player_name: 'Ann',
+  answer: `Answer ${id}`,
+  result: 'correct',
+  verdict: 'correct',
+  reason: 'Matches the answer.',
+  decided_by: 'model',
+  created_at: '2026-01-01T12:01:00Z',
+  ...over,
+})
+const withRounds = gameView({
+  rounds: [
+    {
+      id: 'r1',
+      title: 'Warm-up',
+      minutes: 10,
+      double_points: false,
+      challenges: [
+        { id: 'q0', type: 'quiz', kind: 'text', prompt: 'First' },
+        { id: 'q1', type: 'quiz', kind: 'text', prompt: 'Where is the exit?' },
+      ],
+    },
+  ],
+})
+
 const base = (over: Record<string, unknown> = {}) => ({
   'GET /api/games/g1': () => gameView(),
+  'GET /api/games/g1/judging': () => [],
   'GET /api/games/g1/admin': () => ({ teams: [team] }),
   ...over,
 })
@@ -226,4 +255,118 @@ it('forgets a token the server rejects', async () => {
   renderApp(<App />, '/g/g1/admin')
   expect(await screen.findByRole('alert')).toHaveTextContent('valid admin link')
   await waitFor(() => expect(getAdminToken('g1')).toBeNull())
+})
+
+it('judging log: empty state', async () => {
+  mockApi(base())
+  renderApp(<App />, '/g/g1/admin')
+  expect(await screen.findByText('No answers yet.')).toBeInTheDocument()
+  expect(screen.getByRole('heading', { name: 'Judging' })).toBeInTheDocument()
+})
+
+it('judging log: review items first, count in heading, row details', async () => {
+  const calls = mockApi(
+    base({
+      'GET /api/games/g1': () => withRounds,
+      'GET /api/games/g1/judging': () => [
+        judged('old', { created_at: '2026-01-01T12:00:00Z', decided_by: 'exact' }),
+        judged('new', { created_at: '2026-01-01T12:05:00Z', decided_by: 'exact' }),
+        judged('rev', {
+          created_at: '2026-01-01T12:02:00Z',
+          result: 'review',
+          verdict: 'unsure',
+          reason: 'Could be either.',
+          decided_by: null,
+        }),
+        judged('wait', {
+          result: 'checking',
+          verdict: null,
+          reason: null,
+          decided_by: null,
+        }),
+      ],
+    }),
+  )
+  renderApp(<App />, '/g/g1/admin')
+  expect(
+    await screen.findByRole('heading', { name: 'Judging · 1 to check' }),
+  ).toBeInTheDocument()
+  const rows = screen.getAllByText(/^Answer /).map((e) => e.textContent)
+  expect(rows).toEqual(['Answer rev', 'Answer new', 'Answer wait', 'Answer old'])
+  expect(
+    calls.find((c) => c.url.endsWith('/judging'))!.headers.get('X-Admin-Token'),
+  ).toBe('atok')
+  const row = screen.getByText('Answer rev').closest('li')!
+  expect(within(row).getByText('Red')).toBeInTheDocument()
+  expect(within(row).getByText(/Challenge 2: Where is the exit\?/)).toBeInTheDocument()
+  expect(within(row).getByText('Answered by Ann')).toBeInTheDocument()
+  expect(within(row).getByText('Model is unsure: Could be either.')).toBeInTheDocument()
+  expect(within(row).getByText('Decided by: Waiting')).toBeInTheDocument()
+  expect(within(row).queryByRole('button', { name: 'Clear' })).not.toBeInTheDocument()
+  expect(within(row).getByText('Check this')).toBeInTheDocument()
+  const old = screen.getByText('Answer old').closest('li')!
+  expect(within(old).getByText('Decided by: Exact match')).toBeInTheDocument()
+  expect(within(old).getByText('✓ Counts')).toBeInTheDocument()
+  const wait = screen.getByText('Answer wait').closest('li')!
+  expect(within(wait).getByText('Checking…')).toBeInTheDocument()
+})
+
+it('judging: approve, reject and clear post the decision', async () => {
+  const calls = mockApi(
+    base({
+      'GET /api/games/g1': () => withRounds,
+      'GET /api/games/g1/judging': () => [
+        judged('a', { decided_by: 'host', result: 'correct' }),
+        judged('b', { result: 'review', decided_by: null }),
+      ],
+      'POST /api/games/g1/submissions/a/review': () => judged('a'),
+      'POST /api/games/g1/submissions/b/review': () => judged('b'),
+    }),
+  )
+  renderApp(<App />, '/g/g1/admin')
+  const b = (await screen.findByText('Answer b')).closest('li')!
+  const a = screen.getByText('Answer a').closest('li')!
+  expect(within(a).getByRole('button', { name: 'Approve' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
+  expect(within(a).getByRole('button', { name: 'Reject' })).toHaveAttribute(
+    'aria-pressed',
+    'false',
+  )
+  expect(within(b).getByRole('button', { name: 'Approve' })).toHaveAttribute(
+    'aria-pressed',
+    'false',
+  )
+  await userEvent.click(within(b).getByRole('button', { name: 'Reject' }))
+  await userEvent.click(within(a).getByRole('button', { name: 'Clear' }))
+  await userEvent.click(within(b).getByRole('button', { name: 'Approve' }))
+  await waitFor(() =>
+    expect(calls.filter((c) => c.url.endsWith('/review'))).toHaveLength(3),
+  )
+  const reviews = calls.filter((c) => c.url.endsWith('/review'))
+  expect(reviews.map((c) => [c.url.split('/').at(-2), c.body])).toEqual([
+    ['b', { decision: 'rejected' }],
+    ['a', { decision: 'clear' }],
+    ['b', { decision: 'approved' }],
+  ])
+  expect(reviews[0]!.headers.get('X-Admin-Token')).toBe('atok')
+})
+
+it('judging: a rejected host decision marks Reject as pressed', async () => {
+  mockApi(
+    base({
+      'GET /api/games/g1/judging': () => [
+        judged('a', { decided_by: 'host', result: 'incorrect' }),
+      ],
+    }),
+  )
+  renderApp(<App />, '/g/g1/admin')
+  const row = (await screen.findByText('Answer a')).closest('li')!
+  expect(within(row).getByRole('button', { name: 'Reject' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
+  expect(within(row).getByText('Decided by: Host')).toBeInTheDocument()
+  expect(within(row).getByText(/Challenge \?: q1/)).toBeInTheDocument()
 })

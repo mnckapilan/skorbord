@@ -192,3 +192,31 @@ it('shows a text stub for a non-quiz text challenge', async () => {
   renderApp(<App />, '/g/g1/c/c6')
   expect(await screen.findByText('Text answers are coming soon.')).toBeInTheDocument()
 })
+
+it('shows checking and host-check states without any reason', async () => {
+  setSession(session)
+  let result = 'checking'
+  mockApi({
+    'GET /api/games/g1': () => game(),
+    'GET /api/me/submissions': () => [sub('q1', result, 0, 'Aisle 7')],
+    'GET /api/games/g1/leaderboard': () => ({
+      teams: [],
+      challenges: [
+        {
+          challenge_id: 'q1',
+          answers: [{ team_id: 't2', result: 'checking', points: 0 }],
+        },
+      ],
+    }),
+  })
+  const { unmount } = renderApp(<App />, '/g/g1/c/q1')
+  expect(await screen.findByText(/Checking your answer…/)).toBeInTheDocument()
+  expect(screen.getByText('Checking…')).toBeInTheDocument()
+  expect(screen.getByText('Answered')).toBeInTheDocument()
+  expect(screen.queryByText(/✓|✗/)).not.toBeInTheDocument()
+  unmount()
+  result = 'review'
+  renderApp(<App />, '/g/g1/c/q1')
+  expect(await screen.findByText(/The host will check this one\./)).toBeInTheDocument()
+  expect(screen.getByText('Host check')).toBeInTheDocument()
+})
