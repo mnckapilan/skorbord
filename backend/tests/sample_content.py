@@ -38,7 +38,7 @@ SAMPLE = Content(
                     id="warmup-photo-1",
                     prompt="Team selfie with the most expensive item in the store.",
                     judge="none",  # the model can't know what's most expensive: count it
-                    points_split=(1, 1),
+                    points_split=(10,),
                 ),
                 QuizChallenge(
                     reveal="now",
@@ -50,7 +50,7 @@ SAMPLE = Content(
                     id="warmup-photo-keyboard",
                     prompt="Take a photo of a keyboard.",
                     criteria="Any real computer keyboard counts, laptop keyboards too.",
-                    points_split=(1, 1),
+                    points_split=(10,),
                 ),
             ),
         ),
@@ -113,7 +113,7 @@ SAMPLE = Content(
                     id="finale-quiz-1",
                     prompt="What year was the store founded?",
                     answer="1998",
-                    points=5,
+                    points=50,
                 ),
             ),
         ),

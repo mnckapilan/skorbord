@@ -59,9 +59,9 @@ BEE = ItemChallenge(
     prompt="Find something whose name starts with B. Photograph its tag.",
     kind="photo",
     check=ItemCheck(name_pattern="^B", in_stock=None),
-    points_split=(3, 1),
+    points_split=(30, 20, 10),
     hint="It holds books",
-    hint_cost=2,
+    hint_cost=20,
 )
 HOSTED_ITEM = ItemChallenge(
     id="hosted-item", prompt="Any tag", kind="photo", check=ItemCheck(), judge="host"
@@ -77,7 +77,7 @@ PACKS = GuessChallenge(
     id="packs",
     prompt="How many packages is a MALM bed?",
     answer=ItemFact(item_no=MALM, field="packages"),
-    places=(2,),
+    places=(20,),
 )
 FOOD = GuessChallenge(
     reveal="now",
@@ -222,9 +222,9 @@ def test_savings_hunt_ranks_by_the_catalogue_saving(client: TestClient, judge: F
     # BILLY has no lower price in the catalogue: maybe an in-store reduction, so the host looks.
     assert blues["result"] == "review"
     assert blues["reason"] == "BILLY: no lower price in the catalogue; check the tag"
-    assert w.answers("saving") == {"Reds": 5, "Blues": 0}
+    assert w.answers("saving") == {"Reds": 50, "Blues": 0}
     w.review(blues["submission_id"], "approved")  # no saving known: the smallest score
-    assert w.answers("saving") == {"Reds": 5, "Blues": 1}
+    assert w.answers("saving") == {"Reds": 50, "Blues": 1}
 
 
 # --- several photos ---------------------------------------------------------------------------
@@ -253,7 +253,7 @@ def test_a_tag_and_a_second_photo_are_both_checked(client: TestClient, judge: Fa
     assert w.mine("Reds")["sit"]["result"] == "review"
     judge.tags = [reading(BILLY, 55)]
     w.photo("Blues", "sit", 2)
-    assert w.answers("sit") == {"Reds": 0, "Blues": 5}
+    assert w.answers("sit") == {"Reds": 0, "Blues": 50}
     reviewed = w.review(w.log("sit")[1]["submission_id"], "approved")
     assert len(reviewed["photo_urls"]) == 2
 
@@ -297,13 +297,13 @@ def test_tag_photo_item_challenge_is_a_race(
     clock.advance(seconds=20)
     judge.tags = [reading(BILLY, 55)]
     w.photo("Reds", "bee")
-    assert w.answers("bee") == {"Greens": 0, "Blues": 3, "Reds": 1}
+    assert w.answers("bee") == {"Greens": 0, "Blues": 30, "Reds": 20}
     assert w.mine("Blues")["bee"]["found"] == "BILLY Bookcase · £55.00"
-    # Greens' wrong item can be replaced; being right later still scores.
+    # Greens' wrong item can be replaced; being right later still scores: third place.
     clock.advance(seconds=20)
     judge.tags = [reading(BILLY, 55)]
     w.photo("Greens", "bee")
-    assert w.answers("bee") == {"Greens": 1, "Blues": 3, "Reds": 1}
+    assert w.answers("bee") == {"Greens": 10, "Blues": 30, "Reds": 20}
 
 
 def test_host_judged_item_photo_skips_the_model(client: TestClient, judge: FakeJudge) -> None:
@@ -321,9 +321,9 @@ def test_catalogue_guess_closest_wins_and_never_reveals_the_answer(client: TestC
     w.text("Reds", "stock", "120")
     w.text("Blues", "stock", "about 200")
     w.text("Greens", "stock", "122")  # BILLY: 122 in stock
-    assert w.answers("stock") == {"Reds": 1, "Blues": 0, "Greens": 3}
+    assert w.answers("stock") == {"Reds": 10, "Blues": 0, "Greens": 30}
     mine = w.mine("Greens")["stock"]
-    assert (mine["result"], mine["points"], mine["found"]) == ("correct", 3, None)
+    assert (mine["result"], mine["points"], mine["found"]) == ("correct", 30, None)
     assert "122" not in client.get(f"/api/games/{w.game.id}").text
     entry = w.log("stock")[0]
     assert (entry["value"], entry["decided_by"], entry["item"]["name"]) == (
@@ -333,7 +333,7 @@ def test_catalogue_guess_closest_wins_and_never_reveals_the_answer(client: TestC
     )
     w.text("Reds", "packs", "2")  # a MALM bed is two packages here
     w.text("Blues", "packs", "3")
-    assert w.answers("packs") == {"Reds": 2, "Blues": 0}
+    assert w.answers("packs") == {"Reds": 20, "Blues": 0}
 
 
 def test_catalogue_guess_without_its_number_goes_to_the_host(client: TestClient) -> None:
@@ -345,7 +345,7 @@ def test_catalogue_guess_without_its_number_goes_to_the_host(client: TestClient)
         "The catalogue has no quantity for HUVUDROLL",
     )
     w.review(entry["submission_id"], "approved")
-    assert w.answers("food") == {"Reds": 1}  # approved without a number: the last place
+    assert w.answers("food") == {"Reds": 10}  # approved without a number: the last place
 
 
 def test_catalogue_guess_without_a_catalogue_goes_to_the_host(bare: TestClient) -> None:
@@ -358,14 +358,14 @@ def test_player_count_guess_is_measured_against_the_players_now(client: TestClie
     w = World(client)  # three players
     w.text("Reds", "players", "3")
     w.text("Blues", "players", "12")
-    assert w.answers("players") == {"Reds": 3, "Blues": 1}
+    assert w.answers("players") == {"Reds": 30, "Blues": 10}
     (entry,) = (e for e in w.log("players") if e["team_id"] == w.players["Reds"]["team_id"])
     assert (entry["value"], entry["decided_by"]) == (3, "auto")
     blues = next(t for t in w.board()["teams"] if t["name"] == "Blues")
     for i in range(9):  # nine more join: Blues' 12 is now right
         join(client, add_team(client, w.game, f"Late {i}")["invite_code"], f"Late {i}")
-    assert w.answers("players") == {"Reds": 1, "Blues": 3}
-    assert blues["points"] == 1
+    assert w.answers("players") == {"Reds": 10, "Blues": 30}
+    assert blues["points"] == 10
     w.round("end")
     recap = client.get(f"/api/games/{w.game.id}/recap").json()
     (c,) = (c for r in recap["rounds"] for c in r["challenges"] if c["challenge_id"] == "players")
@@ -380,12 +380,12 @@ def test_guess_verdict_edge_cases() -> None:
     row = {"answer": "about 5"}
     assert guess_distance(fixed, row, None, {}) == 2
     assert guess_distance(STOCK, row, None, {}) is None
-    assert guess_points(fixed, [None, 1, 0, 1]) == [1, 1, 3, 1]  # ties share second place
-    assert guess_points(fixed, [3, 1, 0]) == [0, 1, 3]
-    assert guess_points(PACKS, [2, 2, 5]) == [2, 2, 0]
+    assert guess_points(fixed, [None, 1, 0, 1]) == [10, 10, 30, 10]  # ties share second place
+    assert guess_points(fixed, [3, 1, 0]) == [0, 10, 30]
+    assert guess_points(PACKS, [2, 2, 5]) == [20, 20, 0]
     assert hunt_value(SAVING, None) is None
     gone = {"team_id": "t", "challenge_id": "removed"}
-    assert hint_costs(CONTENT, [gone, {"team_id": "t", "challenge_id": "bee"}]) == {"t": 2}
+    assert hint_costs(CONTENT, [gone, {"team_id": "t", "challenge_id": "bee"}]) == {"t": 20}
 
 
 # --- hints ---------------------------------------------------------------------------------
@@ -401,7 +401,7 @@ def test_hints_cost_points_once_and_stay_private(client: TestClient, judge: Fake
         for c in r["challenges"]
         if c["id"] == "bee"
     )
-    assert (bee["hint_cost"], bee["points_split"]) == (2, [3, 1])
+    assert (bee["hint_cost"], bee["points_split"]) == (20, [30, 20, 10])
     assert w.hints("Reds") == []
     assert w.hint("Reds", "stock").status_code == 404  # no hint
     assert w.hint("Reds", "nope").status_code == 404
@@ -409,17 +409,17 @@ def test_hints_cost_points_once_and_stay_private(client: TestClient, judge: Fake
     r = w.hint("Reds", "bee")
     assert r.status_code == 201
     taken = r.json()
-    assert (taken["hint"], taken["cost"], taken["player_name"]) == ("It holds books", 2, "Red")
+    assert (taken["hint"], taken["cost"], taken["player_name"]) == ("It holds books", 20, "Red")
     assert w.hint("Reds", "bee").json() == taken  # asking again costs nothing more
     assert w.hints("Reds") == [taken]
     assert w.hints("Blues") == []
     assert "It holds books" not in client.get(f"/api/games/{w.game.id}/leaderboard").text
     reds = next(t for t in w.board()["teams"] if t["name"] == "Reds")
-    assert (reds["points"], reds["hint_points"], reds["rank"]) == (-2, 2, 3)
+    assert (reds["points"], reds["hint_points"], reds["rank"]) == (-20, 20, 3)
     judge.tags = [reading(BILLY, 55)]
     w.photo("Reds", "bee")
     reds = next(t for t in w.board()["teams"] if t["name"] == "Reds")
-    assert (reds["points"], reds["rank"]) == (1, 1)
+    assert (reds["points"], reds["rank"]) == (10, 1)
 
 
 # --- content validation ----------------------------------------------------------------------

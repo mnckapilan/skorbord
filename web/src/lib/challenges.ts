@@ -7,9 +7,9 @@ import type {
   TeamAnswer,
 } from './api'
 
-export const DEFAULT_POINTS = 1
+export const DEFAULT_POINTS = 10
 /** The best team's points in a price hunt (others get less). Mirrors the backend. */
-export const PRICE_HUNT_POINTS = 5
+export const PRICE_HUNT_POINTS = 50
 
 /** The most a correct answer can score before doubling. Mirrors the backend. */
 function basePoints(challenge: PublicChallenge) {
@@ -28,6 +28,22 @@ function basePoints(challenge: PublicChallenge) {
  */
 export const pointsFor = (round: PublicRound, challenge: PublicChallenge) =>
   basePoints(challenge) * (round.double_points ? 2 : 1)
+
+const ORDINALS = ['1st', '2nd', '3rd']
+const ordinal = (n: number) => ORDINALS[n - 1] ?? `${n}th`
+
+/**
+ * What each finishing place in a race is worth, e.g. "1st 30 · 2nd 20 · then 10". Null for a
+ * challenge that isn't a race, or one where every team scores the same.
+ */
+export function racePlaces(challenge: PublicChallenge): string | null {
+  const places = challenge.points_split
+  if (!places || places[0] === places[places.length - 1]) return null
+  const parts = places.map((p, i) =>
+    i === places.length - 1 ? `then ${p}` : `${ordinal(i + 1)} ${p}`,
+  )
+  return parts.join(' · ')
+}
 
 /** Whether teams compete for the points: the best price, the closest guess, the first right. */
 export const isCompared = (challenge: PublicChallenge) =>

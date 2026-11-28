@@ -4,10 +4,12 @@ Teams are not content: the host creates them at runtime in the app.
 
 How to edit:
   * Rounds: ordered list; `minutes` is the round length, `double_points` doubles its scores.
-  * Challenges: pick a type -- `guess` (closest number wins: `places`, default (3, 1), so the
-    closest team gets 3, the next 1, ties share; `answer` a number or an `ItemFact`),
-    `first_correct` (first team to submit a correct answer gets `points_split[0]`, others
-    `points_split[1]`),
+  * Points are in tens: a plain challenge is worth 10 (`points`), so harder ones can be worth
+    20, 30, 50 and hunts rank smoothly.
+  * Challenges: pick a type -- `guess` (closest number wins: `places`, default (30, 10), so the
+    closest team gets 30, the next 10, ties share; `answer` a number or an `ItemFact`),
+    `first_correct` (a race: `points_split`, default (30, 20, 10), gives the first team to
+    submit a correct answer 30, the second 20, everyone after 10; ties share),
     `best_by_deadline` (best submission at the deadline; `rank` "lowest"/"highest" or None
     for admin judging), `quiz` (text `answer`, plus optional `accepted` alternates).
   * Quiz answers: an exact (normalized) match with `answer`/`accepted` counts instantly.
@@ -28,10 +30,10 @@ How to edit:
       - `item` challenges: teams type an item number from the price tag (kind "text") or
         photograph the tag (kind "photo", read by the model); the item is checked against
         `ItemCheck` (max/min price, in stock, self-serve, set or single, name regex, type,
-        category). `points_split` makes it a race.
+        category). `points_split` makes it a race (points by finishing order).
       - `price_hunt`: teams photograph a price tag; the model reads it, the catalogue confirms
         the item and price, `rank` "lowest" (cheapest wins) or "highest". Points are relative
-        to the best team (`points`, default 5, then points x best / theirs, at least 1) and
+        to the best team (`points`, default 50, then points x best / theirs, at least 1) and
         teams may send a better tag while the round runs. A tag the model can't read asks
         the team to retake it. `measure="saving"` ranks by the catalogue's previous price
         minus the price instead (an item without one goes to the host).
@@ -47,7 +49,7 @@ How to edit:
     round is over. Quiz and guess answers show without it; finds and hunts need it (otherwise
     the results show only what teams found). Facts that come from the catalogue can change
     when it's refreshed: re-check them on game morning.
-  * Hints: `hint="..."` (private) with `hint_cost` (default 1). A team that asks for it sees
+  * Hints: `hint="..."` (private) with `hint_cost` (default 10). A team that asks for it sees
     it and loses `hint_cost` points, whatever happens to their answer.
   * `kind` is what teams hand in: "text", "number" or "photo" (the app shows an icon).
     quiz is always text and guess always a number; first_correct and best_by_deadline default
@@ -91,7 +93,7 @@ CONTENT = Content(
                     id="warmup-players",
                     prompt="How many players are in the game right now? The Board tab lists them.",
                     answer=GameFact(game="players"),  # counted when it's scored
-                    places=(1,),  # every guess that's closest scores; it's a phone check
+                    places=(10,),  # every guess that's closest scores; it's a phone check
                     reveal="now",
                 ),
                 QuizChallenge(
@@ -106,12 +108,12 @@ CONTENT = Content(
                     id="warmup-logo",
                     prompt="Take a photo of the IKEA logo.",
                     criteria="Any IKEA logo counts: a sign, a bag, a price tag, a catalogue.",
-                    points_split=(1, 1),
+                    points_split=(10,),  # no race: every team gets 10
                 ),
                 BestByDeadlineChallenge(
                     id="warmup-selfie",
                     prompt="Take a team selfie.",
-                    points=1,
+                    points=10,
                 ),
             ),
         ),
@@ -125,6 +127,7 @@ CONTENT = Content(
                     prompt="How many big blue FRAKTA bags does this store have in stock right "
                     "now? Closest team wins.",
                     answer=ItemFact(item_no=FRAKTA_LARGE, field="quantity"),
+                    places=(40, 20),  # thousands in stock: a wild guess
                 ),
                 ItemChallenge(
                     id="palindrome",
@@ -133,7 +136,7 @@ CONTENT = Content(
                     kind="photo",
                     check=ItemCheck(name_pattern=r"^KIVIK\b", in_stock=None),
                     solution="KIVIK (the sofa range)",
-                    points_split=(3, 1),
+                    points_split=(40, 25, 15),
                     hint="You can sit on it!",
                 ),
                 ItemChallenge(
@@ -143,13 +146,14 @@ CONTENT = Content(
                     kind="photo",
                     check=ItemCheck(name_pattern="^Z"),
                     solution="ZEBRASÄV pendant lamp or ZAMIOCULCAS potted plant",
-                    points_split=(3, 1),
+                    points_split=(50, 30, 20),  # only 2 in the store
                     hint="One is a houseplant, the other hangs from the ceiling.",
                 ),
                 FirstCorrectChallenge(
                     id="kapilans-house",
                     prompt="Team photo with an item Kapilan definitely has in his house.",
                     judge="host",  # only Kapilan knows
+                    points_split=(20, 15, 10),  # a fun one, not a hard one
                 ),
                 GuessChallenge(
                     id="billy-stock",
@@ -166,6 +170,7 @@ CONTENT = Content(
                     criteria="Photo 2 must show a person sitting on the item whose tag is in "
                     "photo 1: a sofa, chair, stool, bench, bed and so on. For a set (e.g. a "
                     "table and chairs), sitting on one of its chairs counts.",
+                    points=40,
                 ),
                 PriceHuntChallenge(
                     id="biggest-saving",
@@ -181,26 +186,28 @@ CONTENT = Content(
                     "product type.",
                     check=ItemCheck(in_stock=None, type_contains="lamp"),
                     solution="FÖRUT pendant/ceiling lamp hook, £0.75",
+                    points=40,
                 ),
                 ItemChallenge(
                     id="soft-toy",
                     prompt="Find a soft toy under £5 and photograph its price tag.",
                     kind="photo",
                     check=ItemCheck(max_price=5, type_contains="soft toy"),
-                    points=2,
+                    points=20,  # easy, near the exit
                 ),
                 QuizChallenge(
                     id="kallax-aisle",
                     prompt="Which aisle and bin hold the white KALLAX shelving unit (42x147 cm)?",
                     answer=ItemFact(item_no=KALLAX_WHITE, field="aisle_bin"),
                     criteria="Both the aisle and the bin number must be right.",
-                    points=2,
+                    points=30,  # needs a walk to the self-serve area
                 ),
                 GuessChallenge(
                     id="malm-packages",
                     prompt="How many packages does a white MALM high bed frame (double) come "
                     "in? Closest team wins.",
                     answer=ItemFact(item_no=MALM_HIGH_DOUBLE, field="packages"),
+                    places=(20, 10),  # small numbers: easy to get close
                 ),
                 ItemChallenge(
                     id="long-name",
@@ -208,7 +215,7 @@ CONTENT = Content(
                     "count). Photograph its price tag, then a teammate trying to say it.",
                     kind="photo",
                     check=ItemCheck(name_pattern=r"^[^/]{20,}$", in_stock=None),
-                    points_split=(3, 1),
+                    points_split=(30, 20, 10),
                     photos=("Price tag", "Teammate saying the name"),
                     criteria="Photo 2 must show a person with the product from photo 1; any "
                     "pose counts.",

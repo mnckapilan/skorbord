@@ -191,9 +191,9 @@ async def happy(ctx: Ctx) -> None:
         await run.hint(run.team_phones(1)[0], "palindrome")
         await everyone_plays(run, MAIN, right_for(run, players))
         expect(
-            run, await run.h.adjust(run.teams[2]["id"], 3, "Best team spirit"), {201}, "adjust +3"
+            run, await run.h.adjust(run.teams[2]["id"], 30, "Best team spirit"), {201}, "adjust +30"
         )
-        expect(run, await run.h.adjust(run.teams[0]["id"], -1, "Too loud"), {201}, "adjust -1")
+        expect(run, await run.h.adjust(run.teams[0]["id"], -10, "Too loud"), {201}, "adjust -10")
         await checks.mid_round(run)
         await wrap_up(run)
         await converge(run)
@@ -458,8 +458,8 @@ async def host_chaos(ctx: Ctx) -> None:
                         "judged-after-end", "fail", "a photo sent before the end was never judged"
                     )
         # Point adjustments, one undone.
-        first = await h.adjust(run.teams[0]["id"], 3, "Helping another team")
-        await h.adjust(run.teams[0]["id"], -2, "Running in the store")
+        first = await h.adjust(run.teams[0]["id"], 30, "Helping another team")
+        await h.adjust(run.teams[0]["id"], -20, "Running in the store")
         if expect(run, first, {201}, "adjust"):
             expect(
                 run,
@@ -469,7 +469,7 @@ async def host_chaos(ctx: Ctx) -> None:
             )
         board = await h.get_json(f"{h.g}/leaderboard")
         t0 = next(t for t in board["teams"] if t["team_id"] == run.teams[0]["id"])
-        if t0["adjust_points"] != -2:
+        if t0["adjust_points"] != -20:
             rec.finding(
                 "adjustments", "fail", f"after undo the host points are {t0['adjust_points']}"
             )
@@ -576,7 +576,7 @@ async def bad_input(ctx: Ctx) -> None:
         # Host input limits.
         expect(run, await h.clock("extend", minutes=31), {422}, "extend by 31 min")
         expect(run, await h.adjust(run.teams[0]["id"], 0, "none"), {422}, "adjust 0")
-        expect(run, await h.adjust(run.teams[0]["id"], 51, "lots"), {422}, "adjust 51")
+        expect(run, await h.adjust(run.teams[0]["id"], 501, "lots"), {422}, "adjust 501")
         # Joining badly.
         j = Phone("joiner", run.base_url, Network(PROFILES["wifi"], 99), rec)
         for name, want_code in (("", 422), ("x" * 31, 422), ("Ünïcødé 🎉", 201)):
@@ -653,7 +653,7 @@ async def reconnect_storm(ctx: Ctx) -> None:
         await asyncio.sleep(2)
         for p in run.phones:
             p.net.go_offline(15)
-        await run.h.adjust(run.teams[0]["id"], 2, "While you were away")
+        await run.h.adjust(run.teams[0]["id"], 20, "While you were away")
         await run.h.clock("extend", minutes=5)
         await asyncio.sleep(15.5)
         t0 = time.monotonic()

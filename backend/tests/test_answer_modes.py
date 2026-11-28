@@ -109,8 +109,8 @@ def test_answers_revealed_at_the_end_stay_hidden_until_the_round_ends(
     assert [(a["result"], a["points"]) for a in answers["q"]] == [("hidden", 0)]
     w.round("end")
     mine = w.mine(w.ann)["q"]
-    assert (mine["result"], mine["points"], mine["can_change"]) == ("correct", 1, False)
-    assert {t["name"]: t["points"] for t in w.board()["teams"]} == {"Reds": 1, "Blues": 3}
+    assert (mine["result"], mine["points"], mine["can_change"]) == ("correct", 10, False)
+    assert {t["name"]: t["points"] for t in w.board()["teams"]} == {"Reds": 10, "Blues": 30}
     w.round("next")  # an earlier round stays revealed
     assert w.mine(w.cat)["g"]["result"] == "correct"
 

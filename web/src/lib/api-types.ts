@@ -967,10 +967,7 @@ export interface components {
             /** Points */
             points?: number | null;
             /** Points Split */
-            points_split?: [
-                number,
-                number
-            ] | null;
+            points_split?: number[] | null;
             /** Rank */
             rank?: ("lowest" | "highest") | null;
             /** Measure */

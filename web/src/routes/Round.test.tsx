@@ -114,7 +114,7 @@ it('lists challenges with icons, your badges and the other teams', async () => {
   // Numbered in round order so teams can say "number 3"; stubs aren't dimmed in a live round.
   expect(within(card('Q q1')).getByLabelText('Challenge 1')).toHaveTextContent('1')
   expect(within(card('Q c3')).getByLabelText('Challenge 3')).toBeInTheDocument()
-  expect(within(card('Q c3')).getByText('2 pts').parentElement).not.toHaveClass(
+  expect(within(card('Q c3')).getByText('20 pts').parentElement).not.toHaveClass(
     'opacity-60',
   )
   expect(within(card('Q c4')).getByRole('img', { name: 'Photo challenge' })).toBeVisible()

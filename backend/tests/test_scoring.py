@@ -1,6 +1,7 @@
 from typing import Any
 
 import pytest
+from pydantic import ValidationError
 
 from skorbord.schema import (
     BestByDeadlineChallenge,
@@ -18,16 +19,18 @@ from skorbord.scoring import (
     needs_judgement,
     normalize,
     points_for,
+    race_points,
     round_of,
+    score_submissions,
     submission_points,
 )
 
 QUIZ = QuizChallenge(id="q", prompt="?", answer="Aisle 7", accepted=("7", "Seven!"))
 GUESS = GuessChallenge(id="g", prompt="?", answer=3)
-FIVE = QuizChallenge(id="five", prompt="?", answer="x", points=5)
+FIFTY = QuizChallenge(id="fifty", prompt="?", answer="x", points=50)
 STRICT = QuizChallenge(id="s", prompt="?", answer="exact", judge="exact")
 SINGLE = Round(id="r1", title="One", minutes=5, challenges=(QUIZ, GUESS))
-DOUBLE = Round(id="r2", title="Two", minutes=5, double_points=True, challenges=(FIVE,))
+DOUBLE = Round(id="r2", title="Two", minutes=5, double_points=True, challenges=(FIFTY,))
 CONTENT = Content(title="T", rounds=(SINGLE, DOUBLE))
 
 
@@ -124,22 +127,22 @@ def test_decide_guesses_count_and_unplayable_types_are_pending() -> None:
 
 
 def test_points_default_explicit_double_and_not_correct() -> None:
-    assert points_for(SINGLE, QUIZ, "correct") == DEFAULT_POINTS == 1
-    assert points_for(SINGLE, FIVE, "correct") == 5
-    assert points_for(DOUBLE, FIVE, "correct") == 10
+    assert points_for(SINGLE, QUIZ, "correct") == DEFAULT_POINTS == 10
+    assert points_for(SINGLE, FIFTY, "correct") == 50
+    assert points_for(DOUBLE, FIFTY, "correct") == 100
     for result in ("incorrect", "checking", "review", "pending"):
-        assert points_for(DOUBLE, FIVE, result) == 0
+        assert points_for(DOUBLE, FIFTY, result) == 0
 
 
 def test_round_of_and_submission_points() -> None:
-    assert round_of(CONTENT, "five") == DOUBLE
+    assert round_of(CONTENT, "fifty") == DOUBLE
     assert round_of(CONTENT, "nope") is None
-    assert submission_points(CONTENT, sub("five", "t", "x")) == ("correct", 10)
+    assert submission_points(CONTENT, sub("fifty", "t", "x")) == ("correct", 100)
     assert submission_points(CONTENT, sub("q", "t", "nope")) == ("checking", 0)
     assert submission_points(CONTENT, sub("q", "t", "nope"), judgement("unsure")) == ("review", 0)
     assert submission_points(CONTENT, sub("q", "t", "nope"), judgement("correct")) == (
         "correct",
-        1,
+        10,
     )
     assert submission_points(CONTENT, sub("gone", "t", "x")) == ("pending", 0)
 
@@ -149,26 +152,26 @@ def test_leaderboard_totals_ties_and_scored_teams() -> None:
     subs = [
         sub("q", "a", "7"),
         sub("q", "b", "wrong"),
-        sub("five", "c", "x"),
-        sub("five", "d", "x"),
+        sub("fifty", "c", "x"),
+        sub("fifty", "d", "x"),
         sub("g", "a", "3"),
         sub("q", "ghost", "7"),
     ]
     judged = {"b-q": judgement("incorrect")}
     board = leaderboard(CONTENT, teams, subs, judged)
     assert [(t.team_id, t.points, t.rank) for t in board.teams] == [
-        ("c", 10, 1),
-        ("d", 10, 1),
-        ("a", 4, 3),
+        ("c", 100, 1),
+        ("d", 100, 1),
+        ("a", 40, 3),
         ("b", 0, 4),
     ]
     assert {
         c.challenge_id: [(a.team_id, a.result, a.points) for a in c.answers]
         for c in board.challenges
     } == {
-        "q": [("a", "correct", 1), ("b", "incorrect", 0)],
-        "g": [("a", "correct", 3)],  # the only guess is the closest
-        "five": [("c", "correct", 10), ("d", "correct", 10)],
+        "q": [("a", "correct", 10), ("b", "incorrect", 0)],
+        "g": [("a", "correct", 30)],  # the only guess is the closest
+        "fifty": [("c", "correct", 100), ("d", "correct", 100)],
     }
 
 
@@ -187,3 +190,61 @@ def test_decide_photo_challenge_without_a_photo_is_pending() -> None:
     photo = FirstCorrectChallenge(id="p", prompt="Snap")
     row = {**sub("p", "t", "text"), "photo_path": None}
     assert decide(photo, row, None) == ("pending", None)
+
+
+# --- races: points by finishing order ---------------------------------------------------------
+
+
+def _at(team_id: str, created_at: str) -> dict[str, Any]:
+    return {"team_id": team_id, "created_at": created_at}
+
+
+def test_race_points_follow_finishing_order() -> None:
+    places = (30, 20, 10)
+    first, second, third, fourth = (_at(t, f"2026-11-28T10:0{i}") for i, t in enumerate("abcd"))
+    # Order of the list doesn't matter, only the server time of each correct submission.
+    assert race_points(places, [third, first, fourth, second]) == [10, 30, 10, 20]
+    # Teams past the last place get the last place's points.
+    assert race_points((50, 30, 20), [first, second, third, fourth]) == [50, 30, 20, 20]
+
+
+def test_race_ties_share_the_better_place() -> None:
+    a, b = _at("a", "2026-11-28T10:00"), _at("b", "2026-11-28T10:00")
+    c = _at("c", "2026-11-28T10:01")
+    assert race_points((30, 20, 10), [a, b, c]) == [30, 30, 10]  # c is third, not second
+
+
+def test_a_single_place_gives_every_correct_team_the_same() -> None:
+    entries = [_at(t, f"2026-11-28T10:0{i}") for i, t in enumerate("abc")]
+    assert race_points((10,), entries) == [10, 10, 10]
+
+
+def test_races_on_the_leaderboard_double_and_skip_wrong_answers() -> None:
+    race = FirstCorrectChallenge(id="race", prompt="Snap", judge="none")
+    content = Content(
+        title="T",
+        rounds=(Round(id="r", title="R", minutes=5, double_points=True, challenges=(race,)),),
+    )
+
+    def photo(team_id: str, minute: int, status: str = "pending") -> dict[str, Any]:
+        return {
+            **sub("race", team_id, "", status),
+            "photo_path": f"{team_id}.jpg",
+            "created_at": f"2026-11-28T10:0{minute}",
+        }
+
+    # b was earliest but rejected: it doesn't take a place.
+    subs = [photo("b", 0, "rejected"), photo("a", 1), photo("c", 2), photo("d", 3)]
+    scores = score_submissions(content, subs)
+    assert [scores[s["id"]] for s in subs] == [
+        ("incorrect", 0),
+        ("correct", 60),
+        ("correct", 40),
+        ("correct", 20),
+    ]
+
+
+@pytest.mark.parametrize("split", [(), (10, 20), (30, -10), (-1,)])
+def test_points_split_must_be_places(split: tuple[int, ...]) -> None:
+    with pytest.raises(ValidationError):
+        FirstCorrectChallenge(id="a", prompt="p", points_split=split)

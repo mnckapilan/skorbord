@@ -106,7 +106,7 @@ def test_upload_counts_straight_away(client: TestClient, data_dir: Path) -> None
     assert body["answer"] is None
     assert body["photo_url"].startswith("/photos/")
     assert body["photo_url"].endswith(".jpg")
-    assert (body["result"], body["points"]) == ("correct", 1)
+    assert (body["result"], body["points"]) == ("correct", 10)
     assert body["player_name"] == "Ann"
     name = body["photo_url"].removeprefix("/photos/")
     assert (data_dir / "photos" / name).read_bytes() == JPEG
@@ -207,9 +207,9 @@ def test_photo_points_count_on_the_leaderboard(client: TestClient) -> None:
     w.finish()
     board = client.get(f"{w.game.path}/leaderboard").json()
     red = next(t for t in board["teams"] if t["team_id"] == w.red["id"])
-    assert red["points"] == 1
+    assert red["points"] == 10
     photo = next(c for c in board["challenges"] if c["challenge_id"] == PHOTO)
-    assert photo["answers"] == [{"team_id": w.red["id"], "result": "correct", "points": 1}]
+    assert photo["answers"] == [{"team_id": w.red["id"], "result": "correct", "points": 10}]
 
 
 # --- serving -----------------------------------------------------------------
@@ -328,7 +328,7 @@ def test_host_judged_photos_wait_for_the_host(host_client: TestClient) -> None:
     assert (entry["result"], entry["decided_by"]) == ("review", None)
     approved = w.review(body["id"], "approved")
     assert (approved["result"], approved["decided_by"]) == ("correct", "host")
-    assert w.mine(w.ann)[0]["points"] == 3  # first (and only) correct photo wins the race
+    assert w.mine(w.ann)[0]["points"] == 30  # first (and only) correct photo wins the race
     assert w.uploaded(w.cat, "best")["result"] == "review"
 
 
@@ -359,7 +359,7 @@ def test_gallery_after_the_game(client: TestClient, clock: FakeClock) -> None:
     w.round_action("end")
     w.round_action("next")
     finale = w.uploaded(w.bob, FINALE_PHOTO)
-    assert finale["points"] == 2  # double points round
+    assert finale["points"] == 20  # double points round
     w.finish()
     gallery = client.get(f"{w.game.path}/gallery").json()
     assert gallery == {
@@ -421,17 +421,17 @@ def test_a_rejected_photo_can_be_retried_and_is_kept(client: TestClient, clock: 
     w.review(first["id"], "rejected")
     clock.advance(seconds=10)
     second = w.uploaded(w.bob, PHOTO)
-    assert (second["result"], second["points"]) == ("correct", 1)
+    assert (second["result"], second["points"]) == ("correct", 10)
     assert w.mine(w.ann) == [second]  # only the latest attempt is "the" answer
     assert [e["submission_id"] for e in w.log()] == [second["id"], first["id"]]  # all kept
     board = client.get(f"{w.game.path}/leaderboard").json()
     red = next(t for t in board["teams"] if t["team_id"] == w.red["id"])
-    assert red["points"] == 1
+    assert red["points"] == 10
     photo = next(c for c in board["challenges"] if c["challenge_id"] == PHOTO)
-    assert photo["answers"] == [{"team_id": w.red["id"], "result": "correct", "points": 1}]
+    assert photo["answers"] == [{"team_id": w.red["id"], "result": "correct", "points": 10}]
     # clearing the old rejection doesn't make it count twice
     w.review(first["id"], "clear")
-    assert client.get(f"{w.game.path}/leaderboard").json()["teams"][0]["points"] == 1
+    assert client.get(f"{w.game.path}/leaderboard").json()["teams"][0]["points"] == 10
     w.finish()
     (gallery,) = client.get(f"{w.game.path}/gallery").json()["challenges"]
     assert [p["submission_id"] for p in gallery["photos"]] == [first["id"], second["id"]]
@@ -468,7 +468,7 @@ def test_llm_photo_is_checked_then_judged(client: TestClient, judge: FakeJudge) 
         "labels": [None],
     }
     (mine,) = w.mine(w.ann)
-    assert (mine["result"], mine["points"]) == ("correct", 1)
+    assert (mine["result"], mine["points"]) == ("correct", 10)
     (entry,) = w.log()
     assert (entry["verdict"], entry["reason"], entry["decided_by"]) == (
         "correct",

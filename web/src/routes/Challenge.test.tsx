@@ -48,7 +48,13 @@ const rounds = [
         prompt: 'Guess the price',
         places: [3, 1],
       },
-      { id: 'c5', type: 'first_correct', kind: 'photo', prompt: 'Snap a hat' },
+      {
+        id: 'c5',
+        type: 'first_correct',
+        kind: 'photo',
+        prompt: 'Snap a hat',
+        points_split: [30, 20, 10],
+      },
     ],
   },
   { id: 'r2', title: 'Finale', minutes: 20, double_points: false, challenges: [] },
@@ -289,6 +295,7 @@ describe('photo challenges', () => {
     renderApp(<App />, '/g/g1/c/c5')
     expect(await screen.findByRole('button', { name: 'Take photo' })).toBeEnabled()
     expect(screen.getByRole('img', { name: 'Photo challenge' })).toBeInTheDocument()
+    expect(screen.getByText('1st 30 · 2nd 20 · then 10 (x2)')).toBeInTheDocument()
     const input = screen.getByTestId('photo-input')
     expect(input).toHaveAttribute('accept', 'image/*')
     expect(input).toHaveAttribute('capture', 'environment')
@@ -782,7 +789,7 @@ describe('price hunts', () => {
     expect(
       await screen.findByText('HÖKGÖK Scented candle in glass · £0.50'),
     ).toBeInTheDocument()
-    expect(screen.getByText('up to 5 pts')).toBeInTheDocument()
+    expect(screen.getByText('up to 50 pts')).toBeInTheDocument()
     expect(screen.getByText('✓ Valid +3')).toBeInTheDocument()
     expect(screen.getByText('Changeable', { selector: 'span' })).toBeInTheDocument()
     // A better tag replaces it: behind a button, with a way back.

@@ -155,7 +155,7 @@ def test_item_answers_scored_from_catalogue(loaded: TestClient) -> None:
         ITEM: "incorrect",
     }
     board = loaded.get(f"{game.path}/leaderboard").json()
-    assert board["teams"][0]["points"] == 1
+    assert board["teams"][0]["points"] == 10
 
 
 def test_item_answers_wait_for_the_host_without_catalogue(client: TestClient) -> None:

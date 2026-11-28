@@ -7,7 +7,8 @@ file is about product scope.
 _Last updated: 2026-11-28. M1–M3 and judging slice 1 are merged and live; judging slices 2
 (photo uploads + gallery) and 3 (photos judged by the LLM), real content, guesses, races, hints
 and multi-photo answers are built; results (answers revealed after each round, end-of-game
-recap) and host point adjustments are built._
+recap) and host point adjustments are built; points are in tens and races rank by finishing
+order._
 
 ## How the game works today
 
@@ -33,7 +34,8 @@ recap) and host point adjustments are built._
 | Player wording | Valid (hunt entry that counts, ranked) vs Correct (the right answer); Saved (result at the end); Changeable / Locked / Final; chips on each challenge: Changeable / Locks when correct / One try, Checked at once / Result at the end |
 | When | Only while that challenge's round is playing (server time) |
 | Order | Any order within a round; challenge numbers = place in the round (stable) |
-| Points | `points` or 1 by default; doubled in a `double_points` round; only "correct" scores |
+| Points | In tens: `points` or 10 by default (harder challenges 20–50); doubled in a `double_points` round; only "correct" scores. Hints cost `hint_cost` (default 10) |
+| Guesses | Closest wins by `places` (default 30 / 10, ties share); teams further back get nothing |
 | Text answers | Exact normalized match → correct instantly; otherwise the LLM decides |
 | Judging priority | Host decision > exact match > model verdict |
 | Unsure / judge error / no API key | Goes to the host ("Host check" for players) |
@@ -41,11 +43,11 @@ recap) and host point adjustments are built._
 | IKEA catalogue answers | Checked against the loaded snapshot when the answer arrives; the verdict (and the item/price it matched) is stored once, so a new snapshot never changes it. No catalogue or unknown item → host |
 | Quiz facts (`ItemFact`) | Catalogue match → correct at once; otherwise the LLM judges with the catalogue's value as the expected answer and the item's record as context |
 | Item numbers (`item`) | Checked against `ItemCheck` by the catalogue, no model |
-| Price hunts | Photo of a price tag; the model reads it (re-reads with matching catalogue items as context if the number isn't found); the **catalogue price counts**, a tag that disagrees → host; a tag the model can't read (blurry, glare, cut off) → the team is asked to **retake** it (scores 0 until then; the host can still decide). Best team gets `points` (default 5), others `points` × best ÷ theirs, rounded, at least 1; ties share. Live on the board; teams may send a better tag any time, latest counts |
-| Races (`first_correct`, `item` with `points_split`) | Earliest *submission* (server time) that ends up correct gets `points_split[0]`, others `points_split[1]` |
+| Price hunts | Photo of a price tag; the model reads it (re-reads with matching catalogue items as context if the number isn't found); the **catalogue price counts**, a tag that disagrees → host; a tag the model can't read (blurry, glare, cut off) → the team is asked to **retake** it (scores 0 until then; the host can still decide). Best team gets `points` (default 50), others `points` × best ÷ theirs, rounded, at least 1; ties share. Live on the board; teams may send a better tag any time, latest counts |
+| Races (`first_correct`, `item` with `points_split`) | Points by finishing order: `points_split` (default 30 / 20 / 10). The earliest *submission* (server time) that ends up correct gets the first, the next the second, and so on; every team after that gets the last; ties share the better place. One place (e.g. `(10,)`) means no race: everyone scores the same. The challenge screen shows "1st 30 · 2nd 20 · then 10". Finishing order, not clock time: all challenges open at once, so a clock-based decay would punish a team for the store's layout and the order it chose |
 | Visibility during the game | Players see their own team's answers and results; for other teams only *that* they got a challenge right (chips), never their answers, photos or the model's reasons |
 | Visibility after a round | Once a round is over (time's up or ended), everyone sees its answers (`solution`, quiz/guess answers, catalogue facts), hints and every team's typed answers, finds and points. Photos only once the whole game is over |
-| Host adjustments | The host gives or takes 1–50 points per entry with a reason; it counts at once, shows on the board (`+2 from the host`) and, with its reason, in the results. Can be undone |
+| Host adjustments | The host gives or takes 5–500 points per entry (in steps of 5) with a reason; it counts at once, shows on the board (`+20 from the host`) and, with its reason, in the results. Can be undone |
 | Upcoming rounds | Name and length visible, challenges hidden until the round starts |
 
 ## Done
@@ -144,18 +146,18 @@ recap) and host point adjustments are built._
   IKEA logo photo, team selfie), then one 75-minute round with 15 real challenges, checked
   against the 2026-11-28 snapshot. The old placeholder lives on as `tests/sample_content.py`,
   which the tests use, so the real content can change freely.
-- **`guess` is playable:** number input; closest wins by `places` (default 3 / 1, ties share);
+- **`guess` is playable:** number input; closest wins by `places` (now default 30 / 10, ties share);
   `answer` a number or an `ItemFact` (target recorded once in `judgements.value`).
   `ItemField` gained `packages`.
 - **Races scored:** `first_correct`, and `item` with `points_split`: earliest correct
-  submission gets `points_split[0]`, others `[1]`.
+  submission gets `points_split[0]`, others `[1]` (now ranked by finishing order; see the rules).
 - **Tag photos for `item`:** `kind="photo"` reads the tag like a price hunt, then checks `ItemCheck`.
 - **Savings hunt:** `PriceHuntChallenge(measure="saving")` ranks by catalogue previous price minus
   price; no previous price in the catalogue → host.
 - **Several photos:** `photos=("Price tag", "...")` on photo challenges; the upload takes one
   `photo` part per label; the tag (photo 1) is read, then the model checks all photos with
   `criteria`. Extra photos live in `submission_photos` (migration 6).
-- **Hints:** `hint` + `hint_cost` (default 1), private until a team asks (`POST /api/hints`,
+- **Hints:** `hint` + `hint_cost` (now default 10), private until a team asks (`POST /api/hints`,
   `GET /api/me/hints`); costs the team points once, shown on the board.
 - Still to do: **live-test** the multi-photo prompt and the KIVIK / Z / long-name tag reads in store.
 
@@ -239,6 +241,14 @@ recap) and host point adjustments are built._
   hedging ("aisle 7 or 8", "maybe £55"); the model judges the rest, strictly on hedges.
 - Teammates answering a question at once: all go through, the latest counts.
 - Re-run against production: see `docs/sim-runs/`.
+
+### Points in tens, races by finishing order
+- Every default ×10 (plain 10, guesses 30 / 10, hunts 50, hints 10), so difficulty has room
+  (20–50) and hunts rank smoothly. Host adjustments go up to 500, in steps of 5.
+- Races give points by finishing order (`points_split`, default 30 / 20 / 10). The challenge
+  screen lists the places; the results crown the first.
+- `game.py` rebalanced: wild guesses and rare finds are worth more (Z names 50 / 30 / 20,
+  KALLAX aisle 30), easy ones less (soft toy 20, MALM packages 20 / 10).
 
 ## Next
 

@@ -59,7 +59,7 @@ def test_adjustments_need_the_admin_token_a_team_and_points(client: TestClient) 
     # Another game's team, zero points, too many, no reason.
     assert _adjust(client, other, reds["id"], 1).status_code == 404
     assert _adjust(client, game, reds["id"], 0).status_code == 422
-    assert _adjust(client, game, reds["id"], 51).status_code == 422
+    assert _adjust(client, game, reds["id"], 501).status_code == 422
     assert _adjust(client, game, reds["id"], 1, "   ").status_code == 422
     # One game's admin can't delete another game's adjustment.
     given = _adjust(client, game, reds["id"], 1).json()
