@@ -1,6 +1,7 @@
 import { EyeOff } from 'lucide-react'
 import { AllenKey } from '@/components/AllenKey'
 import { Link } from 'react-router-dom'
+import { FirstBadge } from '@/components/FirstBadge'
 import { KindIcon } from '@/components/KindIcon'
 import { TeamChips } from '@/components/TeamChips'
 import { Badge } from '@/components/ui/badge'
@@ -12,7 +13,7 @@ import type {
   TeamAnswer,
   TeamView,
 } from '@/lib/api'
-import { TONE, answerStatus, pointsFor } from '@/lib/challenges'
+import { TONE, answerStatus, isFirst, pointsFor } from '@/lib/challenges'
 import { cn } from '@/lib/utils'
 
 /** Your team's answer in a word or two: Saved, Checking…, ✓ Correct, ✓ Valid, ✗ Wrong… */
@@ -113,6 +114,7 @@ export function ChallengeCard({
               submission={submission}
               live={live}
             />
+            {isFirst(answers, myTeamId) && <FirstBadge />}
             <TeamChips teams={teams} answers={answers} myTeamId={myTeamId} />
           </div>
         </CardContent>

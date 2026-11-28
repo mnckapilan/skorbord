@@ -4,6 +4,7 @@ import {
   answeredCount,
   answersByChallenge,
   isCompared,
+  isFirst,
   isOpen,
   isPlayable,
   numberedChallenges,
@@ -98,11 +99,18 @@ it('sums team progress and groups answers', () => {
   const answers = answersByChallenge({
     teams: [],
     challenges: [
-      { challenge_id: 'a1', answers: [{ team_id: 't1', result: 'correct', points: 1 }] },
+      {
+        challenge_id: 'a1',
+        answers: [{ team_id: 't1', result: 'correct', points: 1, first: true }],
+      },
     ],
   })
   expect(answeredCount(rounds[0]!, answers, 't1')).toBe(1)
   expect(answeredCount(rounds[0]!, answers, 't2')).toBe(0)
+  expect(isFirst(answers.get('a1'), 't1')).toBe(true)
+  expect(isFirst(answers.get('a1'), 't2')).toBe(false)
+  expect(isFirst(answers.get('a1'), null)).toBe(false)
+  expect(isFirst(undefined, 't1')).toBe(false)
   expect(answersByChallenge(undefined).size).toBe(0)
 })
 

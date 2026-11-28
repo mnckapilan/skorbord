@@ -40,7 +40,13 @@ export function OtherTeams({
                     <TeamDot color={team.color} />
                     {team.name}
                   </span>
-                  <span>{answer ? STATUS[answer.result] : 'Not yet'}</span>
+                  <span>
+                    {answer?.first
+                      ? '✓ first'
+                      : answer
+                        ? STATUS[answer.result]
+                        : 'Not yet'}
+                  </span>
                 </li>
               )
             })}

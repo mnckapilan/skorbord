@@ -197,6 +197,8 @@ class TeamAnswer(_Model):
     team_id: str
     result: Result
     points: int
+    # Races: whether this team holds first place (the earliest right answer; ties share it).
+    first: bool = False
 
 
 class ChallengeResult(_Model):

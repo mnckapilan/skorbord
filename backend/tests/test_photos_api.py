@@ -209,7 +209,9 @@ def test_photo_points_count_on_the_leaderboard(client: TestClient) -> None:
     red = next(t for t in board["teams"] if t["team_id"] == w.red["id"])
     assert red["points"] == 10
     photo = next(c for c in board["challenges"] if c["challenge_id"] == PHOTO)
-    assert photo["answers"] == [{"team_id": w.red["id"], "result": "correct", "points": 10}]
+    assert photo["answers"] == [
+        {"team_id": w.red["id"], "result": "correct", "points": 10, "first": False}
+    ]
 
 
 # --- serving -----------------------------------------------------------------
@@ -428,7 +430,9 @@ def test_a_rejected_photo_can_be_retried_and_is_kept(client: TestClient, clock: 
     red = next(t for t in board["teams"] if t["team_id"] == w.red["id"])
     assert red["points"] == 10
     photo = next(c for c in board["challenges"] if c["challenge_id"] == PHOTO)
-    assert photo["answers"] == [{"team_id": w.red["id"], "result": "correct", "points": 10}]
+    assert photo["answers"] == [
+        {"team_id": w.red["id"], "result": "correct", "points": 10, "first": False}
+    ]
     # clearing the old rejection doesn't make it count twice
     w.review(first["id"], "clear")
     assert client.get(f"{w.game.path}/leaderboard").json()["teams"][0]["points"] == 10

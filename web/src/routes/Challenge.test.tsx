@@ -865,3 +865,39 @@ it('a resend of the same answer carries the same request id; a new answer a new 
   expect(ids[0]).toBe(ids[1])
   expect(ids[2]).not.toBe(ids[0])
 })
+
+it('says "First!" when your team wins a race, and who else did', async () => {
+  setSession(session)
+  let result = 'checking'
+  let answers: object[] = [{ team_id: 't2', result: 'correct', points: 30, first: true }]
+  mockApi({
+    'GET /api/games/g1': () => game(),
+    'GET /api/me/submissions': () => [
+      {
+        ...sub('c5', result, result === 'correct' ? 30 : 0),
+        answer: null,
+        photo_url: '/photos/abc.jpg',
+        photo_urls: ['/photos/abc.jpg'],
+      },
+    ],
+    'GET /api/games/g1/leaderboard': () => ({
+      teams: [],
+      challenges: [{ challenge_id: 'c5', answers }],
+    }),
+  })
+  const { queryClient } = renderApp(<App />, '/g/g1/c/c5')
+  const others = await screen.findByRole('region', { name: 'Other teams' })
+  expect(within(others).getByText('✓ first')).toBeInTheDocument()
+  expect(screen.queryByText('First!')).not.toBeInTheDocument()
+
+  // Blue's find is overruled; ours lands and is now the first.
+  result = 'correct'
+  answers = [
+    { team_id: 't1', result: 'correct', points: 30, first: true },
+    { team_id: 't2', result: 'incorrect', points: 0, first: false },
+  ]
+  await act(() => queryClient.invalidateQueries())
+  expect(await screen.findByTestId('verdict-stamp')).toHaveTextContent('First!')
+  expect(screen.getAllByText('First!')).toHaveLength(2) // the stamp and the badge
+  expect(within(others).getByText('✗ wrong')).toBeInTheDocument()
+})

@@ -121,6 +121,10 @@ export function answersByChallenge(board: Leaderboard | undefined) {
   )
 }
 
+/** Whether `teamId` holds first place on a race, by the board's answers for it. */
+export const isFirst = (answers: TeamAnswer[] | undefined, teamId: string | null) =>
+  teamId !== null && (answers ?? []).some((a) => a.team_id === teamId && a.first)
+
 /** How many of a round's challenges a team has answered. */
 export const answeredCount = (
   round: PublicRound,

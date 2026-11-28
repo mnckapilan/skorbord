@@ -10,6 +10,7 @@ import { ErrorScreen } from '@/components/ErrorScreen'
 import { HintBox } from '@/components/HintBox'
 import { KindIcon } from '@/components/KindIcon'
 import { Confetti } from '@/components/motion/Confetti'
+import { FirstBadge } from '@/components/FirstBadge'
 import { VerdictStamp } from '@/components/motion/VerdictStamp'
 import { OtherTeams } from '@/components/OtherTeams'
 import { PhotoAnswer } from '@/components/PhotoAnswer'
@@ -25,6 +26,7 @@ import { SendStatus } from '@/components/SendStatus'
 import { submitAnswer, type MySubmission } from '@/lib/api'
 import {
   isCompared,
+  isFirst,
   isOpen,
   isPlayable,
   photoLabels,
@@ -90,6 +92,7 @@ export function Challenge() {
   const isItem = challenge.type === 'item' && !photo
   const guess = challenge.type === 'guess'
   const race = racePlaces(challenge)
+  const first = isFirst(answers.get(challenge.id), mine?.teamId ?? null)
   const oneTry = challenge.locks === 'on_submit'
   const labels = photoLabels(challenge)
   const answerPhotos = answered?.photo_urls.length
@@ -175,7 +178,9 @@ export function Challenge() {
           {won && (
             <VerdictStamp
               key={verdict.count}
-              label={challenge.type === 'price_hunt' ? 'Valid!' : 'Correct!'}
+              label={
+                first ? 'First!' : challenge.type === 'price_hunt' ? 'Valid!' : 'Correct!'
+              }
             />
           )}
           <Card>
@@ -191,7 +196,10 @@ export function Challenge() {
                         ? 'guess'
                         : 'answer'}
                 </p>
-                <StatusBadge challenge={challenge} submission={answered} />
+                <span className="flex items-center gap-2">
+                  {first && <FirstBadge />}
+                  <StatusBadge challenge={challenge} submission={answered} />
+                </span>
               </div>
               {answerPhotos.length > 0 ? (
                 answerPhotos.map((url, i) => (

@@ -242,8 +242,8 @@ def test_leaderboard_ranks_and_scored_teams(client: TestClient) -> None:
     board = w.board()
     by_challenge = {c["challenge_id"]: c["answers"] for c in board["challenges"]}
     assert by_challenge[QUIZ] == [
-        {"team_id": w.blue["id"], "result": "correct", "points": 10},
-        {"team_id": w.red["id"], "result": "incorrect", "points": 0},
+        {"team_id": w.blue["id"], "result": "correct", "points": 10, "first": False},
+        {"team_id": w.red["id"], "result": "incorrect", "points": 0, "first": False},
     ]
     assert by_challenge[GUESS] == []
 
