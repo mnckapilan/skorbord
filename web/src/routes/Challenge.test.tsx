@@ -317,9 +317,7 @@ describe('photo challenges', () => {
       'GET /api/me/submissions': () => [photoSub('incorrect', 0)],
     })
     renderApp(<App />, '/g/g1/c/c5')
-    expect(
-      await screen.findByText(/✗ the host didn't accept this one/),
-    ).toBeInTheDocument()
+    expect(await screen.findByText(/✗ that one didn't count/)).toBeInTheDocument()
     expect(screen.getByRole('img', { name: "Your team's answer" })).toBeInTheDocument()
     expect(screen.getByText('Try another photo:')).toBeInTheDocument()
     await pick()
@@ -335,6 +333,15 @@ describe('photo challenges', () => {
     renderApp(<App />, '/g/g1/c/c5')
     expect(await screen.findByText(/The host will check this one\./)).toBeInTheDocument()
     expect(screen.getByRole('img', { name: "Your team's answer" })).toBeInTheDocument()
+  })
+
+  it('says the photo is being checked', async () => {
+    mockApi({
+      'GET /api/games/g1': () => game(),
+      'GET /api/me/submissions': () => [photoSub('checking', 0)],
+    })
+    renderApp(<App />, '/g/g1/c/c5')
+    expect(await screen.findByText(/Checking your photo…/)).toBeInTheDocument()
   })
 })
 

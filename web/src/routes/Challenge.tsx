@@ -109,10 +109,10 @@ export function Challenge() {
                 ? `✓ +${answered.points}`
                 : answered.result === 'incorrect'
                   ? retry
-                    ? "✗ the host didn't accept this one"
+                    ? "✗ that one didn't count"
                     : '✗ not quite'
                   : answered.result === 'checking'
-                    ? 'Checking your answer…'
+                    ? `Checking your ${photo ? 'photo' : 'answer'}…`
                     : answered.result === 'review'
                       ? 'The host will check this one.'
                       : 'waiting for a result'}
