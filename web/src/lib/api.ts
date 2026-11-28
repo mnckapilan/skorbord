@@ -18,6 +18,8 @@ export type MySubmission = Schemas['MySubmission']
 export type TeamScore = Schemas['TeamScore']
 export type Leaderboard = Schemas['Leaderboard']
 export type TeamAnswer = Schemas['TeamAnswer']
+export type JudgedAnswer = Schemas['JudgedAnswer']
+export type ReviewDecision = Schemas['ReviewBody']['decision']
 
 export class ApiError extends Error {
   readonly status: number
@@ -127,3 +129,17 @@ export const fetchMySubmissions = (token: string) =>
   getJSON<MySubmission[]>('/api/me/submissions', player(token))
 export const fetchLeaderboard = (gameId: string) =>
   getJSON<Leaderboard>(`${g(gameId)}/leaderboard`)
+
+export const fetchJudging = (gameId: string, token: string) =>
+  getJSON<JudgedAnswer[]>(`${g(gameId)}/judging`, admin(token))
+export const reviewSubmission = (
+  gameId: string,
+  token: string,
+  submissionId: string,
+  decision: ReviewDecision,
+) =>
+  postJSON<JudgedAnswer>(
+    `${g(gameId)}/submissions/${encodeURIComponent(submissionId)}/review`,
+    { decision },
+    admin(token),
+  )

@@ -3,6 +3,7 @@ import {
   fetchAdmin,
   fetchGame,
   fetchJoinInfo,
+  fetchJudging,
   fetchLeaderboard,
   fetchMe,
   fetchMySubmissions,
@@ -39,4 +40,11 @@ export const leaderboardQuery = (gameId: string) =>
   queryOptions({
     queryKey: ['leaderboard', gameId],
     queryFn: () => fetchLeaderboard(gameId),
+  })
+
+export const judgingQuery = (gameId: string, token: string) =>
+  queryOptions({
+    queryKey: ['judging', gameId, token],
+    queryFn: () => fetchJudging(gameId, token),
+    retry: false,
   })

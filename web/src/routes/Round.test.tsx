@@ -132,3 +132,22 @@ it('reviews a finished round as Done and closed', async () => {
   expect(screen.getAllByText(/\d pts?$/)[0]!.parentElement).toHaveClass('opacity-60')
   expect(screen.queryByText(/Your team/)).not.toBeInTheDocument()
 })
+
+it('badges checking and host-check answers on the cards', async () => {
+  setSession(session)
+  mockApi({
+    'GET /api/games/g1': () => game(),
+    'GET /api/games/g1/leaderboard': () => board,
+    'GET /api/me/submissions': () => [
+      { ...mine, result: 'checking', points: 0 },
+      { ...mine, id: 's2', challenge_id: 'q2', result: 'review', points: 0 },
+    ],
+  })
+  renderApp(<App />, '/g/g1/r/r1')
+  const card = async (text: string) =>
+    within(await screen.findByRole('link', { name: new RegExp(text) }))
+  expect((await card('Q q1')).getByText('Checking…')).toBeInTheDocument()
+  expect((await card('Q q2')).getByText('Host check')).toBeInTheDocument()
+  expect(screen.getByText('Your team: 2 of 4 done')).toBeInTheDocument()
+  expect(screen.queryByText(/✓|✗/)).not.toBeInTheDocument()
+})
