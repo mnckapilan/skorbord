@@ -53,6 +53,7 @@ const board = {
         { team_id: 't2', result: 'incorrect', points: 0 },
       ],
     },
+    { challenge_id: 'q2', answers: [{ team_id: 't2', result: 'correct', points: 6 }] },
   ],
 }
 const mine = {
@@ -99,8 +100,10 @@ it('lists challenges with icons, your badges and the other teams', async () => {
   expect(within(card('Q q1')).getByText('✓ +2')).toBeInTheDocument()
   expect(card('Q q1').firstElementChild).toHaveClass('opacity-70')
   expect(card('Q q2').firstElementChild).not.toHaveClass('opacity-70')
-  expect(within(card('Q q1')).getByLabelText('Blue: incorrect')).toBeInTheDocument()
+  // Chips only for other teams that got it right: Blue was wrong on q1, right on q2.
+  expect(within(card('Q q1')).queryByLabelText(/Blue/)).not.toBeInTheDocument()
   expect(within(card('Q q1')).queryByLabelText(/Red/)).not.toBeInTheDocument()
+  expect(within(card('Q q2')).getByLabelText('Blue did it')).toBeInTheDocument()
   expect(within(card('Q q2')).getByText('6 pts')).toBeInTheDocument()
   expect(within(card('Q q2')).getByText('x2')).toBeInTheDocument()
   expect(within(card('Q q2')).queryByText('Open')).not.toBeInTheDocument()
