@@ -3,6 +3,7 @@
 Mobile-only web app for a one-off team game (12 players, 3 teams of 4, about 90 minutes, played
 in a store). Players join on their phones, submit answers and photos, an admin approves them,
 and everyone follows a live leaderboard. Live at https://skorbord-production-384aa4de.up.railway.app.
+Progress and what's next: `docs/ROADMAP.md` (update it when a milestone lands).
 
 ## Architecture rules (don't break these)
 
