@@ -4,19 +4,39 @@ import secrets
 import sqlite3
 import zlib
 from collections.abc import AsyncIterator
+from datetime import datetime
 from itertools import cycle, islice
 from typing import Annotated
 
-from fastapi import APIRouter, HTTPException, Query, Request, Response
+from fastapi import (
+    APIRouter,
+    BackgroundTasks,
+    Form,
+    HTTPException,
+    Query,
+    Request,
+    Response,
+    UploadFile,
+)
 from pydantic import BaseModel
 from sse_starlette import EventSourceResponse, ServerSentEvent
 
 from skorbord import clock as rounds
-from skorbord import repo, scoring, views
+from skorbord import judging, photos, repo, scoring, views
 from skorbord.auth import AdminGame, Operator, Player
-from skorbord.catalogue import Catalogue, InvalidCatalogueError
-from skorbord.deps import BrokerDep, CatalogueDep, CatalogueStoreDep, ContentDep, Db, Now
+from skorbord.catalogue import Catalogue, CatalogueStore, InvalidCatalogueError
+from skorbord.deps import (
+    BrokerDep,
+    CatalogueDep,
+    CatalogueStoreDep,
+    ContentDep,
+    Db,
+    JudgeDep,
+    Now,
+    SettingsDep,
+)
 from skorbord.events import Broker
+from skorbord.judge import Judge
 from skorbord.models import (
     AdminTeam,
     AdminView,
@@ -27,16 +47,21 @@ from skorbord.models import (
     CreateGameBody,
     CreateTeamBody,
     ExtendBody,
+    Gallery,
     GameView,
     JoinBody,
     JoinInfo,
+    JudgedAnswer,
     Leaderboard,
     Me,
     MySubmission,
+    ReviewBody,
     Session,
     SubmitBody,
     UpdateTeamBody,
 )
+from skorbord.schema import Challenge, Content, takes_photo
+from skorbord.settings import Settings
 
 router = APIRouter(prefix="/api")
 
@@ -53,9 +78,9 @@ PALETTE = (
 )
 
 
-# Challenge types teams can answer so far (the rest are visible stubs in the app).
-PLAYABLE = ("quiz", "item")
-# Upper bound for an uploaded catalogue file, after gzip decoding (a full snapshot is ~70 MB).
+# Text challenge types teams can answer so far (photos go through /submissions/photo).
+PLAYABLE_TEXT = ("quiz", "item")
+# Upper bound for an uploaded catalogue file, after gzip decoding (a full snapshot is ~60 MB).
 MAX_CATALOGUE_BYTES = 512 * 1024 * 1024
 
 
@@ -167,7 +192,62 @@ async def my_submissions(
     player: Player, conn: Db, content: ContentDep, catalogue: CatalogueDep
 ) -> list[MySubmission]:
     rows = repo.list_team_submissions(conn, player["game_id"], player["team_id"])
-    return [views.my_submission(content, r, catalogue) for r in rows]
+    scores = views.game_scores(conn, content, player["game_id"])
+    return [
+        views.my_submission(conn, content, r, catalogue, scores) for r in scoring.latest_only(rows)
+    ]
+
+
+def _open_challenge(
+    conn: sqlite3.Connection,
+    content: Content,
+    player: sqlite3.Row,
+    challenge_id: str,
+    now: datetime,
+) -> Challenge:
+    """The challenge, if it's in the running round and the player's team may answer it (no
+    answer yet, or a photo the host rejected)."""
+    challenge = content.challenge(challenge_id)
+    if challenge is None:
+        raise _not_found("Challenge")
+    clock = views.load_clock(conn, content, player["game_id"], now)
+    rnd = scoring.round_of(content, challenge.id)
+    if clock.phase != "playing" or rnd is None or rnd.id != clock.round_id:
+        raise _conflict("This challenge isn't open.")
+    latest = repo.get_team_submission(conn, player["game_id"], player["team_id"], challenge.id)
+    if latest is not None and not scoring.can_retry(
+        challenge, latest, repo.get_judgement(conn, latest["id"])
+    ):
+        raise _conflict("Your team already answered this.")
+    return challenge
+
+
+def _start_judging(
+    conn: sqlite3.Connection,
+    content: Content,
+    judge: Judge,
+    broker: Broker,
+    settings: Settings,
+    catalogues: CatalogueStore,
+    background: BackgroundTasks,
+    row: sqlite3.Row,
+    now: datetime,
+) -> None:
+    """Catalogue checks are recorded now; anything the model must judge runs after the
+    response."""
+    if judging.judge_now(conn, content, catalogues.current, row["id"], now):
+        return
+    background.add_task(
+        judging.judge_submission,
+        conn,
+        judge,
+        broker,
+        content,
+        settings.photos_dir,
+        catalogues,
+        row["id"],
+        now,
+    )
 
 
 @router.post("/submissions", status_code=201)
@@ -176,36 +256,76 @@ async def submit(
     player: Player,
     conn: Db,
     content: ContentDep,
-    catalogue: CatalogueDep,
     broker: BrokerDep,
+    judge: JudgeDep,
+    settings: SettingsDep,
+    catalogues: CatalogueStoreDep,
     now: Now,
+    background: BackgroundTasks,
 ) -> MySubmission:
-    challenge = content.challenge(body.challenge_id)
-    if challenge is None:
-        raise _not_found("Challenge")
-    game_id, team_id = player["game_id"], player["team_id"]
-    clock = views.load_clock(conn, content, game_id, now)
-    rnd = scoring.round_of(content, challenge.id)
-    if clock.phase != "playing" or rnd is None or rnd.id != clock.round_id:
-        raise _conflict("This challenge isn't open.")
-    if challenge.type not in PLAYABLE:
+    challenge = _open_challenge(conn, content, player, body.challenge_id, now)
+    if takes_photo(challenge):
+        raise _conflict("This challenge takes a photo.")
+    if challenge.type not in PLAYABLE_TEXT:
         raise _conflict("This challenge type isn't playable yet.")
-    if repo.get_team_submission(conn, game_id, team_id, challenge.id) is not None:
-        raise _conflict("Your team already answered this.")
     row = repo.insert_submission(
-        conn, game_id, player["id"], team_id, challenge.id, body.answer, now
+        conn, player["game_id"], player["id"], player["team_id"], challenge.id, body.answer, now
     )
+    _start_judging(conn, content, judge, broker, settings, catalogues, background, row, now)
     broker.publish()
-    return views.my_submission(content, row, catalogue)
+    return views.my_submission(conn, content, row, catalogues.current)
+
+
+@router.post("/submissions/photo", status_code=201)
+async def submit_photo(
+    challenge_id: Annotated[str, Form()],
+    photo: UploadFile,
+    player: Player,
+    conn: Db,
+    content: ContentDep,
+    broker: BrokerDep,
+    judge: JudgeDep,
+    settings: SettingsDep,
+    catalogues: CatalogueStoreDep,
+    now: Now,
+    background: BackgroundTasks,
+) -> MySubmission:
+    """Upload a photo answer (multipart). `now` is when the request arrived, so an upload that
+    started before the deadline still counts."""
+    data = await photo.read(photos.MAX_BYTES + 1)
+    if len(data) > photos.MAX_BYTES:
+        raise HTTPException(status_code=413, detail="That photo is too big.")
+    ext = photos.image_extension(data)
+    if ext is None:
+        raise HTTPException(status_code=415, detail="That doesn't look like a photo.")
+    # No awaits from here on: the checks and the insert can't interleave with another upload.
+    challenge = _open_challenge(conn, content, player, challenge_id, now)
+    if not takes_photo(challenge):
+        raise _conflict("This challenge doesn't take a photo.")
+    name = photos.save(settings.photos_dir, data, ext)
+    row = repo.insert_submission(
+        conn, player["game_id"], player["id"], player["team_id"], challenge.id, None, now, name
+    )
+    _start_judging(conn, content, judge, broker, settings, catalogues, background, row, now)
+    broker.publish()
+    return views.my_submission(conn, content, row, catalogues.current)
+
+
+@router.get("/games/{game_id}/gallery")
+async def get_gallery(game_id: str, conn: Db, content: ContentDep, now: Now) -> Gallery:
+    """Everyone's photos, but only once the game is over (nobody sees other teams' before)."""
+    if repo.get_game(conn, game_id) is None:
+        raise _not_found("Game")
+    if views.load_clock(conn, content, game_id, now).phase != "finished":
+        raise HTTPException(status_code=403, detail="The gallery opens when the game is over.")
+    return views.gallery(conn, content, game_id)
 
 
 @router.get("/games/{game_id}/leaderboard")
-async def get_leaderboard(
-    game_id: str, conn: Db, content: ContentDep, catalogue: CatalogueDep
-) -> Leaderboard:
+async def get_leaderboard(game_id: str, conn: Db, content: ContentDep) -> Leaderboard:
     if repo.get_game(conn, game_id) is None:
         raise _not_found("Game")
-    return views.leaderboard(conn, content, game_id, catalogue)
+    return views.leaderboard(conn, content, game_id)
 
 
 # --- admin: view and teams ---------------------------------------------------
@@ -280,6 +400,43 @@ async def kick_player(player_id: str, game: AdminGame, conn: Db, broker: BrokerD
     repo.delete_player(conn, player_id)
     broker.publish()
     return Response(status_code=204)
+
+
+# --- admin: judging ------------------------------------------------------------
+
+
+@router.get("/games/{game_id}/judging")
+async def judging_log(
+    game: AdminGame, conn: Db, content: ContentDep, catalogue: CatalogueDep
+) -> list[JudgedAnswer]:
+    return views.judging_log(conn, content, game["id"], catalogue)
+
+
+_REVIEW_STATUS = {"approved": "approved", "rejected": "rejected", "clear": "pending"}
+
+
+@router.post("/games/{game_id}/submissions/{submission_id}/review")
+async def review_submission(
+    submission_id: str,
+    body: ReviewBody,
+    game: AdminGame,
+    conn: Db,
+    content: ContentDep,
+    catalogue: CatalogueDep,
+    broker: BrokerDep,
+) -> JudgedAnswer:
+    row = repo.get_submission(conn, game["id"], submission_id)
+    entry = views.judged_answer(content, row, None, None) if row is not None else None
+    if row is None or entry is None:
+        raise _not_found("Submission")
+    repo.set_submission_status(conn, submission_id, _REVIEW_STATUS[body.decision])
+    broker.publish()
+    updated = repo.get_submission(conn, game["id"], submission_id)
+    assert updated is not None
+    judgement = repo.get_judgement(conn, submission_id)
+    result = views.judged_answer(content, updated, judgement, catalogue)
+    assert result is not None
+    return result
 
 
 # --- admin: round clock ------------------------------------------------------
@@ -361,7 +518,7 @@ async def upload_catalogue(
         raise HTTPException(status_code=400, detail=f"Not a catalogue file: {e}") from e
     finally:
         tmp.unlink(missing_ok=True)
-    broker.publish()  # item-based answers may score differently now
+    broker.publish()  # the host screen shows which snapshot is loaded
     return catalogue.status(content.item_refs())
 
 

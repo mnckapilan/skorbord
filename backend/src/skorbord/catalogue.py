@@ -6,8 +6,8 @@ by the operator (`PUT /api/catalogue`), and replaced in one step. The game DB's 
 never touch it. The file carries its own format version (`PRAGMA user_version`); a file in
 the wrong format is rejected instead of migrated.
 
-Scoring reads it through `Catalogue.item`, so challenge answers that point at an item
-follow whatever snapshot is loaded. Don't upload a new one in the middle of a game.
+Judging reads it (judging.py) when an answer arrives and stores the verdict once, with the
+item and price it matched, so uploading a new snapshot never changes a decided answer.
 """
 
 import argparse
@@ -115,6 +115,29 @@ def normalize_item_no(text: str) -> str | None:
     """'002.638.50', 'S29006978' or ' 00263850 ' -> '00263850'; None unless 8 digits."""
     digits = _NON_DIGIT.sub("", text)
     return digits if len(digits) == 8 else None
+
+
+def format_item_no(item_no: str) -> str:
+    """'60477037' -> '604.770.37', as printed on price tags."""
+    return f"{item_no[:3]}.{item_no[3:6]}.{item_no[6:]}" if len(item_no) == 8 else item_no
+
+
+def item_summary(item: CatalogueItem, full: bool = False) -> str:
+    """'NOJIG Organiser · £0.25'; with `full`, also design, size, stock and aisles."""
+    price = "no price" if item.price_gbp is None else f"£{item.price_gbp:.2f}"
+    name = " ".join(w for w in (item.name, item.type) if w) or item.item_no
+    if not full:
+        return f"{name} · {price}"
+    parts = [name, item.design, item.measure, price]
+    if item.quantity is not None:
+        parts.append(f"{item.quantity} in stock")
+    aisles = [
+        f"aisle {loc.aisle}/{loc.bin}" if loc.bin else f"aisle {loc.aisle}"
+        for loc in [*item.locations, *(loc for p in item.packages for loc in p.locations)]
+        if loc.aisle
+    ]
+    parts.extend(dict.fromkeys(aisles))
+    return ", ".join(p for p in parts if p)
 
 
 # --- build ---------------------------------------------------------------------------------

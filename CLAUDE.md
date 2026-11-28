@@ -1,8 +1,9 @@
 # Skorbord: agent guide
 
 Mobile-only web app for a one-off team game (12 players, 3 teams of 4, about 90 minutes, played
-in a store). Players join on their phones, submit answers and photos, an admin approves them,
-and everyone follows a live leaderboard. Live at https://skorbord-production-384aa4de.up.railway.app.
+in a store). Players join on their phones, submit answers and photos, answers are judged mostly
+automatically (exact match, else an LLM via OpenRouter, with the host as fallback), and everyone
+follows a live leaderboard. Live at https://skorbord-production-384aa4de.up.railway.app.
 Progress and what's next: `docs/ROADMAP.md` (update it when a milestone lands).
 
 ## Architecture rules (don't break these)
@@ -12,8 +13,10 @@ Progress and what's next: `docs/ROADMAP.md` (update it when a milestone lands).
    startup, and are shared by every game. Anyone can create a game at runtime (DB `games` table);
    its teams and their invite links live in the DB. The DB never stores content, only stable
    string IDs. Never rename a round or challenge ID once a game has started.
-2. **The DB stores only what happens during the game:** games, teams, players, submissions, per-game key/value `game_state`
-   (e.g. round start/end times; the round phase is derived, never stored).
+2. **The DB stores only what happens during the game:** games, teams, players, submissions,
+   judgements (a verdict, stored once: the LLM's, or a check against the IKEA catalogue, with
+   the item and price it matched), per-game key/value `game_state` (e.g. round start/end
+   times; the round phase is derived, never stored).
    Schema changes are **new** entries appended to the migrations list in `db.py` (uses
    `PRAGMA user_version`). Never edit an existing migration.
 3. **Everything else is derived.** Scores, leaderboard, progress and recap are computed from
@@ -30,10 +33,11 @@ Progress and what's next: `docs/ROADMAP.md` (update it when a milestone lands).
    photos on one Railway volume at `/data`. Never add replicas or workers.
 8. **The IKEA catalogue is a separate, read-only DB** (`/data/catalogue/ikea.db`, `catalogue.py`),
    never tables in the game DB. It's reference data: built offline from a snapshot
-   (`make ikea-snapshot catalogue`), uploaded with `make catalogue-upload` (needs `ADMIN_KEY`), and
-   replaced in one step. It has its own format version instead of migrations. Content points at items
-   by number (`ItemFact`, `ItemChallenge`), so answers follow the loaded snapshot; don't upload a
-   new one mid-game. Catalogue lookups are host-only; they never go on public endpoints.
+   (`make ikea-snapshot catalogue`), uploaded with `make catalogue-upload` (needs `ADMIN_KEY`),
+   swapped in one step, with its own format version instead of migrations. Content points at
+   items by number (`ItemFact`, `ItemChallenge`, `PriceHuntChallenge`); judging consults the
+   catalogue when an answer arrives and stores the verdict, so a new snapshot never changes a
+   decided answer. Catalogue lookups are host-only; never on public endpoints.
 
 ## Layout
 
@@ -41,8 +45,11 @@ Progress and what's next: `docs/ROADMAP.md` (update it when a milestone lands).
 backend/src/skorbord/   app.py (factory + lifespan), api.py (/api routes), models.py (API models),
                         schema.py (content models), game.py (content), db.py (sqlite +
                         migrations), repo.py (SQL), views.py (row -> model), clock.py (round
-                        clock), scoring.py, catalogue.py (IKEA catalogue DB), auth.py, deps.py,
-                        events.py (SSE broker), settings.py (env)
+                        clock), photos.py (photo files), scoring.py (results + points),
+                        judge.py (OpenRouter LLM judge + prompts, incl. price tags),
+                        judging.py (catalogue checks + background judging), catalogue.py
+                        (IKEA catalogue DB), auth.py, deps.py, events.py (SSE broker),
+                        settings.py (env)
 backend/tests/          pytest; fixtures in conftest.py (tmp DATA_DIR, TestClient)
 web/src/                routes/ (screens), components/ (app components), components/ui/
                         (vendored shadcn + neobrutalism), lib/ (api, live updates, queries)
@@ -57,7 +64,8 @@ Run everything through `make` from the repo root (`make help` lists them all):
 
 - `make install`: uv sync + pnpm install
 - `make dev-api` / `make dev-web`: dev servers. Ports via `API_PORT` / `WEB_PORT`. Vite proxies
-  `/api` and `/photos` to `API_PORT`.
+  `/api` and `/photos` to `API_PORT`. `make dev-api` loads the git-ignored `.env` (copy
+  `.env.example`) for local secrets such as `OPENROUTER_API_KEY`.
 - `make check`: **run before saying you're done.** Lint, format, types, tests, API contract
   (same as CI).
 - `make fix`: auto-fix lint and formatting
@@ -78,6 +86,8 @@ Paseo users: `paseo.json` defines `api` and `web` services with per-worktree por
 - Every endpoint gets a typed `response_model`, because the frontend types are generated from
   OpenAPI.
 - Tests use the `client` fixture. Coverage is 100%; keep it there.
+- Tests never touch the network: the app gets a `FakeJudge` (`tests/helpers.py`); test the
+  OpenRouter client with `httpx.MockTransport`.
 - pytest turns warnings into errors.
 
 **Frontend (pnpm, React 19, TypeScript strict):**
@@ -103,8 +113,11 @@ Paseo users: `paseo.json` defines `api` and `web` services with per-worktree por
   Dependabot is told to skip that major version.
 - **PWA:** the service worker precaches the app shell only. Never runtime-cache `/api` or
   `/photos`. It's off in dev, so test installs against a production build.
-- **Photos (not built yet):** resize on the phone before upload (about 1600px JPEG, quality
-  0.7) and store under `DATA_DIR/photos`, served at `/photos/*`.
+- **Photos:** resized on the phone before upload (1600px long edge, JPEG quality 0.7,
+  `lib/photo.ts`), sent as multipart to `POST /api/submissions/photo`, stored flat under
+  `DATA_DIR/photos` with random names (`photos.py`) and served at `/photos/<name>`. The URL is
+  the capability: only your own team's submissions, the host's judging log and the
+  post-game gallery may return one. Never put a `photo_url` in a public model.
 - **Vite 8** allows one dev server per checkout. Use a separate worktree for a parallel stack.
 - **npm 12** blocks install scripts. The Railway CLI needs
   `npm i -g @railway/cli --allow-scripts=@railway/cli`.
@@ -121,5 +134,7 @@ Paseo users: `paseo.json` defines `api` and `web` services with per-worktree por
   - Never apply a plan that destroys `skorbord-data`.
   - The service and volume both stay in `europe-west4-drams3a`. A region change moves the
     volume, which the plan marks as destructive.
-- **Secrets:** `ADMIN_KEY` is set on Railway (`preserve()` in IaC) and kept in the user's macOS
-  Keychain (`skorbord-admin-key`). Never print, log or commit it.
+- **Secrets:** `ADMIN_KEY` and `OPENROUTER_API_KEY` are Railway variables (`preserve()` in IaC,
+  set with `railway variables --set`). `ADMIN_KEY` is also in the user's macOS Keychain
+  (`skorbord-admin-key`); `OPENROUTER_API_KEY` lives in the local `.env`. Don't put new secrets
+  in the Keychain. Never print, log or commit secrets.

@@ -20,8 +20,11 @@ install: ## Install backend and web dependencies
 	cd backend && uv sync
 	cd web && pnpm install
 
-dev-api: ## Run the API with reload (HOST, API_PORT)
-	cd backend && uv run uvicorn skorbord.app:app --reload --host $(HOST) --port $(API_PORT)
+# Local secrets (e.g. OPENROUTER_API_KEY for the answer judge) come from a git-ignored .env in
+# the repo root, loaded for the dev server only so tests never see them. See .env.example.
+dev-api: ## Run the API with reload (HOST, API_PORT), with .env loaded
+	set -a; [ ! -f .env ] || . ./.env; set +a; \
+	  cd backend && uv run uvicorn skorbord.app:app --reload --host $(HOST) --port $(API_PORT)
 
 dev-web: ## Run the Vite dev server, proxying /api to API_PORT (HOST, WEB_PORT, API_PORT)
 	cd web && API_URL=http://127.0.0.1:$(API_PORT) pnpm dev --host $(HOST) --port $(WEB_PORT) --strictPort
@@ -60,7 +63,7 @@ catalogue: ## Build ikea.db from an IKEA snapshot (CATALOGUE_SNAPSHOT, default d
 
 # curl reads the key from the environment (--variable), so it never appears in the process list.
 catalogue-upload: catalogue ## Upload ikea.db to CATALOGUE_URL (needs ADMIN_KEY: env or .env)
-	@set -a; [ -f .env ] && . ./.env; set +a; \
+	@set -a; [ ! -f .env ] || . ./.env; set +a; \
 	export ADMIN_KEY="$${ADMIN_KEY:-dev-admin-key}"; \
 	gzip -c "$(CATALOGUE_SNAPSHOT)/ikea.db" | \
 	  curl -sS --fail-with-body -X PUT --variable %ADMIN_KEY \

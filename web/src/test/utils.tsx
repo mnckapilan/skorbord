@@ -69,3 +69,50 @@ export const gameView = (over: Record<string, unknown> = {}) => ({
   },
   ...over,
 })
+
+/** A stand-in XMLHttpRequest (for photo uploads). `respond` / `fail` finish the last request. */
+export class FakeXHR {
+  static last: FakeXHR | null = null
+  method = ''
+  url = ''
+  headers: Record<string, string> = {}
+  body: FormData | null = null
+  status = 0
+  statusText = ''
+  responseText = ''
+  upload: { onprogress: ((e: ProgressEvent) => void) | null } = { onprogress: null }
+  onload: (() => void) | null = null
+  onerror: (() => void) | null = null
+  ontimeout: (() => void) | null = null
+
+  constructor() {
+    FakeXHR.last = this
+  }
+  open(method: string, url: string) {
+    this.method = method
+    this.url = url
+  }
+  setRequestHeader(name: string, value: string) {
+    this.headers[name] = value
+  }
+  send(body: FormData) {
+    this.body = body
+  }
+  progress(loaded: number, total: number) {
+    this.upload.onprogress?.({ lengthComputable: true, loaded, total } as ProgressEvent)
+  }
+  respond(status: number, body: unknown, statusText = '') {
+    this.status = status
+    this.statusText = statusText
+    this.responseText = typeof body === 'string' ? body : JSON.stringify(body)
+    this.onload?.()
+  }
+  fail() {
+    this.onerror?.()
+  }
+}
+
+export function stubXHR() {
+  FakeXHR.last = null
+  vi.stubGlobal('XMLHttpRequest', FakeXHR)
+}

@@ -6,6 +6,8 @@ const STATUS = {
   correct: '✓ correct',
   incorrect: '✗ wrong',
   pending: 'Answered',
+  checking: 'Answered',
+  review: 'Answered',
 }
 
 /** How every other team did on one challenge. */

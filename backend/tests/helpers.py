@@ -6,6 +6,7 @@ from typing import Any
 from fastapi.testclient import TestClient
 
 from skorbord.catalogue import build
+from skorbord.judge import TagCandidate, TagReading, Verdict, VerdictName
 
 START = datetime(2026, 6, 1, 12, 0, 0, tzinfo=UTC)
 
@@ -21,6 +22,69 @@ class FakeClock:
 
     def advance(self, **kwargs: float) -> None:
         self.now += timedelta(**kwargs)
+
+
+class FakeJudge:
+    """A judge that never touches the network: records calls, answers with `verdict`."""
+
+    model = "fake-model"
+
+    def __init__(self, verdict: VerdictName = "incorrect", reason: str = "Fake reason") -> None:
+        self.verdict: VerdictName = verdict
+        self.reason = reason
+        self.calls: list[dict[str, Any]] = []
+        self.tags: list[TagReading] = []
+
+    async def judge_text(
+        self,
+        *,
+        question: str,
+        expected: str,
+        accepted: tuple[str, ...],
+        criteria: str | None,
+        answer: str,
+    ) -> Verdict:
+        self.calls.append(
+            {
+                "question": question,
+                "expected": expected,
+                "accepted": accepted,
+                "criteria": criteria,
+                "answer": answer,
+            }
+        )
+        return Verdict(verdict=self.verdict, reason=self.reason)
+
+    async def judge_photo(
+        self, *, challenge: str, criteria: str | None, photo: bytes, mime: str
+    ) -> Verdict:
+        self.calls.append(
+            {"challenge": challenge, "criteria": criteria, "photo": photo, "mime": mime}
+        )
+        return Verdict(verdict=self.verdict, reason=self.reason)
+
+    async def read_tag(
+        self,
+        *,
+        challenge: str,
+        criteria: str | None,
+        photo: bytes,
+        mime: str,
+        candidates: list[TagCandidate] | None = None,
+    ) -> TagReading:
+        """Answers with the next of `self.tags` (a reading per call), else an unreadable tag."""
+        self.calls.append(
+            {
+                "challenge": challenge,
+                "criteria": criteria,
+                "photo": photo,
+                "mime": mime,
+                "candidates": candidates,
+            }
+        )
+        if self.tags:
+            return self.tags.pop(0)
+        return TagReading(status="unreadable", reason="Fake: no tag queued")
 
 
 @dataclass(frozen=True)

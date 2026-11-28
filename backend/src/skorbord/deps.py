@@ -8,6 +8,7 @@ from fastapi import Depends, Request
 
 from skorbord.catalogue import Catalogue, CatalogueStore
 from skorbord.events import Broker
+from skorbord.judge import Judge
 from skorbord.schema import Content
 from skorbord.settings import Settings
 
@@ -25,6 +26,11 @@ def get_content(request: Request) -> Content:
 def get_broker(request: Request) -> Broker:
     broker: Broker = request.app.state.broker
     return broker
+
+
+def get_judge(request: Request) -> Judge:
+    judge: Judge = request.app.state.judge
+    return judge
 
 
 def get_settings(request: Request) -> Settings:
@@ -49,6 +55,7 @@ def get_now(request: Request) -> datetime:
 Db = Annotated[sqlite3.Connection, Depends(get_db)]
 ContentDep = Annotated[Content, Depends(get_content)]
 BrokerDep = Annotated[Broker, Depends(get_broker)]
+JudgeDep = Annotated[Judge, Depends(get_judge)]
 SettingsDep = Annotated[Settings, Depends(get_settings)]
 Now = Annotated[datetime, Depends(get_now)]
 CatalogueStoreDep = Annotated[CatalogueStore, Depends(get_catalogue_store)]

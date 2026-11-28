@@ -29,6 +29,8 @@ export default defineRailway(() => {
     env: {
       // Set once out-of-band (`railway variables`) and kept here by reference.
       ADMIN_KEY: preserve(),
+      // OpenRouter key for the LLM answer judge (locally: OPENROUTER_API_KEY in .env).
+      OPENROUTER_API_KEY: preserve(),
     },
   });
 

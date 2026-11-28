@@ -1,8 +1,11 @@
 # Skorbord
 
-A mobile-only web app for running a team scavenger-hunt game: players join on their
-phones, submit answers and photos, an admin approves them, and everyone follows a live
-leaderboard.
+A mobile-only web app for running a team scavenger-hunt game: anyone can create a game and
+host it, players join their team from an invite link, answer each round's challenges in any
+order before the timer runs out, answers are judged mostly automatically (exact match, else an
+LLM), and everyone follows a live leaderboard.
+
+Progress and what's next: [`docs/ROADMAP.md`](docs/ROADMAP.md).
 
 ## Architecture
 
@@ -13,7 +16,10 @@ phones ──HTTPS + SSE──▶ FastAPI (one process) ──▶ /data volume
 ```
 
 - **Game content is code**: `backend/src/skorbord/game.py`, validated by Pydantic at startup.
-  The database stores only what happens during the game, referencing challenge IDs.
+  Games, teams and everything that happens during a game live in the database, referencing
+  challenge IDs.
+- **Judging**: text answers that aren't an exact match are judged in the background by an LLM
+  via OpenRouter (`backend/src/skorbord/judge.py`); the host can overrule any verdict.
 - **Scores are derived** from content + submissions on every request, never stored.
 - **Live updates**: the server broadcasts a "changed" ping over SSE; clients refetch.
 - **One process, one disk**: single uvicorn worker (the SSE broker is in-memory) and a single
@@ -30,6 +36,7 @@ Prerequisites: [uv](https://docs.astral.sh/uv/), Node ≥ 22, pnpm.
 
 ```sh
 make install
+cp .env.example .env   # then set OPENROUTER_API_KEY (optional: without it the host judges)
 make dev-api    # terminal 1: API on :8000
 make dev-web    # terminal 2: app on :5173, proxies /api to :8000
 ```
@@ -41,7 +48,7 @@ Network URL. Ports can be changed with `API_PORT=` / `WEB_PORT=`.
 
 `paseo.json` defines everything Paseo needs to run agents on this repo in parallel worktrees:
 
-- **Worktree setup** runs `make install`. Each worktree gets its own `.venv`, `node_modules` and
+- **Worktree setup** copies `.env` from the main checkout (if present) and runs `make install`. Each worktree gets its own `.venv`, `node_modules` and
   `backend/data/`, so test data never collides.
 - **Services** `api` and `web` get their own ports per worktree. `web` proxies to its worktree's
   `api` automatically.
@@ -68,8 +75,9 @@ See `backend/README.md` and `web/README.md` for per-project details.
 ## Editing the game
 
 Edit `backend/src/skorbord/game.py`, then run `make test`. The schema tests fail on
-duplicate IDs, bad colours, etc. Keep challenge IDs stable once the game has started:
-submissions reference them.
+duplicate IDs, bad values, etc. Keep round and challenge IDs stable once a game has started:
+submissions reference them. The docstring at the top of `game.py` explains every field
+(challenge types, `kind`, `judge`, `criteria`, points).
 
 ## CI
 
@@ -97,6 +105,8 @@ Infrastructure is defined in `.railway/railway.ts`: one service built from the
 - **Admin key**: `ADMIN_KEY` is set directly on Railway and stored in your macOS Keychain
   (`security find-generic-password -s skorbord-admin-key -w`). Rotate it with
   `railway variables --set ADMIN_KEY=...`.
+- **OpenRouter key**: `OPENROUTER_API_KEY` is a Railway variable (`preserve()` in IaC); locally
+  it lives in `.env`. Rotate it in OpenRouter, then `railway variables --set` and update `.env`.
 - **Reset after a rehearsal**: delete `/data/skorbord.db*` and `/data/photos/*`
   (`railway ssh`), then redeploy.
 
@@ -104,5 +114,8 @@ Infrastructure is defined in `.railway/railway.ts`: one service built from the
 |---|---|---|
 | `DATA_DIR` | `/data` in Docker, `./data` locally | SQLite DB and photos |
 | `STATIC_DIR` | `/app/web/dist` in Docker | Built frontend |
-| `ADMIN_KEY` | `dev-admin-key` (logs a warning) | Admin access |
+| `ADMIN_KEY` | `dev-admin-key` (logs a warning) | Admin access for every game |
+| `OPENROUTER_API_KEY` | none | LLM answer judge; without it non-exact answers go to the host |
+| `JUDGE_MODEL` | `deepseek/deepseek-v4.1-flash-1017` | OpenRouter model for judging |
+| `JUDGE_TIMEOUT_SECONDS` | `15` | After this the answer goes to the host |
 | `PORT` | `8000` | Set by Railway |

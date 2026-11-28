@@ -1,13 +1,15 @@
 """Pure scoring logic. Correctness and points are derived from content + stored submissions."""
 
+import math
 import re
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from typing import Any, Protocol
 
 from skorbord.models import (
     CatalogueItem,
     CatalogueLocation,
     ChallengeResult,
+    DecidedBy,
     Leaderboard,
     Result,
     TeamAnswer,
@@ -19,11 +21,16 @@ from skorbord.schema import (
     ItemChallenge,
     ItemCheck,
     ItemFact,
+    PriceHuntChallenge,
     QuizChallenge,
     Round,
+    takes_photo,
 )
 
 DEFAULT_POINTS = 1
+PRICE_HUNT_POINTS = 5  # the best team's points in a price hunt unless `points` says otherwise
+# Judgements made by checking the catalogue (no model) carry this model-name prefix.
+CATALOGUE_MODEL = "catalogue"
 
 _NON_WORD = re.compile(r"[^\w\s]|_", re.UNICODE)
 _NUMBER = re.compile(r"\d+(?:\.\d+)?")
@@ -35,15 +42,46 @@ class Row(Protocol):
     def __getitem__(self, key: str, /) -> Any: ...
 
 
-class ItemLookup(Protocol):
-    """The loaded IKEA catalogue (catalogue.Catalogue), or a stand-in in tests."""
-
-    def item(self, item_no: str, /) -> CatalogueItem | None: ...
-
-
 def normalize(text: str) -> str:
     """Casefold, turn punctuation into spaces, collapse whitespace."""
     return " ".join(_NON_WORD.sub(" ", text.casefold()).split())
+
+
+def is_exact(challenge: QuizChallenge, answer: str | None) -> bool:
+    """Whether the answer equals the expected one (or an alternate) after normalizing.
+
+    An answer that points at a catalogue item has no fixed text; only `accepted` counts here.
+    """
+    texts = [
+        *challenge.accepted,
+        *([challenge.answer] if isinstance(challenge.answer, str) else []),
+    ]
+    return normalize(answer or "") in {normalize(a) for a in texts}
+
+
+def needs_judgement(challenge: Challenge, submission: Row) -> bool:
+    """Whether a verdict has to be recorded for this submission: by the catalogue (items) or
+    the model (non-exact quiz answers and photos with an llm judge)."""
+    if takes_photo(challenge):
+        return challenge.judge == "llm" and bool(submission["photo_path"])
+    if isinstance(challenge, ItemChallenge):
+        return True
+    if not isinstance(challenge, QuizChallenge) or is_exact(challenge, submission["answer"]):
+        return False
+    return challenge.judge == "llm" or isinstance(challenge.answer, ItemFact)
+
+
+def _model_result(judgement: Row | None) -> tuple[Result, DecidedBy | None]:
+    if judgement is None:
+        return "checking", None
+    by: DecidedBy = "catalogue" if str(judgement["model"]).startswith(CATALOGUE_MODEL) else "model"
+    match judgement["verdict"]:
+        case "correct":
+            return "correct", by
+        case "incorrect":
+            return "incorrect", by
+        case _:
+            return "review", None
 
 
 def numbers(text: str) -> list[float]:
@@ -55,7 +93,8 @@ def _all_locations(item: CatalogueItem) -> list[CatalogueLocation]:
     return [*item.locations, *(loc for p in item.packages for loc in p.locations)]
 
 
-def _aisles(item: CatalogueItem) -> list[tuple[int, int | None]]:
+def aisle_bins(item: CatalogueItem) -> list[tuple[int, int | None]]:
+    """(aisle, bin) for each self-serve location, packages of a set included."""
     return [
         (int(loc.aisle), int(loc.bin) if loc.bin and loc.bin.isdigit() else None)
         for loc in _all_locations(item)
@@ -73,10 +112,10 @@ def fact_matches(fact: ItemFact, item: CatalogueItem, given: str) -> bool | None
                 return None
             return bool(got) and abs(got[0] - want) < 0.005
         case "aisle":
-            aisles = {a for a, _ in _aisles(item)}
+            aisles = {a for a, _ in aisle_bins(item)}
             return (int(got[0]) in aisles if got else False) if aisles else None
         case "aisle_bin":
-            pairs = set(_aisles(item))
+            pairs = set(aisle_bins(item))
             if not pairs:
                 return None
             return len(got) >= 2 and (int(got[0]), int(got[1])) in pairs
@@ -101,7 +140,7 @@ def check_item(check: ItemCheck, item: CatalogueItem) -> bool:
         return False
     if check.in_stock is not None and _in_stock(item) != check.in_stock:
         return False
-    if check.self_serve is not None and bool(_aisles(item)) != check.self_serve:
+    if check.self_serve is not None and bool(aisle_bins(item)) != check.self_serve:
         return False
     if check.item_type is not None and item.item_type != check.item_type:
         return False
@@ -116,41 +155,40 @@ def check_item(check: ItemCheck, item: CatalogueItem) -> bool:
     return check.category is None or check.category.casefold() == (item.category or "").casefold()
 
 
-def is_correct(
-    challenge: Challenge, submission: Row, catalogue: ItemLookup | None = None
-) -> bool | None:
-    """True/False once decided; None when the host has to decide.
+def decide(
+    challenge: Challenge, submission: Row, judgement: Row | None
+) -> tuple[Result, DecidedBy | None]:
+    """Result and who decided it. Host > exact match > model verdict; else checking/review.
 
-    The host's approve/reject always wins. Otherwise quiz and item challenges are auto-checked;
-    answers that need the catalogue stay undecided when it isn't loaded or lacks the item.
+    Photos: host > the challenge's `judge` ("llm": the model's verdict, "none": counts on
+    upload, "host": waits for the host).
     """
-    if not isinstance(challenge, QuizChallenge | ItemChallenge):
-        return None
     status = submission["status"]
+    if takes_photo(challenge) and submission["photo_path"]:
+        if status == "approved":
+            return "correct", "host"
+        if status == "rejected":
+            return "incorrect", "host"
+        if challenge.judge == "llm":
+            return _model_result(judgement)
+        return ("correct", "auto") if challenge.judge == "none" else ("review", None)
+    if not isinstance(challenge, QuizChallenge | ItemChallenge):
+        return "pending", None
     if status == "approved":
-        return True
+        return "correct", "host"
     if status == "rejected":
-        return False
-    given = submission["answer"] or ""
-    if isinstance(challenge, ItemChallenge):
-        item = catalogue.item(given) if catalogue is not None else None
-        return None if item is None else check_item(challenge.check, item)
-    if normalize(given) in {normalize(a) for a in challenge.accepted}:
-        return True
-    if isinstance(challenge.answer, str):
-        return normalize(given) == normalize(challenge.answer)
-    fact_item = catalogue.item(challenge.answer.item_no) if catalogue is not None else None
-    return None if fact_item is None else fact_matches(challenge.answer, fact_item, given)
+        return "incorrect", "host"
+    if isinstance(challenge, QuizChallenge):
+        if is_exact(challenge, submission["answer"]):
+            return "correct", "exact"
+        if challenge.judge == "exact" and isinstance(challenge.answer, str):
+            return "incorrect", "exact"
+    return _model_result(judgement)  # the model's or the catalogue's verdict
 
 
-def result_for(correct: bool | None) -> Result:
-    if correct is None:
-        return "pending"
-    return "correct" if correct else "incorrect"
-
-
-def points_for(rnd: Round, challenge: Challenge, correct: bool | None) -> int:
-    if not correct:
+def points_for(rnd: Round, challenge: Challenge, result: Result) -> int:
+    """Only a correct result scores; checking and review score nothing until decided."""
+    if result != "correct":
         return 0
     points = DEFAULT_POINTS if challenge.points is None else challenge.points
     return points * 2 if rnd.double_points else points
@@ -163,29 +201,105 @@ def round_of(content: Content, challenge_id: str) -> Round | None:
 
 
 def submission_points(
-    content: Content, submission: Row, catalogue: ItemLookup | None = None
+    content: Content, submission: Row, judgement: Row | None = None
 ) -> tuple[Result, int]:
     """Result and points for one stored submission (unknown challenges score nothing)."""
     rnd = round_of(content, submission["challenge_id"])
     challenge = content.challenge(submission["challenge_id"])
     if rnd is None or challenge is None:
         return "pending", 0
-    correct = is_correct(challenge, submission, catalogue)
-    return result_for(correct), points_for(rnd, challenge, correct)
+    result, _ = decide(challenge, submission, judgement)
+    return result, points_for(rnd, challenge, result)
+
+
+def latest_only[R: Row](submissions: Sequence[R]) -> list[R]:
+    """Each team's latest submission per challenge, keeping submission order.
+
+    A rejected photo can be retried; the retry replaces it for scoring. Every attempt stays
+    stored (the host's log and the gallery still show them).
+    """
+    seen: set[tuple[str, str]] = set()
+    kept: list[R] = []
+    for s in reversed(submissions):
+        key = (s["team_id"], s["challenge_id"])
+        if key not in seen:
+            seen.add(key)
+            kept.append(s)
+    return kept[::-1]
+
+
+def can_retry(challenge: Challenge, latest: Row, judgement: Row | None) -> bool:
+    """Text answers are final; a photo the host or the model rejected can be replaced. In a
+    price hunt a team may send a better tag at any time once the last one is judged."""
+    result = decide(challenge, latest, judgement)[0]
+    if isinstance(challenge, PriceHuntChallenge):
+        return result != "checking"
+    return takes_photo(challenge) and result == "incorrect"
+
+
+def price_hunt_points(challenge: PriceHuntChallenge, prices: Sequence[float | None]) -> list[int]:
+    """Points for each correct entry of a price hunt, relative to the best price found.
+
+    The best gets `points` (default PRICE_HUNT_POINTS); the others `points` x best / theirs
+    (cheapest wins) or theirs / best (dearest wins), rounded half up, at least 1. Ties share.
+    An entry without a known price (the host approved it anyway) gets 1.
+    """
+    top = PRICE_HUNT_POINTS if challenge.points is None else challenge.points
+    known = [p for p in prices if p is not None and p > 0]
+    if not known:
+        return [min(1, top) for _ in prices]
+    best = min(known) if challenge.rank == "lowest" else max(known)
+    out = []
+    for p in prices:
+        if p is None or p <= 0:
+            out.append(min(1, top))
+            continue
+        ratio = best / p if challenge.rank == "lowest" else p / best
+        out.append(max(min(1, top), math.floor(top * ratio + 0.5)))
+    return out
+
+
+def score_submissions(
+    content: Content, submissions: Sequence[Row], judgements: Mapping[str, Row] | None = None
+) -> dict[str, tuple[Result, int]]:
+    """Result and points for each submission (pass each team's latest per challenge).
+
+    Most points depend only on the submission; price hunts compare teams' prices.
+    """
+    judgements = judgements or {}
+    scores: dict[str, tuple[Result, int]] = {}
+    hunts: dict[str, list[Row]] = {}
+    for s in submissions:
+        result, points = submission_points(content, s, judgements.get(s["id"]))
+        scores[s["id"]] = (result, points)
+        challenge = content.challenge(s["challenge_id"])
+        if isinstance(challenge, PriceHuntChallenge) and result == "correct":
+            hunts.setdefault(challenge.id, []).append(s)
+    for challenge_id, entries in hunts.items():
+        challenge = content.challenge(challenge_id)
+        rnd = round_of(content, challenge_id)
+        assert isinstance(challenge, PriceHuntChallenge)
+        assert rnd is not None
+        prices = [(judgements.get(s["id"]) or {"price_gbp": None})["price_gbp"] for s in entries]
+        for s, points in zip(entries, price_hunt_points(challenge, prices), strict=True):
+            scores[s["id"]] = ("correct", points * 2 if rnd.double_points else points)
+    return scores
 
 
 def leaderboard(
     content: Content,
     teams: Sequence[Row],
     submissions: Sequence[Row],
-    catalogue: ItemLookup | None = None,
+    judgements: Mapping[str, Row] | None = None,
 ) -> Leaderboard:
     totals = {t["id"]: 0 for t in teams}
     answers: dict[str, list[TeamAnswer]] = {c.id: [] for c in content.challenges()}
-    for s in submissions:
+    latest = latest_only(submissions)
+    by_submission = score_submissions(content, latest, judgements)
+    for s in latest:
         if s["team_id"] not in totals or s["challenge_id"] not in answers:
             continue
-        result, points = submission_points(content, s, catalogue)
+        result, points = by_submission[s["id"]]
         totals[s["team_id"]] += points
         answers[s["challenge_id"]].append(
             TeamAnswer(team_id=s["team_id"], result=result, points=points)

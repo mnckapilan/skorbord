@@ -14,10 +14,18 @@ from skorbord.schema import (
     ItemCheck,
     ItemFact,
     ItemField,
+    PriceHuntChallenge,
     QuizChallenge,
     Round,
 )
-from skorbord.scoring import check_item, fact_matches, is_correct, leaderboard, numbers
+from skorbord.scoring import (
+    check_item,
+    decide,
+    fact_matches,
+    leaderboard,
+    numbers,
+    price_hunt_points,
+)
 
 
 @pytest.fixture(scope="module")
@@ -127,47 +135,73 @@ def test_check_item(cat: Catalogue, no: str, check: ItemCheck, expected: bool) -
     assert check_item(check, item(cat, no)) is expected
 
 
+def judgement(verdict: str, model: str = "catalogue:2026-11-28", price: float | None = None) -> Any:
+    return {"verdict": verdict, "model": model, "price_gbp": price, "item_no": None}
+
+
 CHEAP = ItemChallenge(id="c", prompt="Something under £1", check=ItemCheck(max_price=1))
 AISLE = QuizChallenge(
     id="c", prompt="Which aisle is BILLY in?", answer=ItemFact(item_no=BILLY, field="aisle")
 )
 
 
-def test_item_challenge(cat: Catalogue) -> None:
-    assert is_correct(CHEAP, sub("206.087.33"), cat) is True
-    assert is_correct(CHEAP, sub(BILLY), cat) is False
-    # Unknown, malformed or no catalogue: the host decides.
-    assert is_correct(CHEAP, sub("99999999"), cat) is None
-    assert is_correct(CHEAP, sub("a candle"), cat) is None
-    assert is_correct(CHEAP, sub(None), cat) is None
-    assert is_correct(CHEAP, sub(CANDLE)) is None
-    # The host's verdict wins.
-    assert is_correct(CHEAP, sub(BILLY, "approved"), cat) is True
-    assert is_correct(CHEAP, sub(CANDLE, "rejected"), cat) is False
-
-
-def test_quiz_with_item_fact(cat: Catalogue) -> None:
-    assert is_correct(AISLE, sub("aisle 7"), cat) is True
-    assert is_correct(AISLE, sub("9"), cat) is False
-    assert is_correct(AISLE, sub("7")) is None  # no catalogue loaded
-    missing = AISLE.model_copy(update={"answer": ItemFact(item_no="99999999", field="aisle")})
-    assert is_correct(missing, sub("7"), cat) is None
-    no_aisle = AISLE.model_copy(update={"answer": ItemFact(item_no=CANDLE, field="aisle")})
-    assert is_correct(no_aisle, sub("7"), cat) is None
-    # `accepted` alternates still count, catalogue or not.
+def test_decide_catalogue_verdicts() -> None:
+    assert decide(CHEAP, sub(CANDLE), None) == ("checking", None)
+    assert decide(CHEAP, sub(CANDLE), judgement("correct")) == ("correct", "catalogue")
+    assert decide(CHEAP, sub(BILLY), judgement("incorrect")) == ("incorrect", "catalogue")
+    assert decide(CHEAP, sub("x"), judgement("unsure")) == ("review", None)
+    assert decide(CHEAP, sub(BILLY, "approved"), judgement("incorrect")) == ("correct", "host")
+    assert decide(CHEAP, sub(CANDLE, "rejected"), judgement("correct")) == ("incorrect", "host")
+    # A quiz fact the model judged (no exact text answer exists to match).
+    assert decide(AISLE, sub("aisle seven"), judgement("correct", "fake")) == ("correct", "model")
     alt = AISLE.model_copy(update={"accepted": ("by the sofas",)})
-    assert is_correct(alt, sub("By the sofas"), None) is True
+    assert decide(alt, sub("By the sofas"), None) == ("correct", "exact")
 
 
-def test_leaderboard_uses_catalogue(cat: Catalogue) -> None:
-    content = Content(title="T", rounds=(Round(id="r", title="R", minutes=5, challenges=(CHEAP,)),))
-    teams = [
-        {"id": "a", "name": "A", "color": "#ffffff"},
-        {"id": "b", "name": "B", "color": "#000000"},
+HUNT = PriceHuntChallenge(id="h", prompt="Cheapest tag")
+
+
+@pytest.mark.parametrize(
+    ("challenge", "prices", "expected"),
+    [
+        (HUNT, [0.5, 1.0, 5.0], [5, 3, 1]),  # 2.5 rounds half up
+        (HUNT, [0.5, 0.5, 2.0], [5, 5, 1]),  # ties share; 1.25 rounds to 1
+        (HUNT, [0.25], [5]),
+        (HUNT, [0.5, None], [5, 1]),  # approved without a known price
+        (HUNT, [None], [1]),
+        (HUNT, [0.0, 1.0], [1, 5]),  # a zero price can't rank
+        (HUNT.model_copy(update={"points": 10}), [1.0, 1.5], [10, 7]),
+        (HUNT.model_copy(update={"rank": "highest"}), [100.0, 50.0, 10.0], [5, 3, 1]),
+        (HUNT.model_copy(update={"points": 0}), [1.0, 2.0], [0, 0]),
+    ],
+)
+def test_price_hunt_points(
+    challenge: PriceHuntChallenge, prices: list[float | None], expected: list[int]
+) -> None:
+    assert price_hunt_points(challenge, prices) == expected
+
+
+def test_leaderboard_scores_price_hunts_relative_to_the_best() -> None:
+    double = Round(id="d", title="D", minutes=5, double_points=True, challenges=(HUNT,))
+    content = Content(title="T", rounds=(double,))
+    teams = [{"id": t, "name": t, "color": "#ffffff"} for t in ("a", "b", "c", "d")]
+    subs = [
+        {**sub(None), "id": "1", "challenge_id": "h", "team_id": "a", "photo_path": "1.jpg"},
+        {**sub(None), "id": "2", "challenge_id": "h", "team_id": "b", "photo_path": "2.jpg"},
+        {**sub(None), "id": "3", "challenge_id": "h", "team_id": "c", "photo_path": "3.jpg"},
+        {**sub(None), "id": "4", "challenge_id": "h", "team_id": "d", "photo_path": "4.jpg"},
     ]
-    subs = [{**sub(CANDLE), "team_id": "a"}, {**sub(BILLY), "team_id": "b"}]
-    board = leaderboard(content, teams, subs, cat)
-    assert [(t.team_id, t.points) for t in board.teams] == [("a", 1), ("b", 0)]
-    assert [a.result for a in board.challenges[0].answers] == ["correct", "incorrect"]
-    pending = leaderboard(content, teams, subs)
-    assert [a.result for a in pending.challenges[0].answers] == ["pending", "pending"]
+    judgements = {
+        "1": judgement("correct", "fake", 1.0),
+        "2": judgement("correct", "fake", 0.5),
+        "3": judgement("incorrect", "fake", 0.25),  # doesn't qualify: no points, not the best
+        "4": judgement("unsure", "fake", 0.1),  # waiting for the host: doesn't count yet
+    }
+    board = leaderboard(content, teams, subs, judgements)
+    assert [(t.team_id, t.points) for t in board.teams] == [("b", 10), ("a", 6), ("c", 0), ("d", 0)]
+    assert [a.result for a in board.challenges[0].answers] == [
+        "correct",
+        "correct",
+        "incorrect",
+        "review",
+    ]

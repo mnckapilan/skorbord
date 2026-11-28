@@ -61,7 +61,9 @@ def test_submit_correct_quiz(client: TestClient) -> None:
 def test_submit_incorrect_quiz(client: TestClient) -> None:
     w = started(client)
     body = w.submit(w.ann, QUIZ, "aisle 9").json()
-    assert (body["result"], body["points"]) == ("incorrect", 0)
+    assert (body["result"], body["points"]) == ("checking", 0)  # the judge runs after the reply
+    (mine,) = client.get("/api/me/submissions", headers=bearer(w.ann)).json()
+    assert (mine["result"], mine["points"]) == ("incorrect", 0)
 
 
 def test_submit_publishes(client: TestClient) -> None:

@@ -1,103 +1,187 @@
 # Skorbord roadmap
 
-Where the app stands and what comes next. Update this when a milestone lands or a game rule
-changes. Architecture rules and conventions live in `CLAUDE.md`; this file is about product
-scope.
+Where the app stands, the game rules decided so far, and what comes next. Update this when a
+milestone lands or a rule changes. Architecture rules and conventions live in `CLAUDE.md`; this
+file is about product scope.
 
-_Last updated: 2026-11-28 (M1–M3 merged)._
+_Last updated: 2026-11-28. M1–M3 and judging slice 1 are merged and live; judging slices 2
+(photo uploads + gallery) and 3 (photos judged by the LLM) are built._
 
 ## How the game works today
 
-- **Content is code.** `backend/src/skorbord/game.py` defines the rounds and their challenges,
-  shared by every game. The current content is a **placeholder** (sample "Store Showdown"); the
-  real questions still need writing.
-- **Games are created in the app.** Whoever creates a game is its host (per-game admin link).
-  The host adds teams and sends each team its invite link; players join with just a name.
-- **Rounds run on a timer.** The host starts each round. All of a round's challenges are open at
-  once and teams answer them **in any order** until the countdown ends (or the host ends it
-  early or adds 5 minutes). Between rounds there's a break; after the last round the game is over.
-- **One answer per team per challenge**; any teammate can answer and the first one locks it.
-- **Scores are derived**, never stored. Points = the challenge's `points` (default 1), doubled
-  in double-points rounds.
+- **Content is code.** `backend/src/skorbord/game.py` (`CONTENT`) defines the rounds and their
+  challenges, shared by every game. The current content is a **placeholder** (sample "Store
+  Showdown"); the real questions still need writing.
+- **Games are created in the app.** Whoever creates a game is its host (per-game admin link,
+  `/g/<id>/admin#token=…`). The host adds teams and sends each team its invite link
+  (`/join/<code>`); players join with just a name.
+- **Rounds run on a timer.** The host starts each round. All of a round's challenges open at once
+  and teams answer them **in any order** until the countdown ends (or the host ends it early or
+  adds 5 minutes). Between rounds there's a break; after the last round the game is over.
+- **Answers are judged mostly automatically.** Exact matches instantly, everything else by an
+  LLM; the host only steps in when the model is unsure or to overrule it.
+- **Scores are derived**, never stored.
+
+## Game rules decided so far
+
+| Rule | Decision |
+|---|---|
+| Answers per challenge | One per team; any teammate can answer, the first one locks it |
+| When | Only while that challenge's round is playing (server time) |
+| Order | Any order within a round; challenge numbers = place in the round (stable) |
+| Points | `points` or 1 by default; doubled in a `double_points` round; only "correct" scores |
+| Text answers | Exact normalized match → correct instantly; otherwise the LLM decides |
+| Judging priority | Host decision > exact match > model verdict |
+| Unsure / judge error / no API key | Goes to the host ("Host check" for players) |
+| Retries | Text answers are final. A photo the host or the model rejected can be replaced; only the latest attempt scores, every attempt is kept (host log, gallery) |
+| Photos | `judge: "llm"` (default for `first_correct`): the vision model decides, unsure → host. `"none"` (default for `best_by_deadline`): counts on upload. `"host"`: waits for the host. The host can always overrule |
+| IKEA catalogue answers | Checked against the loaded snapshot when the answer arrives; the verdict (and the item/price it matched) is stored once, so a new snapshot never changes it. No catalogue or unknown item → host |
+| Quiz facts (`ItemFact`) | Catalogue match → correct at once; otherwise the LLM judges with the catalogue's value as the expected answer and the item's record as context |
+| Item numbers (`item`) | Checked against `ItemCheck` by the catalogue, no model |
+| Price hunts | Photo of a price tag; the model reads it (re-reads with matching catalogue items as context if the number isn't found); the **catalogue price counts**, a tag that disagrees → host. Best team gets `points` (default 5), others `points` × best ÷ theirs, rounded, at least 1; ties share. Live on the board; teams may send a better tag any time, latest counts |
+| Photo points (for now) | `points` or 1, like a quiz answer, until `first_correct` scoring lands |
+| `first_correct` (planned) | Earliest *submission* (server time) that ends up correct gets `points_split[0]`, others `points_split[1]` |
+| Visibility during the game | Players see their own team's answers and results; for other teams only *that* they got a challenge right (chips), never their answers, photos or the model's reasons |
+| Upcoming rounds | Name and length visible, challenges hidden until the round starts |
 
 ## Done
 
 ### M1: join with a link
-- Create a game, add teams, copy each team's invite link (`/join/<code>`), join with a name.
+- Create a game, add teams, copy each team's invite link, join with a name.
 - Names are unique per game; links can be regenerated; the host can remove players.
 
 ### M2: host screen and round clock
-- Host screen (`/g/<id>/admin`): teams with their rosters (add, rename, recolour, delete),
-  copy invite / admin links, start next round, end round early, +5 min.
-- Live countdown on every phone, corrected for phone clock skew; server decides all times.
+- Host screen: teams with rosters (add, rename, recolour, delete), copy invite / admin links,
+  start next round, end round early, +5 min.
+- Live countdown on every phone, corrected for phone clock skew; the server decides all times.
 - `ADMIN_KEY` works as admin for any game (recovery if the host loses their phone).
 
 ### M3: quiz answers, scoring and live progress
-- **Quiz challenges are playable.** Auto-checked against `answer` / `accepted`, ignoring case,
-  punctuation and extra spaces ("Aisle 7." = "aisle 7").
 - **Play tab = rounds.** Big live-round card (countdown, your team's progress, every team's
   answered count); finished rounds can be reviewed; upcoming rounds hide their challenges.
-- **Round screen.** Numbered challenges (number = place in the round, stable), kind icon
-  (text / number / photo), points on the right, chips for other teams that got it right.
-  Answered challenges sink to the bottom.
-- **Challenge screen.** Answer input, result, and an "Other teams" list (never their answer text).
-- **Board.** Ranked teams with shared ranks on ties; your team highlighted.
+- **Round screen.** Numbered challenges with a kind icon (text / number / photo), points on the
+  right (or your result once answered), chips for other teams that got it right. Answered
+  challenges sink to the bottom.
+- **Challenge screen.** Answer input, your result, an "Other teams" list.
+- **Board.** Ranked teams, shared ranks on ties, your team highlighted.
 - Photo and number challenges are **visible stubs** (disabled "Take photo" / number input).
 
-### IKEA catalogue (Croydon)
+### Judging slice 1: text answers judged by an LLM
+- Non-exact text answers are judged in the background via OpenRouter (`JUDGE_MODEL`, default
+  `deepseek/deepseek-v4.1-flash-1017`, which also accepts images). Players see "Checking…" for
+  1–3 s, then ✓/✗. Lenient on spelling and wording, strict on substance; hedged answers and
+  prompt injection are wrong. Live-tested on 9 tricky answers: all judged correctly.
+- Content: `QuizChallenge.judge` (`"llm"` default or `"exact"`) and optional private `criteria`.
+- Verdicts are stored once in the `judgements` table (migration 3); startup re-judges anything
+  left unjudged; a crashing judge records an `error` verdict (→ host) instead of hanging.
+- Host screen **Judging** log: every text answer with a ✓/✗ badge, the model's verdict and
+  reason, Approve / Reject / Clear. Items needing the host come first.
+- Code: `judge.py` (OpenRouter client + system prompt), `judging.py` (background flow),
+  `scoring.py` (`decide`).
+
+### Judging slice 2: photo uploads + end-of-game gallery
+- **Taking a photo.** Photo-kind `first_correct` / `best_by_deadline` challenges get a real
+  flow (`PhotoAnswer`): `<input type="file" accept="image/*" capture="environment">`, resized
+  on the phone (`lib/photo.ts`: 1600px long edge, JPEG 0.7, EXIF and GPS dropped), preview,
+  Retake, upload with a progress bar (XHR, `uploadPhoto` in `lib/api.ts`), and "Try again"
+  that keeps the same photo after a failure.
+- **Upload.** `POST /api/submissions/photo` (multipart `challenge_id` + `photo`): same open /
+  one-per-team checks as text, max 10 MB, JPEG/PNG/WebP by magic bytes. The request's arrival
+  time counts, so an upload started before the deadline isn't lost to a slow connection.
+- **Storage.** `DATA_DIR/photos/<random>.jpg`, served at `/photos/<name>` (registered before
+  the SPA fallback, immutable cache headers, never cached by the service worker). Random names
+  are the access control: only your team's submissions, the host's log and the gallery return
+  a `photo_url`.
+- **Judging.** Photo challenges have a private `judge`: `"none"` (counts on upload, "Counts on
+  upload" in the log) or `"host"` (Host check until approved). The host Judging log shows the
+  photo with Approve / Reject / Clear.
+- **Retries.** A rejected photo can be replaced while the round runs ("Try another photo").
+  Every attempt is stored; scoring, the board and "my submissions" use each team's latest
+  attempt per challenge (`scoring.latest_only`).
+- **Gallery.** `GET /api/games/{id}/gallery` returns 403 until the game is `finished`, then
+  every photo taken, rejected ones too (`counted: false`, "Didn't count"), grouped by
+  challenge. Optimised for fun: the near-misses are part of the show. Screen at `/g/<id>/gallery`, linked from the
+  game-over banner.
+- Still to do: **test on a real phone over store Wi-Fi / 4G** (uploads are the riskiest part).
+
+### Judging slice 3: photos judged by the LLM
+- Photo `judge` options are now `"llm"` (default for `first_correct`), `"none"` (default for
+  `best_by_deadline`: creative photos) and `"host"`; optional private `criteria` like quiz.
+- The photo goes to the same model (`JUDGE_MODEL`) as a base64 data URL with its own prompt
+  (`PHOTO_SYSTEM_PROMPT` in `judge.py`): lenient on photo quality, strict on substance,
+  screens/printouts don't count, text in the photo is untrusted. Same verdicts and fallbacks
+  as text (unsure / error / no key → host); a photo the model rejects can be retried.
+- The model reasons over photos, so they get `max_tokens` 1500 (at 200 it often ran out
+  before answering) and their own timeout (`PHOTO_JUDGE_TIMEOUT_SECONDS`, default 45 s).
+  Players see "Checking your photo…" for about 1–12 s.
+- Live-tested on 7 photos (sharp and heavily blurred keyboards, an Amiga, a mouse, a mouse
+  with an injection note written on it, a shelf for "keyboard" and for "red under €5"): all
+  judged correctly.
+
+### IKEA catalogue (Croydon) and catalogue-aware judging
 - `make ikea-snapshot` pulls the whole IKEA GB catalogue (~19k items: price, size, colour,
   category, rating) plus Croydon's stock and self-serve aisle/bin, about 13 minutes, polite and
-  resumable. `make catalogue` builds `ikea.db`; `make catalogue-upload` puts it on the server's
-  volume (`ADMIN_KEY` only). See `scripts/ikea/README.md`.
-- Quiz answers can point at an item (`ItemFact`: price, aisle, aisle/bin, stock, name...), and
-  the new `item` challenge type takes an item number from the price tag and checks it against
-  `ItemCheck` (price range, in stock, self-serve, name/type/category). Unknown items or no
-  catalogue: the host decides.
-- Host screen: which snapshot is loaded, items the content points at that it's missing, and an
-  item lookup (number or name, accents optional).
+  resumable. `make catalogue` builds `ikea.db`; `make catalogue-upload` puts it on the volume
+  (`ADMIN_KEY` only). See `scripts/ikea/README.md`.
+- Content: `ItemFact` quiz answers, `item` challenges (`ItemCheck`), `price_hunt` photo
+  challenges (`rank`, `check`, `judge` "llm"/"host"). Rules in the table above.
+- Judging: catalogue verdicts are recorded synchronously at submit (`judging.judge_now`, model
+  `catalogue:<snapshot date>`); judgements carry `item_no` and `price_gbp` (migration 4). The
+  tag reader is `Judge.read_tag` (`TAG_SYSTEM_PROMPT`).
+- Host screen: judging log shows the catalogue item and the price that counts; catalogue
+  section shows the loaded snapshot, items the content points at that it lacks, and an item
+  lookup (number or name, accents optional).
+- Fixed on the way: the gallery marked model-approved photos as "Didn't count".
+- Still to do: **live-test tag reading** on real Croydon tags (cheap, 50p items, blurry shots).
 
 ## Next
 
-### M4: host review queue and `first_correct`
-- Host screen lists submissions with the catalogue lookup inline for item answers; approve / reject (sets `approved` / `rejected`, which already
-  overrides the quiz auto-check in scoring).
-- `first_correct`: the earliest submission (server time) that ends up approved gets
-  `points_split[0]`, other approved teams get `points_split[1]`, even if approved out of order.
-- Players see "waiting for the host" while a submission is pending.
-- Decide: can the host re-open a rejected challenge for that team so they can try again?
+### Scoring `first_correct`
+- Earliest submission (server time) that ends up correct gets `points_split[0]`, others
+  `points_split[1]` (see the rules table). Until then photos score `points` or 1.
 
-### M5: photos
-- Resize on the phone before upload (~1600px JPEG, quality 0.7), store under
-  `DATA_DIR/photos`, serve at `/photos/*` (never runtime-cached by the service worker).
-- Turns the "Take photo" stub into a real camera/upload flow with progress and retry.
-- Host review queue shows the photo. Players never see other teams' photos during the game.
-- Test on a real phone over store Wi-Fi / 4G early: this is the riskiest milestone.
-
-### M6: number answers, `guess` and `best_by_deadline`
-- Number input (`inputMode="decimal"`).
+### Number answers: `guess` and `best_by_deadline`
+- Number input (`inputMode="decimal"`), no LLM.
 - `guess`: closest to `answer` wins (decide: ties, and whether others get anything).
-- `best_by_deadline`: scored at the deadline, `rank` highest/lowest wins; when `rank` is not
-  set, the host picks the winner (`winner` status). Photo or number per the challenge's `kind`.
+- `best_by_deadline`: scored at the deadline; `rank` highest/lowest wins; with no `rank` the host
+  picks (`winner` status). Photo or number per the challenge's `kind`.
 - After this every challenge type is playable and the "Soon" stubs disappear.
 
-### M7: reveal and recap
-- When a round ends: reveal correct answers, winners and (optionally) photos for that round.
-- End-of-game screen: final standings, per-round breakdown, photo gallery.
+### Reveal and recap
+- When a round ends: reveal correct answers and winners for that round.
+- End-of-game screen: final standings, per-round breakdown, the photo gallery.
 
-### M8: game-day hardening
+### Game-day hardening
 - PWA install, SSE reconnect + catch-up, clear offline and upload errors.
-- Host undo / point adjustment for mistakes.
+- Host point adjustment for mistakes.
 - Rehearsal: a seed script with 12 fake players running a full game.
 - Back up `/data` before the event.
 
 ## Also needed
 
 - **Real content.** Write the actual rounds and challenges in `game.py` (4–8 per round fits
-  90 minutes better than the current 2–4). Decide which are photo, number or text. Use the IKEA
-  snapshot (`scripts/ikea/README.md`) to find facts; prefer `ItemFact` over hard-coded prices.
+  90 minutes better than the current 2–4), with `kind`, `judge` and `criteria` per challenge.
+  Use the IKEA snapshot to find facts and prefer `ItemFact` over hard-coded prices. Price
+  hunts need a twist: Croydon has 200+ items at £1 or less, many at 50p ("cheapest lamp").
 - **Refresh the catalogue on game morning** (`make ikea-snapshot ARGS=--stock-only catalogue
-  catalogue-upload ...`) before the first round, never during one.
+  catalogue-upload ...`) before the first round.
 - **Delete / archive a game.** Not possible yet; test games accumulate in production.
 - **Team screen.** Still the M1 roster view; could show your team's answers per round.
-- **Challenge screen consistency.** Cards only show teams that got it right; the challenge
-  screen still lists every team's status (including wrong). Decide whether to match.
+- **Challenge screen consistency.** Round cards only show teams that got it right; the challenge
+  screen's "Other teams" list shows every team's status (answered / right / wrong). Decide
+  whether to match.
+
+## Working notes for agents
+
+- **Local secrets:** copy `.env.example` to `.env` (git-ignored) and set `OPENROUTER_API_KEY`.
+  `make dev-api` loads it; tests never do (they use a fake judge and mocked HTTP). Without a
+  key, non-exact answers go to the host. Production has the key as a Railway variable.
+- **Try it by hand:** run the Paseo `api` and `web` services, then seed with curl against
+  `<web proxy URL>/api`: `POST /games` → `POST /games/{id}/teams` (header `X-Admin-Token`) →
+  `POST /join/{invite_code}` → `POST /games/{id}/rounds/next` →
+  `POST /submissions` (`Authorization: Bearer <player token>`). Give the user the host link
+  (`/g/{id}/admin#token=…`) and join links.
+- **Check UI at phone size:** Playwright with `devices['iPhone 13']`, setting
+  `localStorage['skorbord.session']` to act as a player.
+- **Judge prompts** live in `judge.py` (`SYSTEM_PROMPT` for text, `PHOTO_SYSTEM_PROMPT` for photos). When changing one, re-run a handful of
+  live answers against OpenRouter before merging (costs fractions of a cent).

@@ -160,5 +160,5 @@ def test_item_answers_scored_from_catalogue(loaded: TestClient) -> None:
 
 def test_item_answers_wait_for_the_host_without_catalogue(client: TestClient) -> None:
     _, ann = _scavenger_player(client)
-    assert _submit(client, ann, AISLE, "Aisle 7")["result"] == "pending"
-    assert _submit(client, ann, ITEM, "00263850")["result"] == "pending"
+    assert _submit(client, ann, AISLE, "Aisle 7")["result"] == "review"
+    assert _submit(client, ann, ITEM, "00263850")["result"] == "review"

@@ -8,10 +8,17 @@ import type {
 } from './api'
 
 export const DEFAULT_POINTS = 1
+/** The best team's points in a price hunt (others get less). Mirrors the backend. */
+export const PRICE_HUNT_POINTS = 5
 
-/** What a correct answer is worth, doubled in a double points round. Mirrors the backend. */
+/**
+ * What a correct answer is worth (the most a price hunt can give), doubled in a double points
+ * round. Mirrors the backend.
+ */
 export const pointsFor = (round: PublicRound, challenge: PublicChallenge) =>
-  (challenge.points ?? DEFAULT_POINTS) * (round.double_points ? 2 : 1)
+  (challenge.points ??
+    (challenge.type === 'price_hunt' ? PRICE_HUNT_POINTS : DEFAULT_POINTS)) *
+  (round.double_points ? 2 : 1)
 
 export type RoundStatus = 'upcoming' | 'live' | 'done'
 
@@ -38,9 +45,16 @@ export function roundStatus(game: GameView, roundId: string): RoundStatus {
   }
 }
 
-/** Quiz and item challenges can be answered for now; the rest are visible stubs. */
+/** Whether teams answer with a photo upload. Mirrors the backend's `takes_photo`. */
+export const takesPhoto = (challenge: PublicChallenge) =>
+  challenge.kind === 'photo' &&
+  (challenge.type === 'first_correct' ||
+    challenge.type === 'best_by_deadline' ||
+    challenge.type === 'price_hunt')
+
+/** Quiz, item-number and photo challenges can be answered; the rest are visible stubs. */
 export const isPlayable = (challenge: PublicChallenge) =>
-  challenge.type === 'quiz' || challenge.type === 'item'
+  challenge.type === 'quiz' || challenge.type === 'item' || takesPhoto(challenge)
 
 /** Answers can only be sent for a playable challenge in the running round. */
 export const isOpen = (game: GameView, round: PublicRound, challenge: PublicChallenge) =>

@@ -28,8 +28,9 @@ ADMIN_KEY=... make catalogue-upload \
 ```
 
 The upload is gzipped (about 9 MB), needs the server's `ADMIN_KEY` (from the environment or a
-git-ignored `.env`), is validated, and swaps the file in one step. Don't upload during a round:
-answers that point at items are re-scored against the new snapshot. You can also query it with
+git-ignored `.env`), is validated, and swaps the file in one step. Answers already judged keep their verdict
+(it's stored with the item and price it matched), so a refresh mid-game only affects new
+answers. You can also query it with
 `sqlite3 data/ikea/latest/ikea.db` (tables `products`, `stock`, `locations`, `packages`,
 `product_categories`, `price_tags`, `meta`; `products.raw` holds the full JSON record).
 

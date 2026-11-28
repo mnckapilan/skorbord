@@ -3,45 +3,8 @@ import { useState, type SubmitEvent } from 'react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
-import type { CatalogueItem, CatalogueLocation } from '@/lib/api'
+import { CatalogueItemDetails } from '@/components/admin/CatalogueItemDetails'
 import { catalogueSearchQuery, catalogueStatusQuery } from '@/lib/queries'
-
-const gbp = new Intl.NumberFormat('en-GB', { style: 'currency', currency: 'GBP' })
-
-/** "Aisle 07/00" for self-serve, otherwise just the area ("Markethall"). */
-function where(loc: CatalogueLocation) {
-  if (loc.aisle) return `Aisle ${loc.aisle}${loc.bin ? `/${loc.bin}` : ''}`
-  return loc.area ?? '?'
-}
-
-function places(item: CatalogueItem) {
-  const own = item.locations.map(where)
-  const packages = item.packages.flatMap((p) => p.locations.map(where))
-  return [...new Set([...own, ...packages])].join(', ') || 'No location'
-}
-
-function stock(item: CatalogueItem) {
-  if (item.in_range === false) return 'Not sold here'
-  if (item.quantity === null) return 'Stock unknown'
-  return `${item.quantity} in stock`
-}
-
-function ItemRow({ item }: { item: CatalogueItem }) {
-  return (
-    <li className="border-t-2 border-border py-2 first:border-t-0">
-      <p className="font-heading">
-        {item.name} <span className="font-base">{item.type}</span>
-      </p>
-      {item.design && <p className="text-sm">{item.design}</p>}
-      <p className="text-sm">
-        {item.item_no.replace(/^(\d{3})(\d{3})(\d{2})$/, '$1.$2.$3')} ·{' '}
-        {item.price_gbp === null ? 'No price' : gbp.format(item.price_gbp)} ·{' '}
-        {stock(item)}
-      </p>
-      <p className="text-sm">{places(item)}</p>
-    </li>
-  )
-}
 
 /** Which IKEA snapshot answers are checked against, plus a lookup for checking answers. */
 export function CatalogueSection({ gameId, token }: { gameId: string; token: string }) {
@@ -114,7 +77,12 @@ export function CatalogueSection({ gameId, token }: { gameId: string; token: str
             <CardContent>
               <ul>
                 {results.data.map((item) => (
-                  <ItemRow key={item.item_no} item={item} />
+                  <li
+                    key={item.item_no}
+                    className="border-t-2 border-border py-2 first:border-t-0"
+                  >
+                    <CatalogueItemDetails item={item} />
+                  </li>
                 ))}
               </ul>
             </CardContent>

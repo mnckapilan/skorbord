@@ -141,6 +141,47 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/submissions/photo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Submit Photo
+         * @description Upload a photo answer (multipart). `now` is when the request arrived, so an upload that
+         *     started before the deadline still counts.
+         */
+        post: operations["submit_photo_api_submissions_photo_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/games/{game_id}/gallery": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Gallery
+         * @description Everyone's photos, but only once the game is over (nobody sees other teams' before).
+         */
+        get: operations["get_gallery_api_games__game_id__gallery_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/games/{game_id}/leaderboard": {
         parameters: {
             query?: never;
@@ -239,6 +280,40 @@ export interface paths {
         post?: never;
         /** Kick Player */
         delete: operations["kick_player_api_games__game_id__players__player_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/games/{game_id}/judging": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Judging Log */
+        get: operations["judging_log_api_games__game_id__judging_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/games/{game_id}/submissions/{submission_id}/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Review Submission */
+        post: operations["review_submission_api_games__game_id__submissions__submission_id__review_post"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -393,6 +468,13 @@ export interface components {
             /** Teams */
             teams: components["schemas"]["AdminTeam"][];
         };
+        /** Body_submit_photo_api_submissions_photo_post */
+        Body_submit_photo_api_submissions_photo_post: {
+            /** Challenge Id */
+            challenge_id: string;
+            /** Photo */
+            photo: string;
+        };
         /** CatalogueItem */
         CatalogueItem: {
             /** Item No */
@@ -530,6 +612,32 @@ export interface components {
             /** Minutes */
             minutes: number;
         };
+        /**
+         * Gallery
+         * @description Every photo taken, rejected ones too, by challenge in game order. Only after the game.
+         */
+        Gallery: {
+            /** Challenges */
+            challenges: components["schemas"]["GalleryChallenge"][];
+        };
+        /** GalleryChallenge */
+        GalleryChallenge: {
+            /** Challenge Id */
+            challenge_id: string;
+            /** Photos */
+            photos: components["schemas"]["GalleryPhoto"][];
+        };
+        /** GalleryPhoto */
+        GalleryPhoto: {
+            /** Submission Id */
+            submission_id: string;
+            /** Team Id */
+            team_id: string;
+            /** Photo Url */
+            photo_url: string;
+            /** Counted */
+            counted: boolean;
+        };
         /** GameView */
         GameView: {
             /** Id */
@@ -573,6 +681,45 @@ export interface components {
              */
             phase: "lobby" | "playing" | "break" | "finished";
         };
+        /**
+         * JudgedAnswer
+         * @description One answer or photo in the host's judging log (admin only: includes the answer).
+         */
+        JudgedAnswer: {
+            /** Submission Id */
+            submission_id: string;
+            /** Challenge Id */
+            challenge_id: string;
+            /** Team Id */
+            team_id: string;
+            /** Player Name */
+            player_name: string;
+            /** Answer */
+            answer: string | null;
+            /** Photo Url */
+            photo_url: string | null;
+            /**
+             * Result
+             * @enum {string}
+             */
+            result: "correct" | "incorrect" | "checking" | "review" | "pending";
+            /** Verdict */
+            verdict: ("correct" | "incorrect" | "unsure" | "error") | null;
+            /** Reason */
+            reason: string | null;
+            /** Source */
+            source?: ("model" | "catalogue") | null;
+            /** Decided By */
+            decided_by: ("host" | "model" | "exact" | "auto" | "catalogue") | null;
+            item?: components["schemas"]["CatalogueItem"] | null;
+            /** Price Gbp */
+            price_gbp?: number | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
         /** Leaderboard */
         Leaderboard: {
             /** Teams */
@@ -598,7 +745,9 @@ export interface components {
             /** Challenge Id */
             challenge_id: string;
             /** Answer */
-            answer: string;
+            answer: string | null;
+            /** Photo Url */
+            photo_url: string | null;
             /** Player Id */
             player_id: string;
             /** Player Name */
@@ -607,9 +756,11 @@ export interface components {
              * Result
              * @enum {string}
              */
-            result: "correct" | "incorrect" | "pending";
+            result: "correct" | "incorrect" | "checking" | "review" | "pending";
             /** Points */
             points: number;
+            /** Found */
+            found?: string | null;
             /**
              * Created At
              * Format: date-time
@@ -631,7 +782,7 @@ export interface components {
              * Type
              * @enum {string}
              */
-            type: "guess" | "first_correct" | "best_by_deadline" | "quiz" | "item";
+            type: "guess" | "first_correct" | "best_by_deadline" | "quiz" | "item" | "price_hunt";
             /**
              * Kind
              * @enum {string}
@@ -662,6 +813,14 @@ export interface components {
             /** Challenges */
             challenges: components["schemas"]["PublicChallenge"][];
         };
+        /** ReviewBody */
+        ReviewBody: {
+            /**
+             * Decision
+             * @enum {string}
+             */
+            decision: "approved" | "rejected" | "clear";
+        };
         /** Session */
         Session: {
             /** Token */
@@ -691,7 +850,7 @@ export interface components {
              * Result
              * @enum {string}
              */
-            result: "correct" | "incorrect" | "pending";
+            result: "correct" | "incorrect" | "checking" | "review" | "pending";
             /** Points */
             points: number;
         };
@@ -1022,6 +1181,72 @@ export interface operations {
             };
         };
     };
+    submit_photo_api_submissions_photo_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_submit_photo_api_submissions_photo_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MySubmission"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_gallery_api_games__game_id__gallery_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                game_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Gallery"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_leaderboard_api_games__game_id__leaderboard_get: {
         parameters: {
             query?: never;
@@ -1247,6 +1472,77 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    judging_log_api_games__game_id__judging_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-admin-token"?: string | null;
+            };
+            path: {
+                game_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JudgedAnswer"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    review_submission_api_games__game_id__submissions__submission_id__review_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-admin-token"?: string | null;
+            };
+            path: {
+                submission_id: string;
+                game_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviewBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JudgedAnswer"];
+                };
             };
             /** @description Validation Error */
             422: {

@@ -29,7 +29,7 @@ def rnd(id_: str = "r1", *challenge_ids: str) -> Round:
 
 def test_sample_game_is_valid_and_covers_all_types() -> None:
     types = {c.type for c in CONTENT.challenges()}
-    assert types == {"guess", "first_correct", "best_by_deadline", "quiz", "item"}
+    assert types == {"guess", "first_correct", "best_by_deadline", "quiz", "item", "price_hunt"}
 
 
 def test_kinds() -> None:
@@ -156,3 +156,32 @@ def test_item_check_validation() -> None:
     with pytest.raises(ValidationError, match="min_price is above max_price"):
         ItemCheck(min_price=10, max_price=5)
     assert ItemCheck(min_price=5, max_price=5).max_price == 5
+
+
+def test_quiz_judge_defaults_and_validation() -> None:
+    quiz = QuizChallenge(id="a", prompt="p", answer="x")
+    assert (quiz.judge, quiz.criteria) == ("llm", None)
+    assert QuizChallenge(id="a", prompt="p", answer="x", judge="exact").judge == "exact"
+    with pytest.raises(ValidationError):
+        QuizChallenge(id="a", prompt="p", answer="x", judge="maybe")  # type: ignore[arg-type]
+
+
+def test_public_view_hides_judge_and_criteria() -> None:
+    secret = "SECRET-CRITERIA-TEXT"
+    content = Content(
+        title="T",
+        rounds=(
+            Round(
+                id="r",
+                title="R",
+                minutes=5,
+                challenges=(
+                    QuizChallenge(id="q", prompt="p", answer="x", criteria=secret, judge="exact"),
+                ),
+            ),
+        ),
+    )
+    text = content.public().model_dump_json()
+    assert secret not in text
+    keys = set(_all_strings(json.loads(text)))
+    assert not keys & {"criteria", "judge"}

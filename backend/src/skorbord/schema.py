@@ -4,7 +4,7 @@ Teams are not content: they are created at runtime and live in the database.
 """
 
 import re
-from typing import Annotated, Literal, Self
+from typing import Annotated, Literal, Self, TypeGuard
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -40,6 +40,10 @@ class _Identified(_Frozen):
 
 # What a team hands in: typed text, a number, or a photo (shown as an icon in the app).
 Kind = Literal["text", "number", "photo"]
+# How a photo is judged: "llm" asks the vision model (unsure or failing -> the host), "none"
+# counts as soon as it's uploaded, "host" waits for the host. The host can always overrule.
+# Private, like a quiz answer.
+PhotoJudge = Literal["llm", "none", "host"]
 
 
 class _ChallengeBase(_Identified):
@@ -58,12 +62,18 @@ class FirstCorrectChallenge(_ChallengeBase):
     kind: Kind = "photo"
     # (points for the first correct team, points for the others)
     points_split: tuple[int, int] = (3, 1)
+    # "Find X" photos are checked by the model by default. `criteria`: private judge guidance.
+    judge: PhotoJudge = "llm"
+    criteria: str | None = None
 
 
 class BestByDeadlineChallenge(_ChallengeBase):
     type: Literal["best_by_deadline"] = "best_by_deadline"
     kind: Kind = "photo"
     rank: Literal["lowest", "highest"] | None = None  # None: admin judges
+    # Creative photos count on upload by default. `criteria`: private judge guidance.
+    judge: PhotoJudge = "none"
+    criteria: str | None = None
 
 
 # --- answers from the IKEA catalogue (see catalogue.py) ----------------------
@@ -115,6 +125,9 @@ class QuizChallenge(_ChallengeBase):
     kind: Literal["text"] = "text"
     answer: Annotated[str, Field(min_length=1)] | ItemFact
     accepted: tuple[str, ...] = ()
+    # Private, like `answer`: how text answers are judged and extra guidance for the judge.
+    judge: Literal["llm", "exact"] = "llm"
+    criteria: str | None = None
 
 
 class ItemChallenge(_ChallengeBase):
@@ -125,14 +138,40 @@ class ItemChallenge(_ChallengeBase):
     check: ItemCheck
 
 
+class PriceHuntChallenge(_ChallengeBase):
+    """Teams photograph a price tag; the cheapest (or dearest) item that passes `check` wins.
+
+    The vision model reads the tag and the catalogue confirms the item and its price: the
+    catalogue price counts, and a tag that disagrees goes to the host. Points are relative to
+    the best team: it gets `points` (default 5), the others `points` x best / theirs (for
+    "lowest"), rounded, at least 1. Ties share. Teams may send a better tag while the round
+    runs; their latest photo counts. `judge` "host" skips the model (the host reads tags).
+    """
+
+    type: Literal["price_hunt"] = "price_hunt"
+    kind: Literal["photo"] = "photo"
+    rank: Literal["lowest", "highest"] = "lowest"
+    # Stock doesn't matter by default: a tag on the shelf counts even if the item just sold out.
+    check: ItemCheck = ItemCheck(in_stock=None)
+    judge: Literal["llm", "host"] = "llm"
+    criteria: str | None = None
+
+
 Challenge = Annotated[
     GuessChallenge
     | FirstCorrectChallenge
     | BestByDeadlineChallenge
     | QuizChallenge
-    | ItemChallenge,
+    | ItemChallenge
+    | PriceHuntChallenge,
     Field(discriminator="type"),
 ]
+PhotoChallenge = FirstCorrectChallenge | BestByDeadlineChallenge | PriceHuntChallenge
+
+
+def takes_photo(challenge: Challenge) -> TypeGuard[PhotoChallenge]:
+    """Whether teams answer this challenge with a photo upload."""
+    return isinstance(challenge, PhotoChallenge) and challenge.kind == "photo"
 
 
 class Round(_Identified):
@@ -195,7 +234,7 @@ def _unique(values: list[str], what: str) -> None:
 
 class PublicChallenge(_Frozen):
     id: str
-    type: Literal["guess", "first_correct", "best_by_deadline", "quiz", "item"]
+    type: Literal["guess", "first_correct", "best_by_deadline", "quiz", "item", "price_hunt"]
     kind: Kind
     prompt: str
     points: int | None = None
@@ -221,7 +260,7 @@ def _public_challenge(c: Challenge) -> PublicChallenge:
     match c:
         case FirstCorrectChallenge():
             return base.model_copy(update={"points_split": c.points_split})
-        case BestByDeadlineChallenge():
+        case BestByDeadlineChallenge() | PriceHuntChallenge():
             return base.model_copy(update={"rank": c.rank})
         case _:
             return base

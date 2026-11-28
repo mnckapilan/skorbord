@@ -7,6 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from skorbord.schema import HexColor, PublicRound
 
+ReviewDecision = Literal["approved", "rejected", "clear"]
 Phase = Literal["lobby", "playing", "break", "finished"]
 
 GameTitle = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=60)]
@@ -46,6 +47,10 @@ class ExtendBody(_Model):
 class SubmitBody(_Model):
     challenge_id: str
     answer: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
+
+
+class ReviewBody(_Model):
+    decision: ReviewDecision
 
 
 # --- responses ---------------------------------------------------------------
@@ -118,17 +123,25 @@ class AdminView(_Model):
     teams: list[AdminTeam]
 
 
-Result = Literal["correct", "incorrect", "pending"]
+# "checking": the model is still judging; "review": the host has to decide.
+Result = Literal["correct", "incorrect", "checking", "review", "pending"]
+Verdict = Literal["correct", "incorrect", "unsure", "error"]
+# "auto": a photo that counts as soon as it is uploaded. "catalogue": checked against the IKEA
+# catalogue without the model.
+DecidedBy = Literal["host", "model", "exact", "auto", "catalogue"]
 
 
 class MySubmission(_Model):
     id: str
     challenge_id: str
-    answer: str
+    answer: str | None  # None for a photo
+    photo_url: str | None  # only ever your own team's (or, for the host, any team's)
     player_id: str
     player_name: str
     result: Result
     points: int
+    # The catalogue item your answer was matched to, e.g. "NOJIG Organiser · £0.25".
+    found: str | None = None
     created_at: datetime
 
 
@@ -156,6 +169,46 @@ class ChallengeResult(_Model):
 class Leaderboard(_Model):
     teams: list[TeamScore]
     challenges: list[ChallengeResult]
+
+
+class JudgedAnswer(_Model):
+    """One answer or photo in the host's judging log (admin only: includes the answer)."""
+
+    submission_id: str
+    challenge_id: str
+    team_id: str
+    player_name: str
+    answer: str | None  # None for a photo
+    photo_url: str | None
+    result: Result
+    verdict: Verdict | None
+    reason: str | None
+    # Who gave `verdict`: the model, or a check against the IKEA catalogue.
+    source: Literal["model", "catalogue"] | None = None
+    decided_by: DecidedBy | None
+    # The catalogue item the answer is about (the item named, or the one an answer points at),
+    # and the price that counts in a price hunt.
+    item: "CatalogueItem | None" = None
+    price_gbp: float | None = None
+    created_at: datetime
+
+
+class GalleryPhoto(_Model):
+    submission_id: str
+    team_id: str
+    photo_url: str
+    counted: bool  # False for a photo the host rejected (kept for the fun of it)
+
+
+class GalleryChallenge(_Model):
+    challenge_id: str
+    photos: list[GalleryPhoto]  # in upload order
+
+
+class Gallery(_Model):
+    """Every photo taken, rejected ones too, by challenge in game order. Only after the game."""
+
+    challenges: list[GalleryChallenge]
 
 
 # --- IKEA catalogue (admin only) ---------------------------------------------
