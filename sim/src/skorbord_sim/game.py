@@ -3,6 +3,7 @@
 import asyncio
 import contextlib
 import json
+import secrets
 import time
 from collections.abc import Sequence
 from dataclasses import dataclass, field
@@ -136,9 +137,10 @@ class Phone(Actor):
         self._dirty = False
 
     async def join(self, invite_code: str, name: str | None = None) -> Sent:
-        sent = await self.send(
-            "POST", f"/api/join/{invite_code}", json={"name": self.name if name is None else name}
-        )
+        # One request id per join, reused on every tap (like the app), so a lost reply
+        # doesn't turn the retry into "name taken".
+        body = {"name": self.name if name is None else name, "request_id": secrets.token_hex(16)}
+        sent = await self.send("POST", f"/api/join/{invite_code}", json=body)
         if sent.status == 201:
             self.session = sent.json()
             self.team_id = self.session["team_id"]
@@ -230,6 +232,7 @@ class Phone(Actor):
     # --- answers ----------------------------------------------------------------
 
     async def answer(self, challenge_id: str, answer: Answer, taps: int = 4) -> Submission:
+        request_id = secrets.token_hex(16)  # the same on every tap of this send
         if answer.is_photo:
             files = [
                 ("photo", (f"p{i}.jpg", data, "image/jpeg")) for i, data in enumerate(answer.photos)
@@ -237,7 +240,7 @@ class Phone(Actor):
             sent = await self.send(
                 "POST",
                 "/api/submissions/photo",
-                data={"challenge_id": challenge_id},
+                data={"challenge_id": challenge_id, "request_id": request_id},
                 files=files,
                 taps=taps,
                 timeout=30,  # the app's photo upload limit
@@ -246,7 +249,11 @@ class Phone(Actor):
             sent = await self.send(
                 "POST",
                 "/api/submissions",
-                json={"challenge_id": challenge_id, "answer": answer.text},
+                json={
+                    "challenge_id": challenge_id,
+                    "answer": answer.text,
+                    "request_id": request_id,
+                },
                 taps=taps,
             )
         sub = Submission(self.name, self.team_id, challenge_id, answer, sent)

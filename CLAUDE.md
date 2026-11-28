@@ -150,6 +150,10 @@ Paseo users: `paseo.json` defines `api` and `web` services with per-worktree por
   the capability: only your own team's submissions, the host's judging log, and the post-game
   gallery and results (photos only once the game is `finished`) may return one. Never put a
   `photo_url` in a public model.
+- **Resends:** every player send (join, answer, photo) carries a `request_id` from
+  `useRequestIds` (`web/src/lib/requestId.ts`), reused when the same thing is sent again; the
+  server returns what it stored for that id. New player mutations that create rows need the
+  same.
 - **Vite 8** allows one dev server per checkout. Use a separate worktree for a parallel stack.
 - **npm 12** blocks install scripts. The Railway CLI needs
   `npm i -g @railway/cli --allow-scripts=@railway/cli`.

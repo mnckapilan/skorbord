@@ -28,7 +28,7 @@ recap) and host point adjustments are built._
 
 | Rule | Decision |
 |---|---|
-| Answers per challenge | One per team (any teammate). It can be changed while the round runs; the latest counts and every attempt is kept. `locks`: "never" (default: questions, guesses, hunts), "when_correct" (default: finds, i.e. `item` and `first_correct`; races go by when it first counted) or "on_submit" (one try). Not while the last one is being checked |
+| Answers per challenge | One per team (any teammate). It can be changed while the round runs; the latest counts and every attempt is kept. `locks`: "never" (default: questions, guesses, hunts), "when_correct" (default: finds, i.e. `item` and `first_correct`; races go by when it first counted) or "on_submit" (one try). A find or one-try answer can't be changed while it's being checked (its lock depends on the verdict; the message names the teammate who sent it); a question can |
 | When teams see results | `reveal`: "end" (default for quiz and guess, so changeable answers can't be brute-forced: "Saved" until the round ends, and the board leaves them out) or "now" (default for the rest). The host sees verdicts at once |
 | Player wording | Valid (hunt entry that counts, ranked) vs Correct (the right answer); Saved (result at the end); Changeable / Locked / Final; chips on each challenge: Changeable / Locks when correct / One try, Checked at once / Result at the end |
 | When | Only while that challenge's round is playing (server time) |
@@ -213,7 +213,10 @@ recap) and host point adjustments are built._
 - Offline sends wait and go by themselves when the phone is back online: the button says
   "Waiting for connection…" with a note under it.
 - A failed send says we can't tell whether it got through (the request may have arrived even
-  if the response didn't), and to send again if it doesn't show up. Resending is safe.
+  if the response didn't), and to send again if it doesn't show up. Resending is safe: joins,
+  answers and photos carry a `request_id` (`lib/requestId.ts`), reused when the same thing is
+  sent again, and the server returns what it stored the first time (no ghost player, no "name
+  taken", no duplicate answer).
 - With 2 minutes or less left, a stuck send gets a warning that it only counts once it
   reaches the server, then "Time's up" at the deadline (`SendStatus`).
 - Browser tests for each case in `e2e/sends.spec.ts`.
@@ -228,6 +231,14 @@ recap) and host point adjustments are built._
   target's catalogue, photos are generated price tags. Checks scores against the rules, views
   against each other, leaks, live-update latency and convergence; reports the judge's verdicts
   against the intent. Games are deleted afterwards.
+
+### Fixes from the first simulator run
+- Lost replies: joins, answers and photos carry a `request_id` (migration 8); a resend returns
+  the stored player or answer.
+- Catalogue facts: a numeric fact only matches an answer with exactly its numbers and no
+  hedging ("aisle 7 or 8", "maybe £55"); the model judges the rest, strictly on hedges.
+- Teammates answering a question at once: all go through, the latest counts.
+- Re-run against production: see `docs/sim-runs/`.
 
 ## Next
 
