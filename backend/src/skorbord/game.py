@@ -15,8 +15,10 @@ How to edit:
     "any answer naming aisle 7 counts; the aisle number matters". Both stay out of the
     public view, like the answer.
   * Photo challenges (`first_correct` / `best_by_deadline` with kind "photo") are answered with
-    an upload. `judge="none"` (the default) counts a photo as soon as it's uploaded (the host
-    can still reject it); `judge="host"` waits for the host to approve it. Private, too.
+    an upload. `judge` decides how: "llm" (default for first_correct) asks the vision model,
+    with the optional private `criteria` as guidance ("the price tag must be visible"); unsure
+    goes to the host. "none" (default for best_by_deadline) counts on upload; "host" waits for
+    the host. The host can always overrule, and a rejected photo can be retried.
   * `kind` is what teams hand in: "text", "number" or "photo" (the app shows an icon).
     quiz is always text and guess always a number; first_correct and best_by_deadline default
     to "photo" (best_by_deadline can be "number", e.g. a measured height).
@@ -55,6 +57,7 @@ CONTENT = Content(
                 FirstCorrectChallenge(
                     id="warmup-photo-1",
                     prompt="Team selfie with the most expensive item in the store.",
+                    judge="none",  # the model can't know what's most expensive: count it
                 ),
                 QuizChallenge(
                     id="warmup-quiz-2",
@@ -64,6 +67,7 @@ CONTENT = Content(
                 FirstCorrectChallenge(
                     id="warmup-photo-keyboard",
                     prompt="Take a photo of a keyboard.",
+                    criteria="Any real computer keyboard counts, laptop keyboards too.",
                 ),
             ),
         ),
@@ -75,6 +79,7 @@ CONTENT = Content(
                 FirstCorrectChallenge(
                     id="scavenger-photo-1",
                     prompt="Find something red that costs under 5 euros.",
+                    criteria="A red item and its price tag (under 5 euros) must both be visible.",
                 ),
                 BestByDeadlineChallenge(
                     id="scavenger-tower",

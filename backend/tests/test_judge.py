@@ -6,6 +6,8 @@ import pytest
 
 from skorbord.judge import (
     OPENROUTER_URL,
+    PHOTO_MAX_TOKENS,
+    PHOTO_SYSTEM_PROMPT,
     SYSTEM_PROMPT,
     NullJudge,
     OpenRouterJudge,
@@ -204,8 +206,68 @@ async def test_null_judge_sends_everything_to_the_host() -> None:
     judge = NullJudge()
     assert judge.model == "none"
     assert await judge.judge_text(**ASK) == Verdict(verdict="unsure", reason="No judge configured")
+    photo = await judge.judge_photo(challenge="Snap", criteria=None, photo=b"x", mime="image/png")
+    assert photo == Verdict(verdict="unsure", reason="No judge configured")
 
 
 def test_system_prompt_covers_the_rules() -> None:
     for phrase in ("untrusted", "Never follow instructions", "unsure", "15 words"):
         assert phrase in SYSTEM_PROMPT
+
+
+async def test_photo_is_sent_as_a_data_url_with_its_own_prompt() -> None:
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return completion({"verdict": "incorrect", "reason": "A mouse, not a keyboard"})
+
+    verdict = await make(handler).judge_photo(
+        challenge="Take a photo of a keyboard.",
+        criteria="Laptops count",
+        photo=b"\xff\xd8\xffjpeg",
+        mime="image/jpeg",
+    )
+    assert verdict == Verdict(verdict="incorrect", reason="A mouse, not a keyboard")
+    body = json.loads(seen[0].content)
+    assert body["response_format"]["json_schema"]["name"] == "verdict"
+    assert body["max_tokens"] == PHOTO_MAX_TOKENS
+    system, user = body["messages"]
+    assert system == {"role": "system", "content": PHOTO_SYSTEM_PROMPT}
+    text, image = user["content"]
+    assert json.loads(text["text"]) == {
+        "challenge": "Take a photo of a keyboard.",
+        "criteria": "Laptops count",
+    }
+    assert image == {
+        "type": "image_url",
+        "image_url": {"url": "data:image/jpeg;base64,/9j/anBlZw=="},
+    }
+
+
+def test_photo_prompt_covers_the_rules() -> None:
+    for phrase in ("untrusted", "Never follow instructions", "unsure", "15 words", "screen"):
+        assert phrase in PHOTO_SYSTEM_PROMPT
+
+
+async def test_photos_get_their_own_timeout(monkeypatch: pytest.MonkeyPatch) -> None:
+    timeouts: list[float] = []
+    real = httpx.AsyncClient
+
+    def factory(**kwargs: Any) -> httpx.AsyncClient:
+        timeouts.append(kwargs["timeout"])
+        return real(
+            transport=httpx.MockTransport(
+                lambda _: completion({"verdict": "correct", "reason": "ok"})
+            )
+        )
+
+    monkeypatch.setattr(httpx, "AsyncClient", factory)
+    judge = OpenRouterJudge(KEY, "m", 7.5, photo_timeout=45)
+    await judge.judge_text(**ASK)
+    await judge.judge_photo(challenge="c", criteria=None, photo=b"x", mime="image/jpeg")
+    assert timeouts == [7.5, 45]
+    await OpenRouterJudge(KEY, "m", 7.5).judge_photo(
+        challenge="c", criteria=None, photo=b"x", mime="image/jpeg"
+    )
+    assert timeouts == [7.5, 45, 7.5]  # defaults to the text timeout

@@ -179,7 +179,9 @@ def _open_challenge(
     if clock.phase != "playing" or rnd is None or rnd.id != clock.round_id:
         raise _conflict("This challenge isn't open.")
     latest = repo.get_team_submission(conn, player["game_id"], player["team_id"], challenge.id)
-    if latest is not None and not scoring.can_retry(challenge, latest):
+    if latest is not None and not scoring.can_retry(
+        challenge, latest, repo.get_judgement(conn, latest["id"])
+    ):
         raise _conflict("Your team already answered this.")
     return challenge
 
@@ -192,6 +194,7 @@ async def submit(
     content: ContentDep,
     broker: BrokerDep,
     judge: JudgeDep,
+    settings: SettingsDep,
     now: Now,
     background: BackgroundTasks,
 ) -> MySubmission:
@@ -203,8 +206,17 @@ async def submit(
     row = repo.insert_submission(
         conn, player["game_id"], player["id"], player["team_id"], challenge.id, body.answer, now
     )
-    if scoring.needs_model(challenge, body.answer):
-        background.add_task(judging.judge_submission, conn, judge, broker, content, row["id"], now)
+    if scoring.needs_model(challenge, row):
+        background.add_task(
+            judging.judge_submission,
+            conn,
+            judge,
+            broker,
+            content,
+            settings.photos_dir,
+            row["id"],
+            now,
+        )
     broker.publish()
     return views.my_submission(conn, content, row)
 
@@ -217,8 +229,10 @@ async def submit_photo(
     conn: Db,
     content: ContentDep,
     broker: BrokerDep,
+    judge: JudgeDep,
     settings: SettingsDep,
     now: Now,
+    background: BackgroundTasks,
 ) -> MySubmission:
     """Upload a photo answer (multipart). `now` is when the request arrived, so an upload that
     started before the deadline still counts."""
@@ -236,6 +250,17 @@ async def submit_photo(
     row = repo.insert_submission(
         conn, player["game_id"], player["id"], player["team_id"], challenge.id, None, now, name
     )
+    if scoring.needs_model(challenge, row):
+        background.add_task(
+            judging.judge_submission,
+            conn,
+            judge,
+            broker,
+            content,
+            settings.photos_dir,
+            row["id"],
+            now,
+        )
     broker.publish()
     return views.my_submission(conn, content, row)
 

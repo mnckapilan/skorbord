@@ -52,6 +52,14 @@ class FakeJudge:
         )
         return Verdict(verdict=self.verdict, reason=self.reason)
 
+    async def judge_photo(
+        self, *, challenge: str, criteria: str | None, photo: bytes, mime: str
+    ) -> Verdict:
+        self.calls.append(
+            {"challenge": challenge, "criteria": criteria, "photo": photo, "mime": mime}
+        )
+        return Verdict(verdict=self.verdict, reason=self.reason)
+
 
 @dataclass(frozen=True)
 class GameCtx:

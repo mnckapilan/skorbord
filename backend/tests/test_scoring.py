@@ -60,7 +60,7 @@ def judgement(verdict: str) -> dict[str, Any]:
 @pytest.mark.parametrize("answer", ["aisle 7", "AISLE 7.", "7", "seven", " Seven "])
 def test_exact_match_is_correct_without_the_model(answer: str) -> None:
     assert is_exact(QUIZ, answer) is True
-    assert needs_model(QUIZ, answer) is False
+    assert needs_model(QUIZ, sub("q", "t", answer)) is False
     assert decide(QUIZ, sub("q", "t", answer), None) == ("correct", "exact")
 
 
@@ -70,9 +70,14 @@ def test_is_exact_wrong_and_empty() -> None:
 
 
 def test_needs_model() -> None:
-    assert needs_model(QUIZ, "the 7th aisle") is True
-    assert needs_model(STRICT, "nope") is False
-    assert needs_model(GUESS, "3") is False
+    assert needs_model(QUIZ, sub("q", "t", "the 7th aisle")) is True
+    assert needs_model(STRICT, sub("s", "t", "nope")) is False
+    assert needs_model(GUESS, sub("g", "t", "3")) is False
+    photo = FirstCorrectChallenge(id="p", prompt="Snap")
+    assert needs_model(photo, {**sub("p", "t", ""), "photo_path": "x.jpg"}) is True
+    assert needs_model(photo, {**sub("p", "t", ""), "photo_path": None}) is False
+    counted = FirstCorrectChallenge(id="p", prompt="Snap", judge="none")
+    assert needs_model(counted, {**sub("p", "t", ""), "photo_path": "x.jpg"}) is False
 
 
 def test_decide_no_judgement_is_checking() -> None:

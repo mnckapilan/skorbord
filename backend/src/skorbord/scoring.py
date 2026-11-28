@@ -37,11 +37,25 @@ def is_exact(challenge: QuizChallenge, answer: str | None) -> bool:
     }
 
 
-def needs_model(challenge: Challenge, answer: str | None) -> bool:
-    """Whether this answer must be judged by the model (quiz, llm judge, not an exact match)."""
+def needs_model(challenge: Challenge, submission: Row) -> bool:
+    """Whether the model must judge this: a non-exact quiz answer or a photo, with an llm judge."""
+    if takes_photo(challenge):
+        return challenge.judge == "llm" and bool(submission["photo_path"])
     return isinstance(challenge, QuizChallenge) and (
-        challenge.judge == "llm" and not is_exact(challenge, answer)
+        challenge.judge == "llm" and not is_exact(challenge, submission["answer"])
     )
+
+
+def _model_result(judgement: Row | None) -> tuple[Result, DecidedBy | None]:
+    if judgement is None:
+        return "checking", None
+    match judgement["verdict"]:
+        case "correct":
+            return "correct", "model"
+        case "incorrect":
+            return "incorrect", "model"
+        case _:
+            return "review", None
 
 
 def decide(
@@ -49,7 +63,8 @@ def decide(
 ) -> tuple[Result, DecidedBy | None]:
     """Result and who decided it. Host > exact match > model verdict; else checking/review.
 
-    Photos: host > the challenge's `judge` ("none" counts on upload, "host" waits for the host).
+    Photos: host > the challenge's `judge` ("llm": the model's verdict, "none": counts on
+    upload, "host": waits for the host).
     """
     status = submission["status"]
     if takes_photo(challenge) and submission["photo_path"]:
@@ -57,6 +72,8 @@ def decide(
             return "correct", "host"
         if status == "rejected":
             return "incorrect", "host"
+        if challenge.judge == "llm":
+            return _model_result(judgement)
         return ("correct", "auto") if challenge.judge == "none" else ("review", None)
     if not isinstance(challenge, QuizChallenge):
         return "pending", None
@@ -68,15 +85,7 @@ def decide(
         return "correct", "exact"
     if challenge.judge == "exact":
         return "incorrect", "exact"
-    if judgement is None:
-        return "checking", None
-    match judgement["verdict"]:
-        case "correct":
-            return "correct", "model"
-        case "incorrect":
-            return "incorrect", "model"
-        case _:
-            return "review", None
+    return _model_result(judgement)
 
 
 def points_for(rnd: Round, challenge: Challenge, result: Result) -> int:
@@ -121,9 +130,9 @@ def latest_only[R: Row](submissions: Sequence[R]) -> list[R]:
     return kept[::-1]
 
 
-def can_retry(challenge: Challenge, latest: Row) -> bool:
-    """Text answers are final; a photo the host rejected can be replaced."""
-    return takes_photo(challenge) and latest["status"] == "rejected"
+def can_retry(challenge: Challenge, latest: Row, judgement: Row | None) -> bool:
+    """Text answers are final; a photo the host or the model rejected can be replaced."""
+    return takes_photo(challenge) and decide(challenge, latest, judgement)[0] == "incorrect"
 
 
 def leaderboard(

@@ -187,7 +187,7 @@ def test_number_kind_best_by_deadline_takes_no_photo(client: TestClient) -> None
     w.round_action("end")
     w.round_action("next")
     assert w.upload(w.ann, TOWER).status_code == 409
-    assert w.uploaded(w.ann, LATER_PHOTO)["result"] == "correct"
+    assert w.uploaded(w.ann, LATER_PHOTO)["result"] == "checking"  # judged by the model
 
 
 def test_text_endpoint_refuses_photo_challenges(client: TestClient) -> None:
@@ -443,3 +443,69 @@ def test_waiting_photos_and_text_answers_cannot_be_retried(host_client: TestClie
         "/api/submissions", json={"challenge_id": "q", "answer": "a"}, headers=bearer(w.ann)
     )
     assert r.status_code == 409
+
+
+# --- judged by the model ---------------------------------------------------------
+
+KEYBOARD = "warmup-photo-keyboard"  # judge "llm", with criteria
+
+
+def test_llm_photo_is_checked_then_judged(client: TestClient, judge: FakeJudge) -> None:
+    judge.verdict, judge.reason = "correct", "A laptop keyboard"
+    w = started(client)
+    body = w.uploaded(w.ann, KEYBOARD, PNG)
+    assert (body["result"], body["points"]) == ("checking", 0)
+    (call,) = judge.calls
+    assert call == {
+        "challenge": "Take a photo of a keyboard.",
+        "criteria": "Any real computer keyboard counts, laptop keyboards too.",
+        "photo": PNG,
+        "mime": "image/png",
+    }
+    (mine,) = w.mine(w.ann)
+    assert (mine["result"], mine["points"]) == ("correct", 1)
+    (entry,) = w.log()
+    assert (entry["verdict"], entry["reason"], entry["decided_by"]) == (
+        "correct",
+        "A laptop keyboard",
+        "model",
+    )
+
+
+def test_a_photo_the_model_rejects_can_be_retried(client: TestClient, judge: FakeJudge) -> None:
+    w = started(client)
+    first = w.uploaded(w.ann, KEYBOARD)
+    assert w.mine(w.ann)[0]["result"] == "incorrect"
+    judge.verdict = "correct"
+    second = w.uploaded(w.bob, KEYBOARD)
+    assert w.mine(w.ann)[0]["id"] == second["id"]
+    assert w.mine(w.ann)[0]["result"] == "correct"
+    assert w.upload(w.ann, KEYBOARD).status_code == 409  # it counts now
+    # the host can still overrule the model on the rejected one (it stays superseded)
+    w.review(first["id"], "approved")
+    assert len(w.log()) == 2
+
+
+def test_an_unsure_photo_goes_to_the_host_and_cannot_be_retried(
+    client: TestClient, judge: FakeJudge
+) -> None:
+    judge.verdict = "unsure"
+    w = started(client)
+    w.uploaded(w.ann, KEYBOARD)
+    assert w.mine(w.ann)[0]["result"] == "review"
+    assert w.upload(w.bob, KEYBOARD).status_code == 409
+
+
+def test_a_missing_photo_file_goes_to_the_host(
+    client: TestClient, judge: FakeJudge, data_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    w = started(client)
+    monkeypatch.setattr(photos, "path_for", lambda *_: None)
+    w.uploaded(w.ann, KEYBOARD)
+    (entry,) = w.log()
+    assert (entry["verdict"], entry["reason"], entry["result"]) == (
+        "error",
+        "Photo file is missing",
+        "review",
+    )
+    assert judge.calls == []

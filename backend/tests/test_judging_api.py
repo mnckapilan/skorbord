@@ -418,7 +418,9 @@ def seed(conn: sqlite3.Connection, answers: dict[str, tuple[str, str, str]]) -> 
         )
 
 
-async def test_recover_unjudged_judges_only_what_is_missing(conn: sqlite3.Connection) -> None:
+async def test_recover_unjudged_judges_only_what_is_missing(
+    conn: sqlite3.Connection, tmp_path: Path
+) -> None:
     seed(
         conn,
         {
@@ -430,13 +432,28 @@ async def test_recover_unjudged_judges_only_what_is_missing(conn: sqlite3.Connec
             "f": (GUESS, "3", "pending"),  # not a text answer
         },
     )
+    # a photo left unjudged: judged from its file on disk
+    (tmp_path / "abcdefghijklmnopqrstuvwx.jpg").write_bytes(b"\xff\xd8\xffphoto")
+    player = conn.execute("SELECT * FROM players LIMIT 1").fetchone()
+    repo.insert_submission(
+        conn,
+        player["game_id"],
+        player["id"],
+        player["team_id"],
+        "warmup-photo-keyboard",
+        None,
+        FakeClock()(),
+        "abcdefghijklmnopqrstuvwx.jpg",
+    )
     now = FakeClock()()
     repo.insert_judgement(conn, "s3", "correct", "earlier", "old-model", now)
     judge = FakeJudge("correct", "Recovered")
     broker = Broker()
     queue = broker.subscribe()
-    await recover_unjudged(conn, judge, broker, CONTENT, now)
-    assert [c["answer"] for c in judge.calls] == ["the 7th aisle"]
+    await recover_unjudged(conn, judge, broker, CONTENT, tmp_path, now)
+    assert [c.get("answer") for c in judge.calls] == ["the 7th aisle", None]
+    assert judge.calls[1]["photo"] == b"\xff\xd8\xffphoto"
+    assert judge.calls[1]["mime"] == "image/jpeg"
     row = repo.get_judgement(conn, "s0")
     assert row is not None
     assert (row["verdict"], row["reason"], row["model"]) == ("correct", "Recovered", "fake-model")
@@ -444,13 +461,15 @@ async def test_recover_unjudged_judges_only_what_is_missing(conn: sqlite3.Connec
     assert not queue.empty()
     # running it again finds nothing left to judge except the ones that never qualify
     judge.calls.clear()
-    await recover_unjudged(conn, judge, broker, CONTENT, now)
+    await recover_unjudged(conn, judge, broker, CONTENT, tmp_path, now)
     assert judge.calls == []
 
 
-async def test_judge_submission_ignores_unknown_ids(conn: sqlite3.Connection) -> None:
+async def test_judge_submission_ignores_unknown_ids(
+    conn: sqlite3.Connection, tmp_path: Path
+) -> None:
     judge = FakeJudge()
-    await judge_submission(conn, judge, Broker(), CONTENT, "missing", FakeClock()())
+    await judge_submission(conn, judge, Broker(), CONTENT, tmp_path, "missing", FakeClock()())
     assert judge.calls == []
 
 

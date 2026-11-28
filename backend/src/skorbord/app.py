@@ -50,7 +50,14 @@ def create_app(
         app.state.judge = judge_
         # Answers that were mid-judging when the process last stopped get judged again.
         recovery = asyncio.create_task(
-            recover_unjudged(conn, judge_, app.state.broker, app.state.content, clock_())
+            recover_unjudged(
+                conn,
+                judge_,
+                app.state.broker,
+                app.state.content,
+                settings.photos_dir,
+                clock_(),
+            )
         )
         try:
             yield
@@ -73,7 +80,10 @@ def _default_judge(settings: Settings) -> Judge:
     if key is None:
         return NullJudge()
     return OpenRouterJudge(
-        key.get_secret_value(), settings.judge_model, settings.judge_timeout_seconds
+        key.get_secret_value(),
+        settings.judge_model,
+        settings.judge_timeout_seconds,
+        photo_timeout=settings.photo_judge_timeout_seconds,
     )
 
 

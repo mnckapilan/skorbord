@@ -24,6 +24,7 @@ class Settings(BaseSettings):
     openrouter_api_key: SecretStr | None = None
     judge_model: str = "deepseek/deepseek-v4.1-flash-1017"
     judge_timeout_seconds: float = 15
+    photo_judge_timeout_seconds: float = 45
 
     @property
     def db_path(self) -> Path:

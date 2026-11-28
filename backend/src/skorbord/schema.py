@@ -40,9 +40,10 @@ class _Identified(_Frozen):
 
 # What a team hands in: typed text, a number, or a photo (shown as an icon in the app).
 Kind = Literal["text", "number", "photo"]
-# How a photo is judged: "none" counts as soon as it's uploaded (the host can still reject it),
-# "host" waits for the host to approve it. Private, like a quiz answer.
-PhotoJudge = Literal["none", "host"]
+# How a photo is judged: "llm" asks the vision model (unsure or failing -> the host), "none"
+# counts as soon as it's uploaded, "host" waits for the host. The host can always overrule.
+# Private, like a quiz answer.
+PhotoJudge = Literal["llm", "none", "host"]
 
 
 class _ChallengeBase(_Identified):
@@ -61,14 +62,18 @@ class FirstCorrectChallenge(_ChallengeBase):
     kind: Kind = "photo"
     # (points for the first correct team, points for the others)
     points_split: tuple[int, int] = (3, 1)
-    judge: PhotoJudge = "none"
+    # "Find X" photos are checked by the model by default. `criteria`: private judge guidance.
+    judge: PhotoJudge = "llm"
+    criteria: str | None = None
 
 
 class BestByDeadlineChallenge(_ChallengeBase):
     type: Literal["best_by_deadline"] = "best_by_deadline"
     kind: Kind = "photo"
     rank: Literal["lowest", "highest"] | None = None  # None: admin judges
+    # Creative photos count on upload by default. `criteria`: private judge guidance.
     judge: PhotoJudge = "none"
+    criteria: str | None = None
 
 
 class QuizChallenge(_ChallengeBase):

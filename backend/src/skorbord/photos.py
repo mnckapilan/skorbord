@@ -37,6 +37,13 @@ def save(photos_dir: Path, data: bytes, ext: str) -> str:
     return name
 
 
+MIME_TYPES = {"jpg": "image/jpeg", "png": "image/png", "webp": "image/webp"}
+
+
+def mime_type(name: str) -> str:
+    return MIME_TYPES[name.rsplit(".", 1)[-1]]
+
+
 def url(name: str | None) -> str | None:
     return None if name is None else f"{URL_PREFIX}{name}"
 

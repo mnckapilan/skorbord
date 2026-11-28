@@ -263,7 +263,7 @@ def list_unjudged_submissions(conn: sqlite3.Connection) -> list[sqlite3.Row]:
     """Undecided submissions (any game) that have no judgement yet, oldest first."""
     return conn.execute(
         "SELECT s.* FROM submissions s LEFT JOIN judgements j ON j.submission_id = s.id"
-        " WHERE j.submission_id IS NULL AND s.status = 'pending' AND s.answer IS NOT NULL"
+        " WHERE j.submission_id IS NULL AND s.status = 'pending'"
         " ORDER BY s.created_at, s.rowid"
     ).fetchall()
 
