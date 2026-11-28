@@ -4,6 +4,7 @@ import { Toaster } from '@/components/ui/toast'
 import { useLiveUpdates } from '@/lib/live'
 import { Admin } from '@/routes/Admin'
 import { Board } from '@/routes/Board'
+import { Challenge } from '@/routes/Challenge'
 import { Home } from '@/routes/Home'
 import { Join } from '@/routes/Join'
 import { NewGame } from '@/routes/NewGame'
@@ -20,6 +21,7 @@ export default function App() {
         <Route path="/join/:invite" element={<Join />} />
         <Route path="/g/:gameId" element={<GameLayout />}>
           <Route index element={<Play />} />
+          <Route path="c/:challengeId" element={<Challenge />} />
           <Route path="team" element={<Team />} />
           <Route path="board" element={<Board />} />
           <Route path="admin" element={<Admin />} />

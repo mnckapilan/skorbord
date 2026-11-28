@@ -2,20 +2,54 @@ import { useQuery } from '@tanstack/react-query'
 import { useParams } from 'react-router-dom'
 import { ErrorScreen } from '@/components/ErrorScreen'
 import { Screen } from '@/components/Screen'
-import { TeamCard } from '@/components/TeamCard'
-import { gameQuery } from '@/lib/queries'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { gameQuery, leaderboardQuery } from '@/lib/queries'
+import { getSession } from '@/lib/session'
+import { cn } from '@/lib/utils'
 
 export function Board() {
   const { gameId = '' } = useParams()
-  const { data, error, isPending } = useQuery(gameQuery(gameId))
-  if (isPending) return <Screen title="Board" />
+  const game = useQuery(gameQuery(gameId))
+  const board = useQuery(leaderboardQuery(gameId))
+  const mySession = getSession()
+  const myTeamId = mySession?.gameId === gameId ? mySession.teamId : null
+
+  const error = game.error ?? board.error
   if (error) return <ErrorScreen title="Board" message={error.message} />
+  if (!game.data || !board.data) return <Screen title="Board" />
+
+  const { teams } = board.data
   return (
     <Screen title="Board">
-      {data.teams.length === 0 && <p>No teams yet. Scores will show up here.</p>}
-      {data.teams.map((t) => (
-        <TeamCard key={t.id} team={t} />
-      ))}
+      {teams.length === 0 && <p>No teams yet. Scores will show up here.</p>}
+      <ol className="space-y-4">
+        {teams.map((t) => {
+          const players = game.data.teams.find((x) => x.id === t.team_id)?.players ?? []
+          const isMine = t.team_id === myTeamId
+          return (
+            <li key={t.team_id} aria-current={isMine ? 'true' : undefined}>
+              <Card className={cn(isMine && 'bg-main text-main-foreground')}>
+                <CardHeader
+                  className="flex items-center gap-4"
+                  style={{ borderLeft: `1.5rem solid ${t.color}` }}
+                >
+                  <span className="text-3xl font-heading tabular-nums">{t.rank}</span>
+                  <CardTitle className="flex-1 text-xl">
+                    {t.name}
+                    {isMine && ' (you)'}
+                  </CardTitle>
+                  <span className="text-4xl font-heading tabular-nums">{t.points}</span>
+                </CardHeader>
+                {players.length > 0 && (
+                  <CardContent>
+                    <p className="text-sm">{players.map((p) => p.name).join(', ')}</p>
+                  </CardContent>
+                )}
+              </Card>
+            </li>
+          )
+        })}
+      </ol>
     </Screen>
   )
 }
