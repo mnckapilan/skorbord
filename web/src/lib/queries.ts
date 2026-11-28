@@ -2,6 +2,7 @@ import { queryOptions } from '@tanstack/react-query'
 import {
   fetchAdjustments,
   fetchAdmin,
+  fetchFeed,
   fetchCatalogueStatus,
   fetchGallery,
   fetchGame,
@@ -48,6 +49,9 @@ export const myHintsQuery = (token: string) =>
     queryFn: () => fetchMyHints(token),
     retry: false,
   })
+
+export const feedQuery = (gameId: string) =>
+  queryOptions({ queryKey: ['feed', gameId], queryFn: () => fetchFeed(gameId) })
 
 export const leaderboardQuery = (gameId: string) =>
   queryOptions({

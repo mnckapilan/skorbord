@@ -8,7 +8,7 @@ _Last updated: 2026-11-28. M1–M3 and judging slice 1 are merged and live; judg
 (photo uploads + gallery) and 3 (photos judged by the LLM), real content, guesses, races, hints
 and multi-photo answers are built; results (answers revealed after each round, end-of-game
 recap) and host point adjustments are built; points are in tens and races rank by finishing
-order._
+order; notifications (live feed + toasts) are built._
 
 ## How the game works today
 
@@ -249,6 +249,26 @@ order._
   screen lists the places; the results crown the first.
 - `game.py` rebalanced: wild guesses and rare finds are worth more (Z names 50 / 30 / 20,
   KALLAX aisle 30), easy ones less (soft toy 20, MALM packages 20 / 10).
+
+### Notifications
+- **Feed** (`GET /api/games/{id}/feed`, `views.feed`, public): what everyone may see happen,
+  newest first, last 50. Built on each request from the board's scoring, with nothing stored:
+  scores on challenges whose results show at once (`correct`), race places (`race`), the
+  current place on hunts and reveal-now guesses (`ranked`), and host points with their reason
+  (`host`). Results revealed at the end of a round never appear, not even once it's over (the
+  results cover those); never an answer, photo, price or found item. An event keeps its id
+  while it stands, so a better tag is news but a place shifting under it isn't.
+- **Toasts** (`useGameToasts`, mounted in `GameLayout`): the live ping refetches the feed and
+  the board; ids the phone hasn't seen become toasts ("Blue got #2 first", "You lead #8",
+  "+20 pts from the host for Red"), more than 3 at once (back from the background) become one
+  "N new updates", and a new sole leader gets "Red takes the lead". Nothing on first load.
+- **Board** lists the latest 15 under the teams.
+- Fixed on the way: a ping that landed while a screen was still loading was lost (TanStack
+  Query joins a query's first fetch instead of restarting it), so a phone could sit on
+  "Waiting for the host" until the next ping. `resync` in `lib/live.ts` fetches those again;
+  the browser test caught it about 1 run in 10.
+- Not done: Web Push to locked phones (iOS needs an installed PWA, plus keys and
+  subscriptions), round-ending warnings, hints taken.
 
 ## Next
 

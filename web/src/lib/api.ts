@@ -17,6 +17,8 @@ export type PublicChallenge = Schemas['PublicChallenge']
 export type MySubmission = Schemas['MySubmission']
 export type TeamScore = Schemas['TeamScore']
 export type Leaderboard = Schemas['Leaderboard']
+export type Feed = Schemas['Feed']
+export type FeedEvent = Schemas['FeedEvent']
 export type TeamAnswer = Schemas['TeamAnswer']
 export type CatalogueStatus = Schemas['CatalogueStatus']
 export type CatalogueItem = Schemas['CatalogueItem']
@@ -209,6 +211,8 @@ export const takeHint = (token: string, challengeId: string) =>
   postJSON<TakenHint>('/api/hints', { challenge_id: challengeId }, player(token))
 export const fetchLeaderboard = (gameId: string) =>
   getJSON<Leaderboard>(`${g(gameId)}/leaderboard`)
+
+export const fetchFeed = (gameId: string) => getJSON<Feed>(`${g(gameId)}/feed`)
 
 export const fetchCatalogueStatus = (gameId: string, token: string) =>
   getJSON<CatalogueStatus>(`${g(gameId)}/catalogue`, admin(token))

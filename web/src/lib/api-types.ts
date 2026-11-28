@@ -267,6 +267,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/games/{game_id}/feed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Feed
+         * @description What everyone may see happen, newest first, for notifications: scores on challenges
+         *     whose results show at once, places in races and hunts, host points. Nothing the board
+         *     hides.
+         */
+        get: operations["get_feed_api_games__game_id__feed_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/games/{game_id}/admin": {
         parameters: {
             query?: never;
@@ -751,6 +773,41 @@ export interface components {
         ExtendBody: {
             /** Minutes */
             minutes: number;
+        };
+        /** Feed */
+        Feed: {
+            /** Events */
+            events: components["schemas"]["FeedEvent"][];
+        };
+        /**
+         * FeedEvent
+         * @description Something everyone may see happen, for notifications: only results that show at once
+         *     (never one revealed at the end of a round) and host points. Never an answer, a photo, a
+         *     price or the item a team found.
+         */
+        FeedEvent: {
+            /** Id */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "correct" | "race" | "ranked" | "host";
+            /** Team Id */
+            team_id: string;
+            /** Challenge Id */
+            challenge_id?: string | null;
+            /** Points */
+            points: number;
+            /** Place */
+            place?: number | null;
+            /** Reason */
+            reason?: string | null;
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
         };
         /**
          * Gallery
@@ -1695,6 +1752,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Leaderboard"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_feed_api_games__game_id__feed_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                game_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Feed"];
                 };
             };
             /** @description Validation Error */
