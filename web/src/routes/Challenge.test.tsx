@@ -379,7 +379,7 @@ describe('photo challenges', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Send photo' }))
     act(() => FakeXHR.last!.fail())
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      'The upload failed. Check your connection and try again.',
+      "No connection, so we can't tell whether your photo got through.",
     )
     const first = FakeXHR.last
     await userEvent.click(screen.getByRole('button', { name: 'Try again' }))

@@ -99,7 +99,11 @@ export class FakeXHR {
   status = 0
   statusText = ''
   responseText = ''
-  upload: { onprogress: ((e: ProgressEvent) => void) | null } = { onprogress: null }
+  upload: {
+    onprogress: ((e: ProgressEvent) => void) | null
+    onload: (() => void) | null
+  } = { onprogress: null, onload: null }
+  aborted = false
   onload: (() => void) | null = null
   onerror: (() => void) | null = null
   ontimeout: (() => void) | null = null
@@ -126,8 +130,15 @@ export class FakeXHR {
     this.responseText = typeof body === 'string' ? body : JSON.stringify(body)
     this.onload?.()
   }
+  /** The whole body went up; now waiting for the response. */
+  sent() {
+    this.upload.onload?.()
+  }
   fail() {
     this.onerror?.()
+  }
+  abort() {
+    this.aborted = true
   }
 }
 

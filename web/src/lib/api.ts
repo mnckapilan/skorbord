@@ -44,6 +44,41 @@ export class ApiError extends Error {
   }
 }
 
+/**
+ * The server never answered: no connection, or one too slow to be useful. Store Wi-Fi does
+ * this a lot, often while the phone still thinks it's online.
+ */
+export class NetworkError extends Error {
+  readonly reason: 'offline' | 'timeout'
+  constructor(reason: 'offline' | 'timeout') {
+    super(
+      reason === 'timeout'
+        ? 'The connection is too slow right now. Try again in a moment.'
+        : 'No connection. Check your Wi-Fi or mobile data and try again.',
+    )
+    this.name = 'NetworkError'
+    this.reason = reason
+  }
+}
+
+export const NET = {
+  /** Give up on a request with no response by then; a dead Wi-Fi link can hang for minutes. */
+  requestTimeoutMs: 15_000,
+  /** Give up on an upload that makes no progress (or gets no response) for this long. */
+  uploadStallMs: 30_000,
+}
+
+/**
+ * What to tell a player whose send failed. A request can reach the server even when its
+ * response never arrives, so after a network failure we can't say it didn't send: refetching
+ * shows what the server has, and sending again is safe (the latest answer counts).
+ */
+export function sendError(error: Error, what: string): string {
+  if (!(error instanceof NetworkError)) return error.message
+  const why = error.reason === 'timeout' ? 'The connection is too slow' : 'No connection'
+  return `${why}, so we can't tell whether your ${what} got through. Not showing up? Send again.`
+}
+
 type Method = 'GET' | 'POST' | 'PATCH' | 'DELETE'
 
 /** The server's `detail` from an error body, if it sent one. */
@@ -60,26 +95,38 @@ async function request<T>(
   url: string,
   { body, headers }: { body?: unknown; headers?: Record<string, string> } = {},
 ): Promise<T> {
-  const res = await fetch(url, {
-    method,
-    headers: {
-      Accept: 'application/json',
-      ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
-      ...headers,
-    },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  })
-  if (!res.ok) {
-    let detail: string | undefined
-    try {
-      detail = detailOf(await res.json())
-    } catch {
-      // Not JSON; fall back to the status line.
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), NET.requestTimeoutMs)
+  try {
+    const res = await fetch(url, {
+      method,
+      headers: {
+        Accept: 'application/json',
+        ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+        ...headers,
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
+      signal: controller.signal,
+    })
+    if (!res.ok) {
+      let detail: string | undefined
+      try {
+        detail = detailOf(await res.json())
+      } catch {
+        // Not JSON; fall back to the status line.
+      }
+      throw new ApiError(res.status, res.statusText, url, detail)
     }
-    throw new ApiError(res.status, res.statusText, url, detail)
+    if (res.status === 204) return undefined as T
+    return (await res.json()) as T
+  } catch (err) {
+    // fetch rejects with a TypeError when the network fails, mid-body included.
+    if (controller.signal.aborted) throw new NetworkError('timeout')
+    if (err instanceof TypeError) throw new NetworkError('offline')
+    throw err
+  } finally {
+    clearTimeout(timer)
   }
-  if (res.status === 204) return undefined as T
-  return (await res.json()) as T
 }
 
 export const getJSON = <T>(url: string, headers?: Record<string, string>) =>
@@ -191,7 +238,8 @@ export const deleteAdjustment = (gameId: string, token: string, adjustmentId: st
 /**
  * Upload a photo answer: one photo per photo the challenge asks for, in order. Uses
  * XMLHttpRequest because fetch can't report upload progress; `onProgress` gets 0..1. Fails
- * with an ApiError (server said no) or a plain Error (network).
+ * with an ApiError (server said no) or a NetworkError (no connection, or no progress and no
+ * response for `NET.uploadStallMs`: a slow upload is fine, a stuck one is not).
  */
 export function uploadPhoto(
   token: string,
@@ -205,13 +253,24 @@ export function uploadPhoto(
   photos.forEach((photo, i) => form.append('photo', photo, `photo-${i + 1}.jpg`))
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest()
+    let stall: ReturnType<typeof setTimeout> | undefined
+    const arm = () => {
+      clearTimeout(stall)
+      stall = setTimeout(() => {
+        xhr.abort()
+        reject(new NetworkError('timeout'))
+      }, NET.uploadStallMs)
+    }
     xhr.open('POST', url)
     xhr.setRequestHeader('Accept', 'application/json')
     xhr.setRequestHeader('Authorization', `Bearer ${token}`)
     xhr.upload.onprogress = (e) => {
+      arm()
       if (e.lengthComputable) onProgress(e.loaded / e.total)
     }
+    xhr.upload.onload = arm // sent; now the response gets the same grace
     xhr.onload = () => {
+      clearTimeout(stall)
       let data: unknown
       try {
         data = JSON.parse(xhr.responseText)
@@ -221,9 +280,11 @@ export function uploadPhoto(
       if (xhr.status >= 200 && xhr.status < 300) resolve(data as MySubmission)
       else reject(new ApiError(xhr.status, xhr.statusText, url, detailOf(data)))
     }
-    xhr.onerror = () =>
-      reject(new Error('The upload failed. Check your connection and try again.'))
-    xhr.ontimeout = xhr.onerror
+    xhr.onerror = () => {
+      clearTimeout(stall)
+      reject(new NetworkError('offline'))
+    }
+    arm()
     xhr.send(form)
   })
 }

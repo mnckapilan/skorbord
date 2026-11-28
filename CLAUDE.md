@@ -102,6 +102,9 @@ Paseo users: `paseo.json` defines `api` and `web` services with per-worktree por
 - Server data goes through TanStack Query: define `queryOptions` in `lib/queries.ts` (e.g.
   `gameQuery`) on top of the typed helpers in `lib/api.ts`. No ad-hoc `fetch` in components.
 - Tests use Vitest + Testing Library. Mock `fetch`/`EventSource` (see `src/test/`).
+- Player sends (answers, photos, hints) show their state with `SendStatus`: waiting while
+  offline, a plain message on failure (`sendError`), a warning near the deadline. Requests
+  time out (`NET` in `lib/api.ts`) and fail with `NetworkError`, never the browser's raw error.
 - Browser tests (`web/e2e/*.spec.ts`) cover what unit tests can't: real browsers, the real
   server, SSE, the service worker, the network going away. They run against a production
   build served by uvicorn (like Railway), on a phone viewport in Chromium (Android) and WebKit
@@ -109,6 +112,9 @@ Paseo users: `paseo.json` defines `api` and `web` services with per-worktree por
   fixture), drive phones with `newPhone()`, use `context.setOffline()` for the network and
   `server.stop()`/`start()` for a deploy. A test fails if the server logs a traceback.
   Never call the real LLM: the server runs without `OPENROUTER_API_KEY`.
+  Fake a bad network with `page.route` (abort, or never answer) plus `page.clock` to jump past
+  timeouts. On WebKit, `page.route` can't see requests that go through the service worker,
+  so such specs set `test.use({ serviceWorkers: 'block' })`.
 
 **Mobile-only UI (neobrutalism):**
 - Tap targets at least 56px (`Button` default is `h-14`).

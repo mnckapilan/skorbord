@@ -17,6 +17,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { toast } from '@/components/ui/toast'
+import { SendStatus } from '@/components/SendStatus'
 import { submitAnswer, type MySubmission } from '@/lib/api'
 import {
   isCompared,
@@ -127,7 +128,11 @@ export function Challenge() {
       )}
 
       {submissions.error && <p role="alert">{submissions.error.message}</p>}
-      {submit.error && <p role="alert">{submit.error.message}</p>}
+      <SendStatus
+        send={submit}
+        what={guess ? 'guess' : 'answer'}
+        round={{ gameId, clock: game.data.clock }}
+      />
 
       {answered && (
         <Card>
@@ -201,6 +206,7 @@ export function Challenge() {
               labels={labels}
               sendLabel={oneTry ? 'one try' : undefined}
               onSent={() => setEditing(false)}
+              round={{ gameId, clock: game.data.clock }}
             />
             {editing && (
               <Button
@@ -272,7 +278,13 @@ export function Challenge() {
             disabled={submit.isPending || answer.trim() === ''}
           >
             {oneTry ? <Lock aria-hidden="true" /> : null}
-            {oneTry ? 'Submit · one try' : guess ? 'Save guess' : 'Save answer'}
+            {submit.isPaused
+              ? 'Waiting for connection…'
+              : oneTry
+                ? 'Submit · one try'
+                : guess
+                  ? 'Save guess'
+                  : 'Save answer'}
           </Button>
         </StickyBar>
       )}

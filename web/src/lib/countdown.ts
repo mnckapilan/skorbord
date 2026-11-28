@@ -1,5 +1,7 @@
+import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import type { Clock } from './api'
+import { gameQuery } from './queries'
 
 /**
  * Seconds left until `clock.deadline`, corrected for the phone's clock skew: `server_now` was
@@ -44,6 +46,22 @@ function remainingMs(
   now: number,
 ) {
   return Date.parse(deadline) - Date.parse(serverNow) - (now - receivedAt)
+}
+
+/**
+ * Seconds left in the game's running round (null outside one), timed from when the game's
+ * clock was fetched: a cached clock shown later must not regain the time that passed.
+ */
+export function useSecondsLeft(
+  gameId: string,
+  clock: Clock,
+  onExpire: () => void = () => {},
+): number | null {
+  const queryClient = useQueryClient()
+  const [mountedAt] = useState(() => Date.now())
+  const receivedAt =
+    queryClient.getQueryState(gameQuery(gameId).queryKey)?.dataUpdatedAt || mountedAt
+  return useCountdown(clock, receivedAt, onExpire)
 }
 
 export function formatClock(totalSeconds: number): string {

@@ -2,7 +2,13 @@ import { type ChildProcess, spawn } from 'node:child_process'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { type BrowserContext, type Page, test as base, expect } from '@playwright/test'
+import {
+  type APIRequestContext,
+  type BrowserContext,
+  type Page,
+  test as base,
+  expect,
+} from '@playwright/test'
 
 const WEB_DIR = path.resolve(import.meta.dirname, '..')
 const BACKEND_DIR = path.resolve(WEB_DIR, '../backend')
@@ -102,6 +108,14 @@ export async function joinTeam(page: Page, team: Team, name: string) {
   await page.getByLabel('Your name').fill(name)
   await page.getByRole('button', { name: 'Join' }).click()
   await expect(page).toHaveURL(/\/g\/[^/]+$/)
+}
+
+/** Start the game's next round, as the host would (through the API, so it's quick). */
+export async function startRound(request: APIRequestContext, server: Server, game: Game) {
+  const res = await request.post(`${server.url}/api/games/${game.id}/rounds/next`, {
+    headers: { 'X-Admin-Token': game.adminToken },
+  })
+  expect(res.ok()).toBe(true)
 }
 
 /** Open the host screen with the game's admin link. */

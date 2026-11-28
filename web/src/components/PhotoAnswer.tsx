@@ -4,7 +4,8 @@ import { useEffect, useRef, useState, type ChangeEvent } from 'react'
 import { StickyBar } from '@/components/StickyBar'
 import { Button } from '@/components/ui/button'
 import { toast } from '@/components/ui/toast'
-import { uploadPhoto } from '@/lib/api'
+import { SendStatus } from '@/components/SendStatus'
+import { type Clock, uploadPhoto } from '@/lib/api'
 import { resizePhoto } from '@/lib/photo'
 
 type Picked = { blob: Blob; url: string }
@@ -49,6 +50,7 @@ export function PhotoAnswer({
   labels = [null],
   sendLabel,
   onSent,
+  round,
 }: {
   token: string
   challengeId: string
@@ -57,6 +59,8 @@ export function PhotoAnswer({
   /** Extra words on the send button, e.g. "one try". */
   sendLabel?: string
   onSent?: () => void
+  /** The round this is for, to warn when a stuck upload is running out of time. */
+  round?: { gameId: string; clock: Clock }
 }) {
   const queryClient = useQueryClient()
   const input = useRef<HTMLInputElement>(null)
@@ -176,7 +180,7 @@ export function PhotoAnswer({
         )
       })}
 
-      {upload.isPending && (
+      {upload.isPending && !upload.isPaused && (
         <div
           role="progressbar"
           aria-label="Upload progress"
@@ -189,7 +193,7 @@ export function PhotoAnswer({
         </div>
       )}
       {prepareError && <p role="alert">{prepareError}</p>}
-      {upload.error && <p role="alert">{upload.error.message}</p>}
+      <SendStatus send={upload} what={several ? 'photos' : 'photo'} round={round} />
 
       <StickyBar aboveTabs>
         {complete ? (
@@ -199,11 +203,13 @@ export function PhotoAnswer({
             disabled={busy}
             onClick={() => upload.mutate(ready.map((p) => p.blob))}
           >
-            {upload.isPending
-              ? `Uploading… ${percent}%`
-              : upload.isError
-                ? 'Try again'
-                : `${several ? 'Send photos' : 'Send photo'}${sendLabel ? ` · ${sendLabel}` : ''}`}
+            {upload.isPaused
+              ? 'Waiting for connection…'
+              : upload.isPending
+                ? `Uploading… ${percent}%`
+                : upload.isError
+                  ? 'Try again'
+                  : `${several ? 'Send photos' : 'Send photo'}${sendLabel ? ` · ${sendLabel}` : ''}`}
           </Button>
         ) : (
           <Button

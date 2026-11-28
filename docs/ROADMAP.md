@@ -206,6 +206,18 @@ recap) and host point adjustments are built._
   amount (stepper, 1–50) and a reason; the list below undoes one. Totals stay derived.
 - Still to do: re-check the content's `solution` texts against the game-morning snapshot.
 
+### Sends on patchy Wi-Fi
+- Every request gives up after 15s (`NET.requestTimeoutMs`); a photo upload after 30s with no
+  progress and no response (`NET.uploadStallMs`), so a slow upload still finishes. Failures
+  are a `NetworkError` (offline or timeout) instead of the browser's "Failed to fetch".
+- Offline sends wait and go by themselves when the phone is back online: the button says
+  "Waiting for connection…" with a note under it.
+- A failed send says we can't tell whether it got through (the request may have arrived even
+  if the response didn't), and to send again if it doesn't show up. Resending is safe.
+- With 2 minutes or less left, a stuck send gets a warning that it only counts once it
+  reaches the server, then "Time's up" at the deadline (`SendStatus`).
+- Browser tests for each case in `e2e/sends.spec.ts`.
+
 ## Next
 
 ### Number answers: `best_by_deadline`
@@ -214,7 +226,7 @@ recap) and host point adjustments are built._
   counts on upload), so this matters only for new creative or measured challenges.
 
 ### Game-day hardening
-- PWA install, clear offline and upload errors.
+- PWA install.
 - Rehearsal: 12 fake players running a full game (a Playwright spec is the natural home).
 - Back up `/data` before the event.
 

@@ -3,6 +3,7 @@ import { Lightbulb } from 'lucide-react'
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
+import { SendStatus } from '@/components/SendStatus'
 import { takeHint } from '@/lib/api'
 import { myHintsQuery } from '@/lib/queries'
 
@@ -55,16 +56,18 @@ export function HintBox({
         onClick={() => (confirming ? take.mutate() : setConfirming(true))}
       >
         <Lightbulb aria-hidden="true" />
-        {confirming
-          ? `Yes, show the hint (−${pts(cost)})`
-          : `Get a hint (costs ${pts(cost)})`}
+        {take.isPaused
+          ? 'Waiting for connection…'
+          : confirming
+            ? `Yes, show the hint (−${pts(cost)})`
+            : `Get a hint (costs ${pts(cost)})`}
       </Button>
       {confirming && !take.isPending && (
         <p className="text-sm">
           Your team loses {pts(cost)} whatever happens. Tap again to see it.
         </p>
       )}
-      {take.error && <p role="alert">{take.error.message}</p>}
+      <SendStatus send={take} what="hint request" />
     </div>
   )
 }
