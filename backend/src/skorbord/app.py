@@ -1,5 +1,7 @@
 """FastAPI application factory."""
 
+import asyncio
+import contextlib
 import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -13,6 +15,8 @@ from skorbord.api import router
 from skorbord.clock import ClockFn, utcnow
 from skorbord.events import Broker
 from skorbord.game import CONTENT
+from skorbord.judge import Judge, NullJudge, OpenRouterJudge
+from skorbord.judging import recover_unjudged
 from skorbord.schema import Content
 from skorbord.settings import Settings
 
@@ -23,10 +27,13 @@ def create_app(
     settings: Settings | None = None,
     content: Content | None = None,
     clock: ClockFn | None = None,
+    judge: Judge | None = None,
 ) -> FastAPI:
     """Build the app. `clock` returns the current aware UTC time (injectable for tests)."""
     settings = settings or Settings()
     content_ = content or CONTENT
+    clock_ = clock or utcnow
+    judge_ = judge or _default_judge(settings)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -40,16 +47,33 @@ def create_app(
         app.state.settings = settings
         app.state.db = conn
         app.state.broker = Broker()
+        app.state.judge = judge_
+        # Answers that were mid-judging when the process last stopped get judged again.
+        recovery = asyncio.create_task(
+            recover_unjudged(conn, judge_, app.state.broker, app.state.content, clock_())
+        )
         try:
             yield
         finally:
+            recovery.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await recovery
             conn.close()
 
     app = FastAPI(title="skorbord", lifespan=lifespan)
-    app.state.clock = clock or utcnow
+    app.state.clock = clock_
     app.include_router(router)
     _mount_frontend(app, settings.static_dir)
     return app
+
+
+def _default_judge(settings: Settings) -> Judge:
+    key = settings.openrouter_api_key
+    if key is None:
+        return NullJudge()
+    return OpenRouterJudge(
+        key.get_secret_value(), settings.judge_model, settings.judge_timeout_seconds
+    )
 
 
 def _mount_frontend(app: FastAPI, static_dir: Path) -> None:

@@ -71,6 +71,9 @@ class QuizChallenge(_ChallengeBase):
     kind: Literal["text"] = "text"
     answer: str = Field(min_length=1)
     accepted: tuple[str, ...] = ()
+    # Private, like `answer`: how text answers are judged and extra guidance for the judge.
+    judge: Literal["llm", "exact"] = "llm"
+    criteria: str | None = None
 
 
 Challenge = Annotated[

@@ -5,7 +5,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from helpers import FakeClock
+from helpers import FakeClock, FakeJudge
 from skorbord.app import create_app
 from skorbord.settings import Settings
 
@@ -18,7 +18,8 @@ def data_dir(tmp_path: Path) -> Path:
 @pytest.fixture
 def settings(data_dir: Path, tmp_path: Path) -> Settings:
     # static_dir points at a missing dir by default so tests never depend on a frontend build.
-    return Settings(data_dir=data_dir, static_dir=tmp_path / "no-static")
+    # The key is set explicitly so a real OPENROUTER_API_KEY in the environment is never used.
+    return Settings(data_dir=data_dir, static_dir=tmp_path / "no-static", openrouter_api_key=None)
 
 
 @pytest.fixture
@@ -27,8 +28,13 @@ def clock() -> FakeClock:
 
 
 @pytest.fixture
-def app(settings: Settings, clock: FakeClock) -> FastAPI:
-    return create_app(settings, clock=clock)
+def judge() -> FakeJudge:
+    return FakeJudge()
+
+
+@pytest.fixture
+def app(settings: Settings, clock: FakeClock, judge: FakeJudge) -> FastAPI:
+    return create_app(settings, clock=clock, judge=judge)
 
 
 @pytest.fixture

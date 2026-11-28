@@ -196,6 +196,28 @@ def test_game_state_kv_is_per_game(seeded: sqlite3.Connection) -> None:
 
 def test_migration_2_upgrades_from_version_1(raw: sqlite3.Connection) -> None:
     assert db.migrate(raw, db.MIGRATIONS[:1]) == 1
-    assert db.migrate(raw) == 2
+    assert db.migrate(raw, db.MIGRATIONS[:2]) == 2
     tables = {r[0] for r in raw.execute("SELECT name FROM sqlite_master WHERE type='table'")}
     assert "games" in tables
+
+
+def test_migration_3_adds_judgements(raw: sqlite3.Connection) -> None:
+    assert db.migrate(raw, db.MIGRATIONS[:2]) == 2
+    assert db.migrate(raw) == 3
+    tables = {r[0] for r in raw.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    assert "judgements" in tables
+
+
+def test_judgement_verdict_is_constrained(seeded: sqlite3.Connection) -> None:
+    add_player(seeded)
+    seeded.execute(
+        "INSERT INTO submissions (id, game_id, player_id, team_id, challenge_id, answer,"
+        " created_at) VALUES ('s1', 'g1', 'p1', 'red', 'c', 'a', ?)",
+        (NOW,),
+    )
+    seeded.execute("INSERT INTO judgements VALUES ('s1', 'unsure', 'why', 'm', ?)", (NOW,))
+    with pytest.raises(sqlite3.IntegrityError):
+        seeded.execute("INSERT INTO judgements VALUES ('s1', 'correct', NULL, NULL, ?)", (NOW,))
+    seeded.execute("DELETE FROM judgements")
+    with pytest.raises(sqlite3.IntegrityError):
+        seeded.execute("INSERT INTO judgements VALUES ('s1', 'maybe', NULL, NULL, ?)", (NOW,))

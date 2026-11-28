@@ -244,6 +244,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/games/{game_id}/judging": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Judging Log */
+        get: operations["judging_log_api_games__game_id__judging_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/games/{game_id}/submissions/{submission_id}/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Review Submission */
+        post: operations["review_submission_api_games__game_id__submissions__submission_id__review_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/games/{game_id}/rounds/next": {
         parameters: {
             query?: never;
@@ -412,6 +446,38 @@ export interface components {
              */
             phase: "lobby" | "playing" | "break" | "finished";
         };
+        /**
+         * JudgedAnswer
+         * @description One text answer in the host's judging log (admin only: includes the answer text).
+         */
+        JudgedAnswer: {
+            /** Submission Id */
+            submission_id: string;
+            /** Challenge Id */
+            challenge_id: string;
+            /** Team Id */
+            team_id: string;
+            /** Player Name */
+            player_name: string;
+            /** Answer */
+            answer: string;
+            /**
+             * Result
+             * @enum {string}
+             */
+            result: "correct" | "incorrect" | "checking" | "review" | "pending";
+            /** Verdict */
+            verdict: ("correct" | "incorrect" | "unsure" | "error") | null;
+            /** Reason */
+            reason: string | null;
+            /** Decided By */
+            decided_by: ("host" | "model" | "exact") | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
         /** Leaderboard */
         Leaderboard: {
             /** Teams */
@@ -446,7 +512,7 @@ export interface components {
              * Result
              * @enum {string}
              */
-            result: "correct" | "incorrect" | "pending";
+            result: "correct" | "incorrect" | "checking" | "review" | "pending";
             /** Points */
             points: number;
             /**
@@ -501,6 +567,14 @@ export interface components {
             /** Challenges */
             challenges: components["schemas"]["PublicChallenge"][];
         };
+        /** ReviewBody */
+        ReviewBody: {
+            /**
+             * Decision
+             * @enum {string}
+             */
+            decision: "approved" | "rejected" | "clear";
+        };
         /** Session */
         Session: {
             /** Token */
@@ -530,7 +604,7 @@ export interface components {
              * Result
              * @enum {string}
              */
-            result: "correct" | "incorrect" | "pending";
+            result: "correct" | "incorrect" | "checking" | "review" | "pending";
             /** Points */
             points: number;
         };
@@ -1086,6 +1160,77 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    judging_log_api_games__game_id__judging_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-admin-token"?: string | null;
+            };
+            path: {
+                game_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JudgedAnswer"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    review_submission_api_games__game_id__submissions__submission_id__review_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-admin-token"?: string | null;
+            };
+            path: {
+                submission_id: string;
+                game_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviewBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JudgedAnswer"];
+                };
             };
             /** @description Validation Error */
             422: {

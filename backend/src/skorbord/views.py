@@ -9,13 +9,14 @@ from skorbord.models import (
     AdminTeam,
     Clock,
     GameView,
+    JudgedAnswer,
     Leaderboard,
     MySubmission,
     PlayerView,
     TeamSummary,
     TeamView,
 )
-from skorbord.schema import Content
+from skorbord.schema import Content, QuizChallenge
 
 
 def load_clock(conn: sqlite3.Connection, content: Content, game_id: str, now: datetime) -> Clock:
@@ -68,8 +69,8 @@ def game_view(
     )
 
 
-def my_submission(content: Content, row: sqlite3.Row) -> MySubmission:
-    result, points = scoring.submission_points(content, row)
+def my_submission(conn: sqlite3.Connection, content: Content, row: sqlite3.Row) -> MySubmission:
+    result, points = scoring.submission_points(content, row, repo.get_judgement(conn, row["id"]))
     return MySubmission(
         id=row["id"],
         challenge_id=row["challenge_id"],
@@ -84,5 +85,39 @@ def my_submission(content: Content, row: sqlite3.Row) -> MySubmission:
 
 def leaderboard(conn: sqlite3.Connection, content: Content, game_id: str) -> Leaderboard:
     return scoring.leaderboard(
-        content, repo.list_teams(conn, game_id), repo.list_submissions(conn, game_id)
+        content,
+        repo.list_teams(conn, game_id),
+        repo.list_submissions(conn, game_id),
+        repo.judgements_by_submission(conn, game_id),
     )
+
+
+def judged_answer(
+    content: Content, row: sqlite3.Row, judgement: sqlite3.Row | None
+) -> JudgedAnswer | None:
+    """A judging-log entry for a text answer; None for anything that isn't one."""
+    challenge = content.challenge(row["challenge_id"])
+    if not isinstance(challenge, QuizChallenge):
+        return None
+    result, decided_by = scoring.decide(challenge, row, judgement)
+    return JudgedAnswer(
+        submission_id=row["id"],
+        challenge_id=row["challenge_id"],
+        team_id=row["team_id"],
+        player_name=row["player_name"],
+        answer=row["answer"],
+        result=result,
+        verdict=judgement["verdict"] if judgement else None,
+        reason=judgement["reason"] if judgement else None,
+        decided_by=decided_by,
+        created_at=from_iso(row["created_at"]),
+    )
+
+
+def judging_log(conn: sqlite3.Connection, content: Content, game_id: str) -> list[JudgedAnswer]:
+    judgements = repo.judgements_by_submission(conn, game_id)
+    entries = (
+        judged_answer(content, row, judgements.get(row["id"]))
+        for row in repo.list_submissions_newest_first(conn, game_id)
+    )
+    return [e for e in entries if e is not None]

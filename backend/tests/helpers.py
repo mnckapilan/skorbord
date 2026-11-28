@@ -4,6 +4,8 @@ from typing import Any
 
 from fastapi.testclient import TestClient
 
+from skorbord.judge import Verdict, VerdictName
+
 START = datetime(2026, 6, 1, 12, 0, 0, tzinfo=UTC)
 
 
@@ -18,6 +20,37 @@ class FakeClock:
 
     def advance(self, **kwargs: float) -> None:
         self.now += timedelta(**kwargs)
+
+
+class FakeJudge:
+    """A judge that never touches the network: records calls, answers with `verdict`."""
+
+    model = "fake-model"
+
+    def __init__(self, verdict: VerdictName = "incorrect", reason: str = "Fake reason") -> None:
+        self.verdict: VerdictName = verdict
+        self.reason = reason
+        self.calls: list[dict[str, Any]] = []
+
+    async def judge_text(
+        self,
+        *,
+        question: str,
+        expected: str,
+        accepted: tuple[str, ...],
+        criteria: str | None,
+        answer: str,
+    ) -> Verdict:
+        self.calls.append(
+            {
+                "question": question,
+                "expected": expected,
+                "accepted": accepted,
+                "criteria": criteria,
+                "answer": answer,
+            }
+        )
+        return Verdict(verdict=self.verdict, reason=self.reason)
 
 
 @dataclass(frozen=True)

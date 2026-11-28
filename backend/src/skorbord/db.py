@@ -88,6 +88,16 @@ MIGRATIONS: list[str] = [
         PRIMARY KEY (game_id, key)
     );
     """,
+    # 3: LLM judgements of text answers (a verdict is a fact that happened, stored once).
+    """
+    CREATE TABLE judgements (
+        submission_id TEXT PRIMARY KEY REFERENCES submissions(id),
+        verdict TEXT NOT NULL CHECK (verdict IN ('correct', 'incorrect', 'unsure', 'error')),
+        reason TEXT,
+        model TEXT,
+        created_at TEXT NOT NULL
+    );
+    """,
 ]
 
 
