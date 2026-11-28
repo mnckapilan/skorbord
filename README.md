@@ -61,14 +61,18 @@ submissions reference them.
 2. **web**: ESLint, Prettier check, `tsc`, Vitest, production build
 3. **api-contract**: regenerates TS types from the FastAPI schema and fails if they differ
 4. **docker**: builds the image and smoke-tests `/api/health` and the SPA
+5. **deploy** (pushes to `main` only): `railway up` to production
 
 ## Deploying to Railway
 
 Infrastructure is defined in `.railway/railway.ts`: one service built from the
 `Dockerfile`, one replica, a health check on `/api/health`, and a 1 GB volume at `/data`.
 
-- **Code deploys**: Railway's GitHub integration deploys every push to `main`, after CI
-  passes ("Wait for CI").
+- **Live URL**: https://skorbord-production-384aa4de.up.railway.app
+- **Code deploys**: the `deploy` job in `.github/workflows/ci.yml` runs `railway up` on every
+  push to `main`, after all checks pass. It uses a Railway project token (`RAILWAY_TOKEN`)
+  stored on the GitHub `production` environment, which only `main` can use. Railway has
+  no access to the GitHub repo. Manual deploy: `railway up --service skorbord`.
 - **Infrastructure changes**: edit `.railway/railway.ts`, then `railway config plan` and
   `railway config apply`. Read the plan: apply deletes anything missing from the file,
   including the volume.

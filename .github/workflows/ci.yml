@@ -112,3 +112,31 @@ jobs:
           curl -fsS http://localhost:8000/api/health
           curl -fsS http://localhost:8000/ | grep -qi '<div id="root"'
           docker logs skorbord
+
+  deploy:
+    name: Deploy to Railway
+    # Only after every check passes, only for pushes to main (never PRs).
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [backend, web, api-contract, docker]
+    runs-on: ubuntu-latest
+    # RAILWAY_TOKEN lives on this environment, which only `main` may use.
+    environment:
+      name: production
+      url: ${{ vars.APP_URL }}
+    # Never run two deploys at once, and never cancel one halfway.
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - name: Install Railway CLI
+        run: npm install -g @railway/cli@5.77.0 --allow-scripts=@railway/cli && railway --version
+      - name: Deploy
+        # Uploads the repo; Railway builds the Dockerfile and swaps over once
+        # /api/health passes. --ci streams the build log and fails the job if it fails.
+        run: railway up --ci --service skorbord --environment production
+        env:
+          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}

@@ -3,12 +3,13 @@
 //   railway config plan    # preview changes (read-only)
 //   railway config apply   # apply them to the linked environment
 //
-// Code deploys happen via Railway's GitHub integration on push to `main`.
-// This file only describes the infrastructure.
+// Code is deployed by GitHub Actions (`railway up` in the `deploy` job of
+// .github/workflows/ci.yml) after CI passes on `main`. Railway has no access to the
+// GitHub repo, so the service has no source here. This file only describes infrastructure.
 //
 // IMPORTANT: anything missing from `resources` is deleted on apply, including the
 // volume holding the game database and photos. Never remove `data`.
-import { defineRailway, github, preserve, project, service, volume } from "railway/iac";
+import { defineRailway, preserve, project, service, volume } from "railway/iac";
 
 // EU West (Amsterdam), closest to the UK. The service and its volume share a region.
 const VOLUME_REGION = "europe-west4";
@@ -19,7 +20,6 @@ export default defineRailway(() => {
   const data = volume("skorbord-data", { region: VOLUME_REGION, sizeMB: 1024 });
 
   const app = service("skorbord", {
-    source: github("mnckapilan/skorbord", { branch: "main" }),
     build: { builder: "DOCKERFILE", dockerfilePath: "Dockerfile" },
     healthcheck: "/api/health",
     healthcheckTimeout: 60,

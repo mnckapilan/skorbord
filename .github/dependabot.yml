@@ -13,6 +13,10 @@ updates:
     directory: /web
     schedule: { interval: weekly }
     groups: { web: { patterns: ["*"] } }
+    ignore:
+      # typescript-eslint and openapi-typescript don't support TS 7 yet.
+      - dependency-name: typescript
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: npm
     directory: /
     schedule: { interval: weekly }
