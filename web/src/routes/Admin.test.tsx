@@ -710,31 +710,36 @@ it('points: gives or takes points with a reason and undoes them', async () => {
     'aria-pressed',
     'true',
   )
-  const fewer = within(section).getByRole('button', { name: 'One fewer' })
-  expect(fewer).toBeDisabled()
-  const more = within(section).getByRole('button', { name: 'One more' })
-  await userEvent.click(more)
+  const fewer = within(section).getByRole('button', { name: '5 fewer' })
+  expect(fewer).not.toBeDisabled()
+  const more = within(section).getByRole('button', { name: '5 more' })
   await userEvent.click(more)
   await userEvent.click(more)
   await userEvent.click(fewer)
-  expect(within(section).getByTestId('amount')).toHaveTextContent('3')
-  const give = within(section).getByRole('button', { name: 'Give 3 pts to Blue' })
+  expect(within(section).getByTestId('amount')).toHaveTextContent('15')
+  await userEvent.click(fewer)
+  await userEvent.click(fewer)
+  expect(within(section).getByTestId('amount')).toHaveTextContent('5')
+  expect(fewer).toBeDisabled()
+  await userEvent.click(more)
+  await userEvent.click(more)
+  const give = within(section).getByRole('button', { name: 'Give 15 pts to Blue' })
   expect(give).toBeDisabled() // no reason yet
   await userEvent.type(within(section).getByLabelText('Reason'), ' Selfie ')
   await userEvent.click(give)
   await waitFor(() => expect(post(calls, '/api/games/g1/adjustments')).toBeDefined())
   expect(post(calls, '/api/games/g1/adjustments')!.body).toEqual({
     team_id: 't2',
-    points: 3,
+    points: 15,
     reason: 'Selfie',
   })
   await waitFor(() => expect(within(section).getByLabelText('Reason')).toHaveValue(''))
-  expect(within(section).getByTestId('amount')).toHaveTextContent('1')
+  expect(within(section).getByTestId('amount')).toHaveTextContent('10')
   expect(await within(history).findByText('Selfie')).toBeInTheDocument()
 
   await userEvent.click(within(section).getByRole('button', { name: /Take/ }))
   expect(
-    within(section).getByRole('button', { name: 'Take 1 pt from Blue' }),
+    within(section).getByRole('button', { name: 'Take 10 pts from Blue' }),
   ).toBeInTheDocument()
 
   await userEvent.click(
@@ -762,13 +767,13 @@ it('points: takes points, caps the amount and shows list errors', async () => {
   expect(await within(section).findByRole('alert')).toHaveTextContent('No list.')
   await userEvent.click(within(section).getByRole('button', { name: 'Red' }))
   await userEvent.click(within(section).getByRole('button', { name: /Take/ }))
-  const more = within(section).getByRole('button', { name: 'One more' })
-  for (let i = 0; i < 49; i++) fireEvent.click(more)
+  const more = within(section).getByRole('button', { name: '5 more' })
+  for (let i = 0; i < 98; i++) fireEvent.click(more)
   expect(more).toBeDisabled()
   await userEvent.type(within(section).getByLabelText('Reason'), 'Cheated')
   fireEvent.submit(within(section).getByLabelText('Reason').closest('form')!)
   await waitFor(() => expect(post(calls, '/api/games/g1/adjustments')).toBeDefined())
-  expect(post(calls, '/api/games/g1/adjustments')!.body).toMatchObject({ points: -50 })
+  expect(post(calls, '/api/games/g1/adjustments')!.body).toMatchObject({ points: -500 })
 })
 
 it('points: hidden without teams; an empty form does not send', async () => {

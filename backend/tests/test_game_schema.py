@@ -45,7 +45,7 @@ def test_kinds() -> None:
 
 
 def test_defaults() -> None:
-    assert FirstCorrectChallenge(id="a", prompt="p").points_split == (3, 1)
+    assert FirstCorrectChallenge(id="a", prompt="p").points_split == (30, 20, 10)
     assert BestByDeadlineChallenge(id="a", prompt="p").rank is None
     assert QuizChallenge(id="a", prompt="p", answer="x").accepted == ()
     assert GuessChallenge(id="a", prompt="p", answer=1).points is None
@@ -126,9 +126,9 @@ def test_public_view_keeps_displayable_fields() -> None:
     pub = CONTENT.public()
     assert pub.title == CONTENT.title
     by_id = {c.id: c for r in pub.rounds for c in r.challenges}
-    assert by_id["scavenger-photo-1"].points_split == (3, 1)
+    assert by_id["scavenger-photo-1"].points_split == (30, 20, 10)
     assert by_id["scavenger-tower"].rank == "highest"
-    assert by_id["finale-quiz-1"].points == 5
+    assert by_id["finale-quiz-1"].points == 50
     assert pub.rounds[2].double_points is True
 
 

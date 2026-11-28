@@ -6,7 +6,7 @@ Teams are not content: they are created at runtime and live in the database.
 import re
 from typing import Annotated, Literal, Self, TypeGuard
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validator
 
 _SLUG = re.compile(r"^[a-z0-9]+(?:[-_][a-z0-9]+)*$")
 _HEX = re.compile(r"^#[0-9a-fA-F]{6}$")
@@ -56,9 +56,28 @@ Locks = Literal["never", "when_correct", "on_submit"]
 # ends, so changeable answers can't be brute-forced). The host always sees verdicts at once.
 Reveal = Literal["now", "end"]
 
+# Points are on a scale of tens, so there's room between "easy" and "hard" (and for hunts to
+# rank smoothly): a plain challenge is worth 10.
+
 # Places for a guess: the closest team gets the first, the next the second, and so on; any team
 # further back gets nothing.
-GUESS_PLACES = (3, 1)
+GUESS_PLACES = (30, 10)
+# Places for a race: the first team to get it right gets the first, the next the second, and so
+# on; every team after that gets the last.
+RACE_PLACES = (30, 20, 10)
+HINT_COST = 10
+
+
+def _descending(places: tuple[int, ...]) -> tuple[int, ...]:
+    if list(places) != sorted(places, reverse=True):
+        raise ValueError("places must not increase")
+    if any(p < 0 for p in places):
+        raise ValueError("places must not be negative")
+    return places
+
+
+# Points by finishing order (see RACE_PLACES): at least one place, never increasing.
+RacePlaces = Annotated[tuple[int, ...], Field(min_length=1), AfterValidator(_descending)]
 
 
 class _ChallengeBase(_Identified):
@@ -66,7 +85,7 @@ class _ChallengeBase(_Identified):
     points: int | None = Field(default=None, ge=0)
     # Private until a team asks for it; asking costs the team `hint_cost` points.
     hint: str | None = Field(default=None, min_length=1)
-    hint_cost: int = Field(default=1, ge=0)
+    hint_cost: int = Field(default=HINT_COST, ge=0)
     # Private until the round ends: the answer to show when it's revealed, e.g. "KIVIK" for
     # "find the palindrome". Quiz and guess answers are shown without it (catalogue facts are
     # looked up); for finds and hunts it's the only answer there is besides what teams found.
@@ -111,8 +130,8 @@ class _ChallengeBase(_Identified):
 class FirstCorrectChallenge(_ChallengeBase):
     type: Literal["first_correct"] = "first_correct"
     kind: Kind = "photo"
-    # (points for the first correct team, points for the others)
-    points_split: tuple[int, int] = (3, 1)
+    # Points by the order teams got it right: 1st, 2nd, ... (everyone after gets the last).
+    points_split: RacePlaces = RACE_PLACES
     # "Find X" photos are checked by the model by default. `criteria`: private judge guidance.
     judge: PhotoJudge = "llm"
     criteria: str | None = None
@@ -183,12 +202,6 @@ class ItemCheck(_Frozen):
         return self
 
 
-def _descending(places: tuple[int, ...]) -> tuple[int, ...]:
-    if list(places) != sorted(places, reverse=True):
-        raise ValueError("places must not increase")
-    return places
-
-
 class GuessChallenge(_ChallengeBase):
     """Teams type a number; the closest team wins (see `places`)."""
 
@@ -200,8 +213,6 @@ class GuessChallenge(_ChallengeBase):
     @model_validator(mode="after")
     def _places(self) -> Self:
         _descending(self.places)
-        if any(p < 0 for p in self.places):
-            raise ValueError("places must not be negative")
         return self
 
 
@@ -223,7 +234,7 @@ class ItemChallenge(_ChallengeBase):
     type: Literal["item"] = "item"
     kind: Literal["text", "photo"] = "text"
     check: ItemCheck
-    points_split: tuple[int, int] | None = None
+    points_split: RacePlaces | None = None
     judge: Literal["llm", "host"] = "llm"
     criteria: str | None = None
 
@@ -271,8 +282,8 @@ def takes_photo(challenge: Challenge) -> TypeGuard[PhotoChallenge]:
     return isinstance(challenge, PhotoChallenge) and challenge.kind == "photo"
 
 
-def race_split(challenge: Challenge) -> tuple[int, int] | None:
-    """(first, others) points for a race: the first team to get it right gets more."""
+def race_split(challenge: Challenge) -> tuple[int, ...] | None:
+    """Points by finishing order for a race (1st, 2nd, ...; the rest get the last)."""
     if isinstance(challenge, FirstCorrectChallenge | ItemChallenge):
         return challenge.points_split
     return None
@@ -345,7 +356,7 @@ class PublicChallenge(_Frozen):
     kind: Kind
     prompt: str
     points: int | None = None
-    points_split: tuple[int, int] | None = None
+    points_split: tuple[int, ...] | None = None  # races: points by finishing order
     rank: Literal["lowest", "highest"] | None = None
     measure: Literal["price", "saving"] | None = None  # price hunts
     places: tuple[int, ...] | None = None  # guesses

@@ -17,7 +17,10 @@ import { useAdminAction } from '@/lib/useAdminAction'
 import { cn } from '@/lib/utils'
 
 /** The most the host can give or take at once. Mirrors the backend. */
-export const MAX_ADJUSTMENT = 50
+export const MAX_ADJUSTMENT = 500
+/** Points are in tens; the picker moves in fives. */
+const STEP = 5
+const START = 10
 
 const pts = (n: number) => `${n} ${n === 1 ? 'pt' : 'pts'}`
 
@@ -36,7 +39,7 @@ export function PointsSection({
 }) {
   const [teamId, setTeamId] = useState<string | null>(null)
   const [take, setTake] = useState(false)
-  const [amount, setAmount] = useState(1)
+  const [amount, setAmount] = useState(START)
   const [reason, setReason] = useState('')
   const list = useQuery(adjustmentsQuery(gameId, token))
   const add = useAdminAction(() =>
@@ -55,7 +58,7 @@ export function PointsSection({
     add.mutate(undefined, {
       onSuccess: () => {
         setReason('')
-        setAmount(1)
+        setAmount(START)
       },
     })
   }
@@ -103,9 +106,9 @@ export function PointsSection({
                   type="button"
                   variant="neutral"
                   size="icon-lg"
-                  aria-label="One fewer"
-                  disabled={amount <= 1}
-                  onClick={() => setAmount((n) => Math.max(1, n - 1))}
+                  aria-label={`${STEP} fewer`}
+                  disabled={amount <= STEP}
+                  onClick={() => setAmount((n) => Math.max(STEP, n - STEP))}
                 >
                   <Minus aria-hidden="true" />
                 </Button>
@@ -119,9 +122,9 @@ export function PointsSection({
                   type="button"
                   variant="neutral"
                   size="icon-lg"
-                  aria-label="One more"
+                  aria-label={`${STEP} more`}
                   disabled={amount >= MAX_ADJUSTMENT}
-                  onClick={() => setAmount((n) => Math.min(MAX_ADJUSTMENT, n + 1))}
+                  onClick={() => setAmount((n) => Math.min(MAX_ADJUSTMENT, n + STEP))}
                 >
                   <Plus aria-hidden="true" />
                 </Button>

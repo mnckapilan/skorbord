@@ -9,6 +9,7 @@ import {
   numberedChallenges,
   photoLabels,
   pointsFor,
+  racePlaces,
   roundStatus,
   takesTag,
   teamProgress,
@@ -64,13 +65,20 @@ it('only opens playable challenges of the live round', () => {
 it('knows what a challenge is worth and what it takes', () => {
   const r = { ...rounds[0]!, double_points: true }
   const c = (over: Partial<PublicChallenge>) => ({ ...ch('x'), photos: [], ...over })
-  expect(pointsFor(r, c({ type: 'guess', places: [3, 1] }))).toBe(6)
-  expect(pointsFor(r, c({ type: 'item', points_split: [3, 1] }))).toBe(6)
-  expect(pointsFor(r, c({ type: 'price_hunt' }))).toBe(10)
-  expect(pointsFor(r, c({ points: 4 }))).toBe(8)
-  expect(pointsFor(r, c({}))).toBe(2)
+  expect(pointsFor(r, c({ type: 'guess', places: [30, 10] }))).toBe(60)
+  expect(pointsFor(r, c({ type: 'item', points_split: [30, 20, 10] }))).toBe(60)
+  expect(pointsFor(r, c({ type: 'price_hunt' }))).toBe(100)
+  expect(pointsFor(r, c({ points: 40 }))).toBe(80)
+  expect(pointsFor(r, c({}))).toBe(20)
   expect(isCompared(c({ type: 'guess' }))).toBe(true)
-  expect(isCompared(c({ points_split: [3, 1] }))).toBe(true)
+  expect(isCompared(c({ points_split: [30, 20, 10] }))).toBe(true)
+  expect(racePlaces(c({ points_split: [30, 20, 10] }))).toBe('1st 30 · 2nd 20 · then 10')
+  expect(racePlaces(c({ points_split: [50, 40, 30, 20, 10] }))).toBe(
+    '1st 50 · 2nd 40 · 3rd 30 · 4th 20 · then 10',
+  )
+  expect(racePlaces(c({ points_split: [10] }))).toBeNull()
+  expect(racePlaces(c({ points_split: [10, 10] }))).toBeNull()
+  expect(racePlaces(c({}))).toBeNull()
   expect(isCompared(c({}))).toBe(false)
   const tagged = c({ type: 'item', kind: 'photo', photos: ['Price tag', 'Selfie'] })
   expect(takesTag(tagged)).toBe(true)

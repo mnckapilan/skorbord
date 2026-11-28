@@ -109,8 +109,8 @@ def test_submit_returns_checking_then_the_verdict_lands(
     assert (body["result"], body["points"]) == ("checking", 0)
     assert not queue.empty()
     (mine,) = w.mine(w.ann)
-    assert (mine["result"], mine["points"]) == ("correct", 1)
-    assert w.points("Reds") == 1
+    assert (mine["result"], mine["points"]) == ("correct", 10)
+    assert w.points("Reds") == 10
     assert len(judge.calls) == 1
     assert judge.calls[0]["answer"] == "the 7th aisle"
     assert judge.calls[0]["expected"] == "aisle 7"
@@ -174,7 +174,7 @@ def test_a_crashing_judge_sends_the_answer_to_the_host(
 def test_exact_match_never_calls_the_model(client: TestClient, judge: FakeJudge) -> None:
     w = World(client)
     body = w.submit(w.ann, QUIZ, "  Seven! ")
-    assert (body["result"], body["points"]) == ("correct", 1)
+    assert (body["result"], body["points"]) == ("correct", 10)
     assert judge.calls == []
     (entry,) = w.log()
     assert (entry["result"], entry["verdict"], entry["reason"]) == ("correct", None, None)
@@ -222,7 +222,7 @@ def test_host_override_beats_the_model_and_clear_restores_it(
         "host",
         "incorrect",
     )
-    assert w.points("Reds") == 1
+    assert w.points("Reds") == 10
     assert w.mine(w.ann)[0]["result"] == "correct"
 
     r = w.review(sid, "rejected")

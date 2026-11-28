@@ -25,6 +25,7 @@ import {
   isPlayable,
   photoLabels,
   pointsFor,
+  racePlaces,
   roundStatus,
   takesPhoto,
   takesTag,
@@ -70,6 +71,7 @@ export function Challenge() {
   const tag = takesTag(challenge)
   const isItem = challenge.type === 'item' && !photo
   const guess = challenge.type === 'guess'
+  const race = racePlaces(challenge)
   const oneTry = challenge.locks === 'on_submit'
   const labels = photoLabels(challenge)
   const answerPhotos = answered?.photo_urls.length
@@ -121,6 +123,12 @@ export function Challenge() {
               <ChallengeBadge challenge={challenge} submission={answered} open={open} />
             )}
           </div>
+          {race && (
+            <p className="text-sm">
+              {race}
+              {round.double_points && ' (x2)'}
+            </p>
+          )}
           {open && <AnswerRules challenge={challenge} />}
         </CardContent>
       </Card>

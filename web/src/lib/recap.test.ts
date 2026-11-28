@@ -51,11 +51,12 @@ describe('winners and labels', () => {
     expect(winners(guess, tied).map((e) => e.team_id)).toEqual(['t1', 't2'])
     expect(winners(guess, [entry({ points: 0 })])).toEqual([])
     expect(winners(guess, [])).toEqual([])
-    // A 1/1 "race" (everyone who does it scores the same) has no winner.
-    const even = challenge({ type: 'first_correct', points_split: [1, 1] })
-    expect(winners(even, [entry({ points: 1 })])).toEqual([])
-    const race = challenge({ type: 'first_correct', points_split: [3, 1] })
-    expect(winners(race, [entry({ points: 3 }), entry({ points: 1 })])).toHaveLength(1)
+    // A "race" where every place scores the same has no winner.
+    const even = challenge({ type: 'first_correct', points_split: [10] })
+    expect(winners(even, [entry({ points: 10 })])).toEqual([])
+    const race = challenge({ type: 'first_correct', points_split: [30, 20, 10] })
+    const finished = [entry({ points: 30 }), entry({ points: 20 }), entry({ points: 10 })]
+    expect(winners(race, finished)).toHaveLength(1)
     // A host-approved entry that isn't "correct" can't win.
     expect(winners(guess, [entry({ points: 3, result: 'review' })])).toEqual([])
   })
@@ -67,7 +68,9 @@ describe('winners and labels', () => {
     expect(winLabel(challenge({ type: 'price_hunt', measure: 'saving' }))).toBe(
       'Biggest saving',
     )
-    expect(winLabel(challenge({ type: 'item', points_split: [3, 1] }))).toBe('First')
+    expect(winLabel(challenge({ type: 'item', points_split: [30, 20, 10] }))).toBe(
+      'First',
+    )
   })
 })
 

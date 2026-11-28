@@ -51,7 +51,7 @@ def test_submit_correct_quiz(client: TestClient) -> None:
     body = r.json()
     assert body["answer"] == "Aisle 7."
     assert body["result"] == "correct"
-    assert body["points"] == 1
+    assert body["points"] == 10
     assert body["player_name"] == "Ann"
     assert body["player_id"] == w.ann["player_id"]
     assert body["challenge_id"] == QUIZ
@@ -142,7 +142,7 @@ def test_a_guess_needs_a_number(client: TestClient) -> None:
     assert (r.status_code, r.json()["detail"]) == (422, "Enter a number.")
     r = w.submit(w.ann, GUESS, "about 40")
     assert r.status_code == 201
-    assert (r.json()["result"], r.json()["points"]) == ("correct", 3)  # the only guess so far
+    assert (r.json()["result"], r.json()["points"]) == ("correct", 30)  # the only guess so far
     changed = w.submit(w.bob, GUESS, "42")  # a teammate changes the team's guess
     assert (changed.status_code, changed.json()["attempts"]) == (201, 2)
 
@@ -154,8 +154,8 @@ def test_closest_guess_wins(client: TestClient) -> None:
     board = w.board()
     (guess,) = (c for c in board["challenges"] if c["challenge_id"] == GUESS)
     assert [(a["team_id"], a["points"]) for a in guess["answers"]] == [
-        (w.red["id"], 1),
-        (w.blue["id"], 3),
+        (w.red["id"], 10),
+        (w.blue["id"], 30),
     ]
 
 
@@ -190,8 +190,8 @@ def test_double_points_and_explicit_points_in_finale(client: TestClient, clock: 
     w.round_action("end")
     w.round_action("next")
     body = w.submit(w.ann, LATE_QUIZ, "1998").json()
-    assert (body["result"], body["points"]) == ("correct", 10)
-    assert w.board()["teams"][0]["points"] == 10
+    assert (body["result"], body["points"]) == ("correct", 100)
+    assert w.board()["teams"][0]["points"] == 100
 
 
 def test_my_submissions_only_own_team_oldest_first(client: TestClient, clock: FakeClock) -> None:
@@ -235,14 +235,14 @@ def test_leaderboard_ranks_and_scored_teams(client: TestClient) -> None:
     w.submit(w.cat, QUIZ, "7")
     board = w.board()
     assert [(t["name"], t["points"], t["rank"]) for t in board["teams"]] == [
-        ("Blues", 1, 1),
+        ("Blues", 10, 1),
         ("Reds", 0, 2),
     ]
     w.submit(w.ann, QUIZ, "wrong")
     board = w.board()
     by_challenge = {c["challenge_id"]: c["answers"] for c in board["challenges"]}
     assert by_challenge[QUIZ] == [
-        {"team_id": w.blue["id"], "result": "correct", "points": 1},
+        {"team_id": w.blue["id"], "result": "correct", "points": 10},
         {"team_id": w.red["id"], "result": "incorrect", "points": 0},
     ]
     assert by_challenge[GUESS] == []

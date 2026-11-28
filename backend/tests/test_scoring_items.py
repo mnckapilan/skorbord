@@ -173,14 +173,14 @@ HUNT = PriceHuntChallenge(id="h", prompt="Cheapest tag")
 @pytest.mark.parametrize(
     ("challenge", "prices", "expected"),
     [
-        (HUNT, [0.5, 1.0, 5.0], [5, 3, 1]),  # 2.5 rounds half up
-        (HUNT, [0.5, 0.5, 2.0], [5, 5, 1]),  # ties share; 1.25 rounds to 1
-        (HUNT, [0.25], [5]),
-        (HUNT, [0.5, None], [5, 1]),  # approved without a known price
+        (HUNT, [0.5, 1.0, 2.0, 5.0], [50, 25, 13, 5]),  # 12.5 rounds half up
+        (HUNT, [0.5, 0.5, 3.0], [50, 50, 8]),  # ties share; 8.33 rounds to 8
+        (HUNT, [0.25], [50]),
+        (HUNT, [0.5, None], [50, 1]),  # approved without a known price
         (HUNT, [None], [1]),
-        (HUNT, [0.0, 1.0], [1, 5]),  # a zero price can't rank
+        (HUNT, [0.0, 1.0], [1, 50]),  # a zero price can't rank
         (HUNT.model_copy(update={"points": 10}), [1.0, 1.5], [10, 7]),
-        (HUNT.model_copy(update={"rank": "highest"}), [100.0, 50.0, 10.0], [5, 3, 1]),
+        (HUNT.model_copy(update={"rank": "highest"}), [100.0, 50.0, 10.0], [50, 25, 5]),
         (HUNT.model_copy(update={"points": 0}), [1.0, 2.0], [0, 0]),
     ],
 )
@@ -207,7 +207,12 @@ def test_leaderboard_scores_price_hunts_relative_to_the_best() -> None:
         "4": judgement("unsure", "fake", 0.1),  # waiting for the host: doesn't count yet
     }
     board = leaderboard(content, teams, subs, judgements)
-    assert [(t.team_id, t.points) for t in board.teams] == [("b", 10), ("a", 6), ("c", 0), ("d", 0)]
+    assert [(t.team_id, t.points) for t in board.teams] == [
+        ("b", 100),
+        ("a", 50),
+        ("c", 0),
+        ("d", 0),
+    ]
     assert [a.result for a in board.challenges[0].answers] == [
         "correct",
         "correct",

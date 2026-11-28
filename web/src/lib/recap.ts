@@ -40,9 +40,9 @@ export function revealedChallenges(game: GameView, recap: Recap): Revealed[] {
  */
 export function winners(challenge: PublicChallenge, entries: RecapEntry[]): RecapEntry[] {
   if (!isCompared(challenge)) return []
-  // A "race" where the first and the rest score the same (e.g. 1/1) has no winner.
+  // A "race" where every place scores the same (e.g. 10) has no winner.
   const split = challenge.points_split
-  if (split && split[0] <= split[1]) return []
+  if (split && Math.min(...split) === Math.max(...split)) return []
   const top = Math.max(0, ...entries.map((e) => e.points))
   return top > 0 ? entries.filter((e) => e.points === top && e.result === 'correct') : []
 }

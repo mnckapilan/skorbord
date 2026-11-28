@@ -62,7 +62,7 @@ class ReviewBody(_Model):
     decision: ReviewDecision
 
 
-MAX_ADJUSTMENT = 50
+MAX_ADJUSTMENT = 500
 
 
 class AdjustBody(_Model):

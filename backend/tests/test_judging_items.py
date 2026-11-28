@@ -160,14 +160,14 @@ def test_price_hunt_ranks_teams_relative_to_the_best(client: TestClient, judge: 
     judge.tags = [reading(CANDLE, 0.5), reading(BILLY, 55), reading(MEATBALLS, 7.95)]
     for team in ("Reds", "Blues", "Greens"):
         w.photo(team, "hunt")
-    assert w.points() == {"Reds": 5, "Blues": 1, "Greens": 1}
+    assert w.points() == {"Reds": 50, "Blues": 1, "Greens": 3}
     reds = w.mine("Reds")["hunt"]
-    assert (reds["result"], reds["points"]) == ("correct", 5)
+    assert (reds["result"], reds["points"]) == ("correct", 50)
     assert reds["found"] == "HÖKGÖK Scented candle in glass · £0.50"
     # A better tag can be sent at any time: the latest counts, and ties share the top score.
     judge.tags = [reading(CANDLE, 0.5)]
     w.photo("Blues", "hunt")
-    assert w.points() == {"Reds": 5, "Blues": 5, "Greens": 1}
+    assert w.points() == {"Reds": 50, "Blues": 50, "Greens": 3}
     entry = next(e for e in w.log() if e["team_id"] and e["price_gbp"] == 7.95)
     assert entry["item"]["name"] == "HUVUDROLL"
     assert (entry["result"], entry["decided_by"], entry["verdict"]) == (
@@ -195,7 +195,7 @@ def test_tag_price_disagreeing_with_the_catalogue_goes_to_the_host(
         headers=w.game.admin,
     )
     assert r.json()["decided_by"] == "host"
-    assert w.points()["Reds"] == 5
+    assert w.points()["Reds"] == 50
 
 
 @pytest.mark.parametrize(
@@ -234,7 +234,7 @@ def test_unreadable_tag_asks_the_team_to_retake_it(client: TestClient, judge: Fa
     judge.tags = [reading(CANDLE, 0.5)]
     w.photo("Reds", "hunt")
     assert w.mine("Reds")["hunt"]["result"] == "correct"
-    assert w.points()["Reds"] == 5
+    assert w.points()["Reds"] == 50
 
 
 def test_host_can_still_decide_a_retake(client: TestClient, judge: FakeJudge) -> None:
@@ -292,7 +292,7 @@ def test_price_hunt_check_must_hold(client: TestClient, judge: FakeJudge) -> Non
         "HÖKGÖK Scented candle in glass · £0.50: doesn't meet the challenge": "incorrect",
         "FADO Table lamp · £15.00": "correct",  # out of stock, but stock doesn't matter here
     }
-    assert w.points() == {"Blues": 5, "Reds": 0, "Greens": 0}
+    assert w.points() == {"Blues": 50, "Reds": 0, "Greens": 0}
 
 
 def test_host_read_price_hunt_skips_the_model(client: TestClient, judge: FakeJudge) -> None:

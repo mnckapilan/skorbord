@@ -31,8 +31,8 @@ from skorbord.schema import (
     takes_photo,
 )
 
-DEFAULT_POINTS = 1
-PRICE_HUNT_POINTS = 5  # the best team's points in a price hunt unless `points` says otherwise
+DEFAULT_POINTS = 10
+PRICE_HUNT_POINTS = 50  # the best team's points in a price hunt unless `points` says otherwise
 # What `GameFact` answers read from the game when it's scored (see views.game_facts).
 type GameFacts = Mapping[GameFactName, float]
 # Judgements made by checking the catalogue (no model) carry this model-name prefix.
@@ -369,10 +369,15 @@ def hunt_value(challenge: PriceHuntChallenge, judgement: Row | None) -> float | 
     return value
 
 
-def race_points(split: tuple[int, int], submissions: Sequence[Row]) -> list[int]:
-    """The earliest correct submission (server time) wins the race; ties share it."""
-    first = min(s["created_at"] for s in submissions)
-    return [split[0] if s["created_at"] == first else split[1] for s in submissions]
+def race_points(places: Sequence[int], submissions: Sequence[Row]) -> list[int]:
+    """Points by finishing order (server time of each correct submission): the earliest gets
+    `places[0]`, the next `places[1]`, and so on; every team after that gets the last. Ties
+    share the better place."""
+    out = []
+    for s in submissions:
+        place = sum(1 for other in submissions if other["created_at"] < s["created_at"])
+        out.append(places[min(place, len(places) - 1)])
+    return out
 
 
 def price_hunt_points(challenge: PriceHuntChallenge, prices: Sequence[float | None]) -> list[int]:

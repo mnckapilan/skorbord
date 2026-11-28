@@ -37,7 +37,7 @@ def expected_scores(
     run: Run, log: list[dict[str, Any]], adjustments: list[dict[str, Any]]
 ) -> dict[str, int]:
     """Each team's total, by the rules: latest answer per challenge counts; correct scores
-    `points` (1), doubled in a double round; races, guesses and hunts compare teams; hints cost
+    `points` (10), doubled in a double round; races, guesses and hunts compare teams; hints cost
     `hint_cost`; host adjustments add up."""
     content = run.content
     totals: dict[str, int] = {t["id"]: 0 for t in run.teams}
@@ -69,8 +69,12 @@ def _challenge_points(run: Run, c: Challenge, entries: list[dict[str, Any]]) -> 
         return {}
     split = c.points_split if isinstance(c, FirstCorrectChallenge | ItemChallenge) else None
     if split is not None:
-        first = min(e["created_at"] for e in entries)
-        return {e["team_id"]: split[0] if e["created_at"] == first else split[1] for e in entries}
+        # Finishing order: 1st, 2nd, ...; everyone past the last place gets it; ties share.
+        times = [e["created_at"] for e in entries]
+        return {
+            e["team_id"]: split[min(sum(t < e["created_at"] for t in times), len(split) - 1)]
+            for e in entries
+        }
     if isinstance(c, GuessChallenge):
         # Catalogue and game facts: the log carries the number the server scored with.
         target = None if isinstance(c.answer, ItemFact | GameFact) else float(c.answer)
@@ -89,7 +93,7 @@ def _challenge_points(run: Run, c: Challenge, entries: list[dict[str, Any]]) -> 
             out[team] = c.places[place] if place < len(c.places) else 0
         return out
     if isinstance(c, PriceHuntChallenge):
-        top = 5 if c.points is None else c.points
+        top = 50 if c.points is None else c.points
         key = "price_gbp" if c.measure == "price" else "value"
         vals = {e["team_id"]: e[key] for e in entries}
         known = [v for v in vals.values() if v is not None and v > 0]
@@ -104,7 +108,7 @@ def _challenge_points(run: Run, c: Challenge, entries: list[dict[str, Any]]) -> 
                 ratio = best / v if c.rank == "lowest" else v / best
                 out[team] = max(min(1, top), math.floor(top * ratio + 0.5))
         return out
-    pts = 1 if c.points is None else c.points
+    pts = 10 if c.points is None else c.points
     return {e["team_id"]: pts for e in entries}
 
 

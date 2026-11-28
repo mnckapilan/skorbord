@@ -196,8 +196,8 @@ def test_an_ended_round_reveals_answers_and_every_teams_entry(
 
     jar = w.challenge("jar")
     assert jar["answer"] == "100"
-    # Closest first (3), next (1), the rest nothing.
-    assert w.entries("jar") == [("Blues", 3), ("Greens", 1), ("Reds", 0)]
+    # Closest first (30), next (10), the rest nothing.
+    assert w.entries("jar") == [("Blues", 30), ("Greens", 10), ("Reds", 0)]
     assert [(e["value"], e["off_by"]) for e in jar["entries"]] == [
         (100, 0),
         (90, 10),
@@ -233,14 +233,14 @@ def test_finds_hunts_and_catalogue_facts(
     ]
     stock = w.challenge("stock")
     assert (stock["answer"], stock["answer_item"]) == ("122", "BILLY Bookcase · £55.00")
-    assert w.entries("stock") == [("Greens", 3), ("Reds", 1)]
+    assert w.entries("stock") == [("Greens", 30), ("Reds", 10)]
     where = w.challenge("where")
     assert where["answer"] == "Aisle 7, bin 0"
     assert where["entries"][0]["found"] is None  # quiz facts: the answer says it all
     cheap = w.challenge("cheap")
     assert cheap["answer"] is None  # no solution in the content: what teams found tells it
     assert [(e["value"], e["points"], e["found"]) for e in cheap["entries"]] == [
-        (0.5, 5, "HÖKGÖK Scented candle in glass · £0.50"),
+        (0.5, 50, "HÖKGÖK Scented candle in glass · £0.50"),
         (55, 1, "BILLY Bookcase · £55.00"),
     ]
     assert cheap["entries"][0]["photo_urls"] == []  # photos wait for the end of the game
@@ -261,7 +261,7 @@ def test_photos_only_once_the_game_is_over(client: TestClient, clock: FakeClock)
     assert recap["photos"] is True
     assert [r["round_id"] for r in recap["rounds"]] == ["r1", "r2"]
     selfie = w.challenge("selfie")
-    assert w.entries("selfie") == [("Reds", 3), ("Blues", 1)]  # a race: the first wins
+    assert w.entries("selfie") == [("Reds", 30), ("Blues", 20)]  # a race: by finishing order
     urls = selfie["entries"][0]["photo_urls"]
     assert len(urls) == 2
     assert all(u.startswith("/photos/") for u in urls)
