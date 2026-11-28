@@ -10,6 +10,7 @@ from fastapi.responses import FileResponse
 
 from skorbord import db
 from skorbord.api import router
+from skorbord.catalogue import CatalogueStore
 from skorbord.clock import ClockFn, utcnow
 from skorbord.events import Broker
 from skorbord.game import CONTENT
@@ -33,6 +34,7 @@ def create_app(
         settings.warn_if_insecure()
         settings.data_dir.mkdir(parents=True, exist_ok=True)
         settings.photos_dir.mkdir(parents=True, exist_ok=True)
+        settings.catalogue_path.parent.mkdir(parents=True, exist_ok=True)
         conn = db.connect(settings.db_path)
         db.migrate(conn)
         # Re-validate content at startup (models are frozen, but this catches bad construction).
@@ -40,9 +42,12 @@ def create_app(
         app.state.settings = settings
         app.state.db = conn
         app.state.broker = Broker()
+        app.state.catalogue = catalogue = CatalogueStore(settings.catalogue_path)
+        catalogue.load()
         try:
             yield
         finally:
+            catalogue.close()
             conn.close()
 
     app = FastAPI(title="skorbord", lifespan=lifespan)

@@ -3,12 +3,15 @@
 #   make dev-api API_PORT=8100
 #   make dev-web WEB_PORT=5200 API_PORT=8100
 #   make dev-web HOST=0.0.0.0        # reachable from a phone on the same Wi-Fi
-.PHONY: help install dev-api dev-web lint fix test check api-types check-api-types reset-data docker
+.PHONY: help install dev-api dev-web lint fix test check api-types check-api-types reset-data ikea-snapshot catalogue catalogue-upload docker
 
 HOST ?= 127.0.0.1
 API_PORT ?= 8000
 WEB_PORT ?= 5173
 OPENAPI_JSON := $(CURDIR)/web/openapi.json
+# IKEA catalogue: which snapshot to build from, and which server to upload it to.
+CATALOGUE_SNAPSHOT ?= data/ikea/latest
+CATALOGUE_URL ?= http://127.0.0.1:$(API_PORT)
 
 help: ## Show this help
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  %-16s %s\n", $$1, $$2}'
@@ -48,6 +51,22 @@ check-api-types: api-types ## Fail if generated API types are stale
 
 reset-data: ## Delete the local dev database and photos (backend/data)
 	rm -rf backend/data
+
+ikea-snapshot: ## Snapshot IKEA GB catalogue + Croydon stock to data/ikea/<date> (ARGS=--fresh etc.)
+	uv run scripts/ikea/snapshot.py $(ARGS)
+
+catalogue: ## Build ikea.db from an IKEA snapshot (CATALOGUE_SNAPSHOT, default data/ikea/latest)
+	cd backend && uv run python -m skorbord.catalogue build "$(CURDIR)/$(CATALOGUE_SNAPSHOT)"
+
+# curl reads the key from the environment (--variable), so it never appears in the process list.
+catalogue-upload: catalogue ## Upload ikea.db to CATALOGUE_URL (needs ADMIN_KEY: env or .env)
+	@set -a; [ -f .env ] && . ./.env; set +a; \
+	export ADMIN_KEY="$${ADMIN_KEY:-dev-admin-key}"; \
+	gzip -c "$(CATALOGUE_SNAPSHOT)/ikea.db" | \
+	  curl -sS --fail-with-body -X PUT --variable %ADMIN_KEY \
+	    --expand-header 'X-Admin-Token: {{ADMIN_KEY}}' -H 'Content-Encoding: gzip' \
+	    -H 'Content-Type: application/octet-stream' --data-binary @- \
+	    "$(CATALOGUE_URL)/api/catalogue" && echo
 
 docker: ## Build and run the production image on :8000
 	docker build -t skorbord .

@@ -41,5 +41,13 @@ def admin_game(
     return game
 
 
+def operator(settings: SettingsDep, x_admin_token: Annotated[str | None, Header()] = None) -> None:
+    """Require the global ADMIN_KEY (per-game admin tokens are not enough)."""
+    given = (x_admin_token or "").encode()
+    if not secrets.compare_digest(given, settings.admin_key.get_secret_value().encode()):
+        raise HTTPException(status_code=403, detail="The server's ADMIN_KEY is required.")
+
+
 Player = Annotated[sqlite3.Row, Depends(current_player)]
 AdminGame = Annotated[sqlite3.Row, Depends(admin_game)]
+Operator = Depends(operator)

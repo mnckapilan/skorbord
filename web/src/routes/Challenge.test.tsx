@@ -192,3 +192,26 @@ it('shows a text stub for a non-quiz text challenge', async () => {
   renderApp(<App />, '/g/g1/c/c6')
   expect(await screen.findByText('Text answers are coming soon.')).toBeInTheDocument()
 })
+
+it('item challenges ask for the item number from the price tag', async () => {
+  setSession(session)
+  const item = { id: 'i1', type: 'item', kind: 'text', prompt: 'A soft toy under £5' }
+  const calls = mockApi({
+    'GET /api/games/g1': () =>
+      gameView({ rounds: [{ ...rounds[0]!, challenges: [item] }], clock: playing }),
+    'GET /api/me/submissions': () => [],
+    'POST /api/submissions': () =>
+      jsonResponse(sub('i1', 'pending', 0, '002.638.50'), { status: 201 }),
+  })
+  renderApp(<App />, '/g/g1/c/i1')
+  const input = await screen.findByLabelText('Item number')
+  expect(input).toHaveAttribute('inputmode', 'decimal')
+  expect(input).toHaveAttribute('placeholder', '002.638.50')
+  expect(
+    screen.getByText("It's on the price tag. Your team gets one answer."),
+  ).toBeInTheDocument()
+  await userEvent.type(input, '002.638.50')
+  await userEvent.click(screen.getByRole('button', { name: 'Submit answer' }))
+  const post = calls.find((c) => c.method === 'POST')
+  expect(post?.body).toEqual({ challenge_id: 'i1', answer: '002.638.50' })
+})

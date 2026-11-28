@@ -156,3 +156,53 @@ class ChallengeResult(_Model):
 class Leaderboard(_Model):
     teams: list[TeamScore]
     challenges: list[ChallengeResult]
+
+
+# --- IKEA catalogue (admin only) ---------------------------------------------
+
+
+class CatalogueLocation(_Model):
+    area: str | None  # e.g. "Self serve furniture area", "Markethall", "Showroom"
+    aisle: str | None  # self-serve only
+    bin: str | None
+
+
+class CataloguePackage(_Model):
+    """One package of a set (sets have no aisle of their own; their packages do)."""
+
+    item_no: str
+    name: str | None
+    type: str | None
+    quantity: int | None
+    locations: list[CatalogueLocation]
+
+
+class CatalogueItem(_Model):
+    item_no: str
+    item_type: str  # ART (single item) or SPR (set)
+    name: str | None
+    type: str | None
+    measure: str | None
+    design: str | None
+    price_gbp: float | None
+    previous_price_gbp: float | None
+    category: str | None  # top-level category name
+    rating: float | None
+    rating_count: int | None
+    url: str | None
+    image: str | None
+    in_range: bool | None  # sold at the snapshot's store
+    quantity: int | None  # stock at the snapshot's store when it was taken
+    stock_level: str | None
+    locations: list[CatalogueLocation]
+    packages: list[CataloguePackage]
+
+
+class CatalogueStatus(_Model):
+    loaded: bool
+    snapshot_date: str | None = None
+    fetched_at: str | None = None
+    store: str | None = None
+    products: int = 0
+    # Item numbers the game content refers to that the loaded catalogue doesn't have.
+    missing_items: list[str] = []

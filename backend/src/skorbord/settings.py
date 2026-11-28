@@ -28,6 +28,11 @@ class Settings(BaseSettings):
     def photos_dir(self) -> Path:
         return self.data_dir / "photos"
 
+    @property
+    def catalogue_path(self) -> Path:
+        """IKEA catalogue snapshot: a separate read-only DB, replaced by upload (catalogue.py)."""
+        return self.data_dir / "catalogue" / "ikea.db"
+
     def warn_if_insecure(self) -> None:
         if self.admin_key.get_secret_value() == DEFAULT_ADMIN_KEY:
             logger.warning("ADMIN_KEY is the insecure default; set ADMIN_KEY in production")

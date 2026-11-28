@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { useEffect } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
+import { CatalogueSection } from '@/components/admin/CatalogueSection'
 import { ClockSection } from '@/components/admin/ClockSection'
 import { TeamsSection } from '@/components/admin/TeamsSection'
 import { ErrorScreen } from '@/components/ErrorScreen'
@@ -57,6 +58,7 @@ export function Admin() {
     <Screen title="Admin">
       <ClockSection game={game.data} token={token} hasTeams={teams.length > 0} />
       <TeamsSection teams={teams} gameId={gameId} token={token} />
+      <CatalogueSection gameId={gameId} token={token} />
       <Button
         variant="neutral"
         className="w-full"

@@ -10,6 +10,9 @@ from skorbord.schema import (
     Content,
     FirstCorrectChallenge,
     GuessChallenge,
+    ItemChallenge,
+    ItemCheck,
+    ItemFact,
     QuizChallenge,
     Round,
 )
@@ -26,7 +29,7 @@ def rnd(id_: str = "r1", *challenge_ids: str) -> Round:
 
 def test_sample_game_is_valid_and_covers_all_types() -> None:
     types = {c.type for c in CONTENT.challenges()}
-    assert types == {"guess", "first_correct", "best_by_deadline", "quiz"}
+    assert types == {"guess", "first_correct", "best_by_deadline", "quiz", "item"}
 
 
 def test_kinds() -> None:
@@ -112,6 +115,11 @@ def test_public_view_hides_answers() -> None:
                 assert alt not in _all_strings(data)
         if isinstance(c, GuessChallenge):
             assert "answer" not in data
+        if isinstance(c, QuizChallenge) and isinstance(c.answer, ItemFact):
+            assert c.answer.item_no not in _all_strings(data)
+    assert "check" not in keys
+    assert "item_no" not in keys
+    assert "max_price" not in keys
 
 
 def test_public_view_keeps_displayable_fields() -> None:
@@ -122,3 +130,29 @@ def test_public_view_keeps_displayable_fields() -> None:
     assert by_id["scavenger-tower"].rank == "highest"
     assert by_id["finale-quiz-1"].points == 5
     assert pub.rounds[2].double_points is True
+
+
+def test_item_challenge_and_fact() -> None:
+    c = ItemChallenge(id="a", prompt="p", check=ItemCheck(max_price=5))
+    assert (c.type, c.kind, c.check.in_stock) == ("item", "text", True)
+    q = QuizChallenge(id="b", prompt="p", answer=ItemFact(item_no="00263850", field="price"))
+    content = Content(title="g", rounds=(Round(id="r", title="R", minutes=5, challenges=(c, q)),))
+    assert content.item_refs() == {"00263850"}
+    # Round-trips through a dump, as the app does at startup.
+    assert Content.model_validate(content.model_dump()) == content
+    pub = content.public().rounds[0].challenges
+    assert [(x.type, x.kind) for x in pub] == [("item", "text"), ("quiz", "text")]
+
+
+@pytest.mark.parametrize("bad", ["2638", "002.638.50", "abcdefgh"])
+def test_item_fact_needs_eight_digits(bad: str) -> None:
+    with pytest.raises(ValidationError):
+        ItemFact(item_no=bad, field="price")
+
+
+def test_item_check_validation() -> None:
+    with pytest.raises(ValidationError, match="not a regex"):
+        ItemCheck(name_pattern="(")
+    with pytest.raises(ValidationError, match="min_price is above max_price"):
+        ItemCheck(min_price=10, max_price=5)
+    assert ItemCheck(min_price=5, max_price=5).max_price == 5

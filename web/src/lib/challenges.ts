@@ -38,8 +38,9 @@ export function roundStatus(game: GameView, roundId: string): RoundStatus {
   }
 }
 
-/** Only quiz challenges can be answered for now; the rest are visible stubs. */
-export const isPlayable = (challenge: PublicChallenge) => challenge.type === 'quiz'
+/** Quiz and item challenges can be answered for now; the rest are visible stubs. */
+export const isPlayable = (challenge: PublicChallenge) =>
+  challenge.type === 'quiz' || challenge.type === 'item'
 
 /** Answers can only be sent for a playable challenge in the running round. */
 export const isOpen = (game: GameView, round: PublicRound, challenge: PublicChallenge) =>

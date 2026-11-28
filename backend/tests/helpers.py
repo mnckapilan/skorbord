@@ -1,8 +1,11 @@
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from typing import Any
 
 from fastapi.testclient import TestClient
+
+from skorbord.catalogue import build
 
 START = datetime(2026, 6, 1, 12, 0, 0, tzinfo=UTC)
 
@@ -57,3 +60,117 @@ def join(client: TestClient, invite_code: str, name: str) -> dict[str, Any]:
 
 def bearer(session: dict[str, Any]) -> dict[str, str]:
     return {"Authorization": f"Bearer {session['token']}"}
+
+
+# --- IKEA catalogue fixtures ---------------------------------------------------------------
+
+BILLY = "00263850"  # single item, self-serve aisle 07 bin 00
+CANDLE = "20608733"  # Market Hall, price drop, cheap
+MALM = "29006978"  # set: no stock of its own, one package in stock with an aisle
+LAMP = "30000001"  # out of stock
+MEATBALLS = "40000002"  # no store data at all (food)
+COMBO = "50000003"  # set without stock figure; its only package (not a product) is in stock
+
+
+def _store(
+    quantity: int | None, *locs: tuple[str, str | None, str | None], in_range: bool | None = True
+) -> dict[str, Any]:
+    return {
+        "in_range": in_range,
+        "quantity": quantity,
+        "stock_level": "HIGH_IN_STOCK" if quantity else None,
+        "updated": "2026-11-28T11:00:00Z",
+        "locations": [
+            {"area": a, "division": "X", "aisle": aisle, "bin": bin_} for a, aisle, bin_ in locs
+        ],
+    }
+
+
+def catalogue_rows() -> list[dict[str, Any]]:
+    """Snapshot rows shaped like scripts/ikea/snapshot.py output."""
+    selfserve = "Self serve furniture area"
+    return [
+        {
+            "item_no": BILLY,
+            "item_type": "ART",
+            "name": "BILLY",
+            "type": "Bookcase",
+            "measure": "80x28x202 cm",
+            "design": "white",
+            "price_gbp": 55.0,
+            "previous_price_gbp": None,
+            "price_tags": [],
+            "category_path": ["Storage furniture", "Bookcases"],
+            "categories": ["st001", "10382"],
+            "rating": 4.5,
+            "rating_count": 2148,
+            "url": "https://www.ikea.com/gb/en/p/billy-bookcase-white-00263850/",
+            "store": _store(122, (selfserve, "07", "00")),
+        },
+        {
+            "item_no": CANDLE,
+            "item_type": "ART",
+            "name": "HÖKGÖK",
+            "type": "Scented candle in glass",
+            "design": "Vanilla pale beige",
+            "price_gbp": 0.5,
+            "previous_price_gbp": 1.0,
+            "price_tags": ["NEW_LOWER_PRICE"],
+            "offer_family_only": True,
+            "category_path": ["Decoration"],
+            "categories": ["de001"],
+            "store": _store(9880, ("Markethall", None, None), ("Showroom", None, None)),
+        },
+        {
+            "item_no": MALM,
+            "item_type": "SPR",
+            "name": "MALM",
+            "type": "Bed frame, high",
+            "price_gbp": 139.0,
+            "category_path": ["Beds & mattresses"],
+            "store": _store(None, in_range=False),
+            "packages": [
+                {"item_no": "80261102", "name": None, "store": _store(None, in_range=False)},
+                {
+                    "item_no": "90124534",
+                    "name": "MALM",
+                    "type": "Bed frame",
+                    "store": _store(253, (selfserve, "51", "16")),
+                },
+            ],
+        },
+        {
+            "item_no": LAMP,
+            "item_type": "ART",
+            "name": "FADO",
+            "type": "Table lamp",
+            "price_gbp": 15.0,
+            "category_path": ["Lighting"],
+            "store": _store(0, ("Markethall", None, None)),
+        },
+        {
+            "item_no": MEATBALLS,
+            "item_type": "ART",
+            "name": "HUVUDROLL",
+            "type": "Meatballs",
+            "price_gbp": 7.95,
+            "store": None,
+        },
+        {
+            "item_no": COMBO,
+            "item_type": "SPR",
+            "name": "JONAXEL",
+            "type": "Storage combination",
+            "price_gbp": None,
+            "store": None,
+            "packages": [{"item_no": "60000004", "store": _store(5, (selfserve, "10", "x2"))}],
+        },
+    ]
+
+
+CATALOGUE_META = {"date": "2026-11-28", "fetched_at": "2026-11-28T14:27:23+00:00", "store": "144"}
+
+
+def build_catalogue(path: Path) -> Path:
+    build(catalogue_rows(), CATALOGUE_META, path)
+    return path

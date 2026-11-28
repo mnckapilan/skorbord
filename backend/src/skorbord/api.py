@@ -1,21 +1,27 @@
 """HTTP API (mounted at /api)."""
 
+import secrets
 import sqlite3
+import zlib
 from collections.abc import AsyncIterator
 from itertools import cycle, islice
+from typing import Annotated
 
-from fastapi import APIRouter, HTTPException, Request, Response
+from fastapi import APIRouter, HTTPException, Query, Request, Response
 from pydantic import BaseModel
 from sse_starlette import EventSourceResponse, ServerSentEvent
 
 from skorbord import clock as rounds
 from skorbord import repo, scoring, views
-from skorbord.auth import AdminGame, Player
-from skorbord.deps import BrokerDep, ContentDep, Db, Now
+from skorbord.auth import AdminGame, Operator, Player
+from skorbord.catalogue import Catalogue, InvalidCatalogueError
+from skorbord.deps import BrokerDep, CatalogueDep, CatalogueStoreDep, ContentDep, Db, Now
 from skorbord.events import Broker
 from skorbord.models import (
     AdminTeam,
     AdminView,
+    CatalogueItem,
+    CatalogueStatus,
     Clock,
     CreatedGame,
     CreateGameBody,
@@ -45,6 +51,12 @@ PALETTE = (
     "#38d9a9",
     "#f783ac",
 )
+
+
+# Challenge types teams can answer so far (the rest are visible stubs in the app).
+PLAYABLE = ("quiz", "item")
+# Upper bound for an uploaded catalogue file, after gzip decoding (a full snapshot is ~70 MB).
+MAX_CATALOGUE_BYTES = 512 * 1024 * 1024
 
 
 class Health(BaseModel):
@@ -151,14 +163,22 @@ async def me(player: Player) -> Me:
 
 
 @router.get("/me/submissions")
-async def my_submissions(player: Player, conn: Db, content: ContentDep) -> list[MySubmission]:
+async def my_submissions(
+    player: Player, conn: Db, content: ContentDep, catalogue: CatalogueDep
+) -> list[MySubmission]:
     rows = repo.list_team_submissions(conn, player["game_id"], player["team_id"])
-    return [views.my_submission(content, r) for r in rows]
+    return [views.my_submission(content, r, catalogue) for r in rows]
 
 
 @router.post("/submissions", status_code=201)
 async def submit(
-    body: SubmitBody, player: Player, conn: Db, content: ContentDep, broker: BrokerDep, now: Now
+    body: SubmitBody,
+    player: Player,
+    conn: Db,
+    content: ContentDep,
+    catalogue: CatalogueDep,
+    broker: BrokerDep,
+    now: Now,
 ) -> MySubmission:
     challenge = content.challenge(body.challenge_id)
     if challenge is None:
@@ -168,7 +188,7 @@ async def submit(
     rnd = scoring.round_of(content, challenge.id)
     if clock.phase != "playing" or rnd is None or rnd.id != clock.round_id:
         raise _conflict("This challenge isn't open.")
-    if challenge.type != "quiz":
+    if challenge.type not in PLAYABLE:
         raise _conflict("This challenge type isn't playable yet.")
     if repo.get_team_submission(conn, game_id, team_id, challenge.id) is not None:
         raise _conflict("Your team already answered this.")
@@ -176,14 +196,16 @@ async def submit(
         conn, game_id, player["id"], team_id, challenge.id, body.answer, now
     )
     broker.publish()
-    return views.my_submission(content, row)
+    return views.my_submission(content, row, catalogue)
 
 
 @router.get("/games/{game_id}/leaderboard")
-async def get_leaderboard(game_id: str, conn: Db, content: ContentDep) -> Leaderboard:
+async def get_leaderboard(
+    game_id: str, conn: Db, content: ContentDep, catalogue: CatalogueDep
+) -> Leaderboard:
     if repo.get_game(conn, game_id) is None:
         raise _not_found("Game")
-    return views.leaderboard(conn, content, game_id)
+    return views.leaderboard(conn, content, game_id, catalogue)
 
 
 # --- admin: view and teams ---------------------------------------------------
@@ -307,3 +329,71 @@ async def extend_round(
     repo.set_state(conn, game_id, key, str(extra))
     broker.publish()
     return views.load_clock(conn, content, game_id, now)
+
+
+# --- IKEA catalogue ----------------------------------------------------------
+
+
+@router.put("/catalogue", dependencies=[Operator])
+async def upload_catalogue(
+    request: Request, store: CatalogueStoreDep, content: ContentDep, broker: BrokerDep
+) -> CatalogueStatus:
+    """Replace the catalogue with the uploaded SQLite file (raw body, optionally gzipped).
+
+    Needs the server's ADMIN_KEY: the catalogue is shared by every game.
+    """
+    gzipped = request.headers.get("content-encoding", "").lower() == "gzip"
+    inflate = zlib.decompressobj(wbits=31) if gzipped else None
+    tmp = store.path.with_name(f".upload-{secrets.token_hex(6)}.db")
+    try:
+        size = 0
+        with tmp.open("wb") as f:
+            async for chunk in request.stream():
+                data = inflate.decompress(chunk) if inflate else chunk
+                size += len(data)
+                if size > MAX_CATALOGUE_BYTES:
+                    raise HTTPException(status_code=413, detail="Catalogue file is too large.")
+                f.write(data)
+            if inflate:
+                f.write(inflate.flush())
+        catalogue = store.replace(tmp)
+    except (InvalidCatalogueError, zlib.error) as e:
+        raise HTTPException(status_code=400, detail=f"Not a catalogue file: {e}") from e
+    finally:
+        tmp.unlink(missing_ok=True)
+    broker.publish()  # item-based answers may score differently now
+    return catalogue.status(content.item_refs())
+
+
+@router.get("/games/{game_id}/catalogue")
+async def catalogue_status(
+    game: AdminGame, catalogue: CatalogueDep, content: ContentDep
+) -> CatalogueStatus:
+    refs = content.item_refs()
+    if catalogue is None:
+        return CatalogueStatus(loaded=False, missing_items=sorted(refs))
+    return catalogue.status(refs)
+
+
+def _require_catalogue(catalogue: Catalogue | None) -> Catalogue:
+    if catalogue is None:
+        raise _not_found("IKEA catalogue")
+    return catalogue
+
+
+@router.get("/games/{game_id}/catalogue/items")
+async def catalogue_search(
+    q: Annotated[str, Query(min_length=1, max_length=100)],
+    game: AdminGame,
+    catalogue: CatalogueDep,
+) -> list[CatalogueItem]:
+    """Item number (any format, e.g. 002.638.50) or words from the name, type or colour."""
+    return _require_catalogue(catalogue).search(q)
+
+
+@router.get("/games/{game_id}/catalogue/items/{item_no}")
+async def catalogue_item(item_no: str, game: AdminGame, catalogue: CatalogueDep) -> CatalogueItem:
+    item = _require_catalogue(catalogue).item(item_no)
+    if item is None:
+        raise _not_found("Item")
+    return item

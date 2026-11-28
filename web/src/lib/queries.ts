@@ -1,11 +1,13 @@
 import { queryOptions } from '@tanstack/react-query'
 import {
   fetchAdmin,
+  fetchCatalogueStatus,
   fetchGame,
   fetchJoinInfo,
   fetchLeaderboard,
   fetchMe,
   fetchMySubmissions,
+  searchCatalogue,
 } from './api'
 
 export const gameQuery = (gameId: string) =>
@@ -39,4 +41,19 @@ export const leaderboardQuery = (gameId: string) =>
   queryOptions({
     queryKey: ['leaderboard', gameId],
     queryFn: () => fetchLeaderboard(gameId),
+  })
+
+export const catalogueStatusQuery = (gameId: string, token: string) =>
+  queryOptions({
+    queryKey: ['admin', gameId, token, 'catalogue'],
+    queryFn: () => fetchCatalogueStatus(gameId, token),
+    retry: false,
+  })
+
+export const catalogueSearchQuery = (gameId: string, token: string, q: string) =>
+  queryOptions({
+    queryKey: ['admin', gameId, token, 'catalogue', 'search', q],
+    queryFn: () => searchCatalogue(gameId, token, q),
+    enabled: q !== '',
+    retry: false,
   })

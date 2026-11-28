@@ -227,3 +227,150 @@ it('forgets a token the server rejects', async () => {
   expect(await screen.findByRole('alert')).toHaveTextContent('valid admin link')
   await waitFor(() => expect(getAdminToken('g1')).toBeNull())
 })
+
+const status = (over: Record<string, unknown> = {}) => ({
+  loaded: true,
+  snapshot_date: '2026-11-28',
+  fetched_at: '2026-11-28T14:27:23+00:00',
+  store: '144',
+  products: 19200,
+  missing_items: [],
+  ...over,
+})
+const location = (
+  aisle: string | null,
+  bin: string | null,
+  area: string | null = 'Self serve',
+) => ({
+  area,
+  aisle,
+  bin,
+})
+const item = (over: Record<string, unknown> = {}) => ({
+  item_no: '00263850',
+  item_type: 'ART',
+  name: 'BILLY',
+  type: 'Bookcase',
+  measure: '80x28x202 cm',
+  design: 'white',
+  price_gbp: 55,
+  previous_price_gbp: null,
+  category: 'Storage furniture',
+  rating: 4.5,
+  rating_count: 2148,
+  url: null,
+  image: null,
+  in_range: true,
+  quantity: 122,
+  stock_level: 'HIGH_IN_STOCK',
+  locations: [location('07', '00')],
+  packages: [],
+  ...over,
+})
+
+it('catalogue: shows the snapshot and looks items up', async () => {
+  const malm = item({
+    item_no: '29006978',
+    item_type: 'SPR',
+    name: 'MALM',
+    type: 'Bed frame',
+    design: null,
+    price_gbp: null,
+    in_range: false,
+    quantity: null,
+    locations: [],
+    packages: [
+      {
+        item_no: '90124534',
+        name: 'MALM',
+        type: null,
+        quantity: 253,
+        locations: [location('51', '16')],
+      },
+      {
+        item_no: '50278726',
+        name: null,
+        type: null,
+        quantity: 1,
+        locations: [location('51', null)],
+      },
+    ],
+  })
+  const lamp = item({
+    item_no: '30000001',
+    name: 'FADO',
+    type: 'Lamp',
+    quantity: null,
+    locations: [location(null, null, 'Markethall'), location(null, null, null)],
+  })
+  const bare = item({ item_no: '40000002', name: 'X', locations: [] })
+  const calls = mockApi(
+    base({
+      'GET /api/games/g1/catalogue': () => status(),
+      'GET /api/games/g1/catalogue/items?q=billy%20malm': () => [
+        item(),
+        malm,
+        lamp,
+        bare,
+      ],
+      'GET /api/games/g1/catalogue/items?q=nothing': () => [],
+    }),
+  )
+  renderApp(<App />, '/g/g1/admin')
+  expect(
+    await screen.findByText('Snapshot 2026-11-28: 19,200 products'),
+  ).toBeInTheDocument()
+  const search = screen.getByRole('button', { name: 'Look up' })
+  expect(search).toBeDisabled()
+  await userEvent.type(screen.getByLabelText('Look up an item'), ' billy malm ')
+  await userEvent.click(search)
+  expect(
+    await screen.findByText('002.638.50 · £55.00 · 122 in stock'),
+  ).toBeInTheDocument()
+  expect(screen.getByText('Aisle 07/00')).toBeInTheDocument()
+  expect(screen.getByText('290.069.78 · No price · Not sold here')).toBeInTheDocument()
+  expect(screen.getByText('Aisle 51/16, Aisle 51')).toBeInTheDocument()
+  expect(screen.getByText('300.000.01 · £55.00 · Stock unknown')).toBeInTheDocument()
+  expect(screen.getByText('Markethall, ?')).toBeInTheDocument()
+  expect(screen.getByText('No location')).toBeInTheDocument()
+  const lookup = calls.find((c) => c.url.includes('/catalogue/items'))!
+  expect(lookup.headers.get('X-Admin-Token')).toBe('atok')
+  await userEvent.clear(screen.getByLabelText('Look up an item'))
+  await userEvent.type(screen.getByLabelText('Look up an item'), 'nothing')
+  await userEvent.click(search)
+  expect(await screen.findByText('Nothing matches “nothing”.')).toBeInTheDocument()
+})
+
+it('catalogue: explains when it is missing or out of date', async () => {
+  mockApi(
+    base({
+      'GET /api/games/g1/catalogue': () =>
+        status({
+          loaded: false,
+          snapshot_date: null,
+          products: 0,
+          missing_items: ['00263850'],
+        }),
+    }),
+  )
+  renderApp(<App />, '/g/g1/admin')
+  expect(
+    await screen.findByText('Not loaded. Answers that need it wait for you to decide.'),
+  ).toBeInTheDocument()
+  expect(screen.getByRole('status')).toHaveTextContent('00263850')
+  expect(screen.queryByLabelText('Look up an item')).not.toBeInTheDocument()
+})
+
+it('catalogue: shows lookup errors', async () => {
+  mockApi(
+    base({
+      'GET /api/games/g1/catalogue': () => status(),
+      'GET /api/games/g1/catalogue/items?q=x': () =>
+        jsonResponse({ detail: 'IKEA catalogue not found.' }, { status: 404 }),
+    }),
+  )
+  renderApp(<App />, '/g/g1/admin')
+  await userEvent.type(await screen.findByLabelText('Look up an item'), 'x')
+  await userEvent.click(screen.getByRole('button', { name: 'Look up' }))
+  expect(await screen.findByRole('alert')).toHaveTextContent('IKEA catalogue not found.')
+})

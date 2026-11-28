@@ -44,6 +44,7 @@ export function Challenge() {
   const open = isOpen(game.data, round, challenge)
   const points = pointsFor(round, challenge)
   const canAnswer = mine !== null && open && submissions.isSuccess && !answered
+  const isItem = challenge.type === 'item'
 
   const onSubmit = (e: SubmitEvent<HTMLFormElement>) => {
     e.preventDefault()
@@ -109,7 +110,7 @@ export function Challenge() {
         canAnswer && (
           <form id="answer-form" onSubmit={onSubmit} className="space-y-2">
             <label htmlFor="answer" className="text-lg font-heading">
-              Your answer
+              {isItem ? 'Item number' : 'Your answer'}
             </label>
             <Input
               id="answer"
@@ -117,9 +118,13 @@ export function Challenge() {
               maxLength={200}
               autoComplete="off"
               enterKeyHint="send"
+              inputMode={isItem ? 'decimal' : undefined}
+              placeholder={isItem ? '002.638.50' : undefined}
               onChange={(e) => setAnswer(e.target.value)}
             />
-            <p className="text-sm">Your team gets one answer.</p>
+            <p className="text-sm">
+              {isItem && "It's on the price tag. "}Your team gets one answer.
+            </p>
           </form>
         )
       )}

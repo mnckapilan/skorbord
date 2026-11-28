@@ -8,6 +8,11 @@ How to edit:
     to submit a correct answer gets `points_split[0]`, others `points_split[1]`),
     `best_by_deadline` (best submission at the deadline; `rank` "lowest"/"highest" or None
     for admin judging), `quiz` (text `answer`, plus optional `accepted` alternates).
+  * IKEA catalogue (catalogue.py): a quiz `answer` can be `ItemFact(item_no=..., field=...)`
+    (price, aisle, aisle_bin, quantity, name, type, design, measure), looked up in the loaded
+    snapshot so it follows a refresh. An `item` challenge takes an item number from the price
+    tag and checks it against `ItemCheck` (max/min price, in stock, self-serve, name regex,
+    type, category). Without a catalogue, or for unknown items, the host decides.
   * `kind` is what teams hand in: "text", "number" or "photo" (the app shows an icon).
     quiz is always text and guess always a number; first_correct and best_by_deadline default
     to "photo" (best_by_deadline can be "number", e.g. a measured height).
@@ -20,6 +25,9 @@ from skorbord.schema import (
     Content,
     FirstCorrectChallenge,
     GuessChallenge,
+    ItemChallenge,
+    ItemCheck,
+    ItemFact,
     QuizChallenge,
     Round,
 )
@@ -78,6 +86,16 @@ CONTENT = Content(
                     prompt="How many checkout lanes does the store have?",
                     answer="4",
                     accepted=("four",),
+                ),
+                ItemChallenge(
+                    id="scavenger-item-1",
+                    prompt="Find a soft toy under £5 that's in stock. Enter its item number.",
+                    check=ItemCheck(max_price=5, type_contains="soft toy"),
+                ),
+                QuizChallenge(
+                    id="scavenger-quiz-2",
+                    prompt="Which self-serve aisle holds the white BILLY bookcase?",
+                    answer=ItemFact(item_no="00263850", field="aisle"),
                 ),
             ),
         ),

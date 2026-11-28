@@ -49,6 +49,7 @@ it('derives round status from the clock', () => {
 it('only opens playable challenges of the live round', () => {
   const g = game({ phase: 'playing', round_id: 'a' })
   expect(isPlayable(ch('x'))).toBe(true)
+  expect(isPlayable(ch('x', 'item'))).toBe(true)
   expect(isPlayable(ch('x', 'guess'))).toBe(false)
   expect(isOpen(g, g.rounds[0]!, g.rounds[0]!.challenges[0]!)).toBe(true)
   expect(isOpen(g, g.rounds[0]!, g.rounds[0]!.challenges[1]!)).toBe(false)

@@ -18,6 +18,9 @@ export type MySubmission = Schemas['MySubmission']
 export type TeamScore = Schemas['TeamScore']
 export type Leaderboard = Schemas['Leaderboard']
 export type TeamAnswer = Schemas['TeamAnswer']
+export type CatalogueStatus = Schemas['CatalogueStatus']
+export type CatalogueItem = Schemas['CatalogueItem']
+export type CatalogueLocation = Schemas['CatalogueLocation']
 
 export class ApiError extends Error {
   readonly status: number
@@ -127,3 +130,11 @@ export const fetchMySubmissions = (token: string) =>
   getJSON<MySubmission[]>('/api/me/submissions', player(token))
 export const fetchLeaderboard = (gameId: string) =>
   getJSON<Leaderboard>(`${g(gameId)}/leaderboard`)
+
+export const fetchCatalogueStatus = (gameId: string, token: string) =>
+  getJSON<CatalogueStatus>(`${g(gameId)}/catalogue`, admin(token))
+export const searchCatalogue = (gameId: string, token: string, q: string) =>
+  getJSON<CatalogueItem[]>(
+    `${g(gameId)}/catalogue/items?q=${encodeURIComponent(q)}`,
+    admin(token),
+  )

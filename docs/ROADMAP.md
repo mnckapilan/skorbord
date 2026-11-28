@@ -44,10 +44,22 @@ _Last updated: 2026-11-28 (M1–M3 merged)._
 - **Board.** Ranked teams with shared ranks on ties; your team highlighted.
 - Photo and number challenges are **visible stubs** (disabled "Take photo" / number input).
 
+### IKEA catalogue (Croydon)
+- `make ikea-snapshot` pulls the whole IKEA GB catalogue (~19k items: price, size, colour,
+  category, rating) plus Croydon's stock and self-serve aisle/bin, about 13 minutes, polite and
+  resumable. `make catalogue` builds `ikea.db`; `make catalogue-upload` puts it on the server's
+  volume (`ADMIN_KEY` only). See `scripts/ikea/README.md`.
+- Quiz answers can point at an item (`ItemFact`: price, aisle, aisle/bin, stock, name...), and
+  the new `item` challenge type takes an item number from the price tag and checks it against
+  `ItemCheck` (price range, in stock, self-serve, name/type/category). Unknown items or no
+  catalogue: the host decides.
+- Host screen: which snapshot is loaded, items the content points at that it's missing, and an
+  item lookup (number or name, accents optional).
+
 ## Next
 
 ### M4: host review queue and `first_correct`
-- Host screen lists submissions; approve / reject (sets `approved` / `rejected`, which already
+- Host screen lists submissions with the catalogue lookup inline for item answers; approve / reject (sets `approved` / `rejected`, which already
   overrides the quiz auto-check in scoring).
 - `first_correct`: the earliest submission (server time) that ends up approved gets
   `points_split[0]`, other approved teams get `points_split[1]`, even if approved out of order.
@@ -81,7 +93,10 @@ _Last updated: 2026-11-28 (M1–M3 merged)._
 ## Also needed
 
 - **Real content.** Write the actual rounds and challenges in `game.py` (4–8 per round fits
-  90 minutes better than the current 2–4). Decide which are photo, number or text.
+  90 minutes better than the current 2–4). Decide which are photo, number or text. Use the IKEA
+  snapshot (`scripts/ikea/README.md`) to find facts; prefer `ItemFact` over hard-coded prices.
+- **Refresh the catalogue on game morning** (`make ikea-snapshot ARGS=--stock-only catalogue
+  catalogue-upload ...`) before the first round, never during one.
 - **Delete / archive a game.** Not possible yet; test games accumulate in production.
 - **Team screen.** Still the M1 roster view; could show your team's answers per round.
 - **Challenge screen consistency.** Cards only show teams that got it right; the challenge

@@ -295,6 +295,82 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/catalogue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Upload Catalogue
+         * @description Replace the catalogue with the uploaded SQLite file (raw body, optionally gzipped).
+         *
+         *     Needs the server's ADMIN_KEY: the catalogue is shared by every game.
+         */
+        put: operations["upload_catalogue_api_catalogue_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/games/{game_id}/catalogue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Catalogue Status */
+        get: operations["catalogue_status_api_games__game_id__catalogue_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/games/{game_id}/catalogue/items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Catalogue Search
+         * @description Item number (any format, e.g. 002.638.50) or words from the name, type or colour.
+         */
+        get: operations["catalogue_search_api_games__game_id__catalogue_items_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/games/{game_id}/catalogue/items/{item_no}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Catalogue Item */
+        get: operations["catalogue_item_api_games__game_id__catalogue_items__item_no__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -316,6 +392,91 @@ export interface components {
         AdminView: {
             /** Teams */
             teams: components["schemas"]["AdminTeam"][];
+        };
+        /** CatalogueItem */
+        CatalogueItem: {
+            /** Item No */
+            item_no: string;
+            /** Item Type */
+            item_type: string;
+            /** Name */
+            name: string | null;
+            /** Type */
+            type: string | null;
+            /** Measure */
+            measure: string | null;
+            /** Design */
+            design: string | null;
+            /** Price Gbp */
+            price_gbp: number | null;
+            /** Previous Price Gbp */
+            previous_price_gbp: number | null;
+            /** Category */
+            category: string | null;
+            /** Rating */
+            rating: number | null;
+            /** Rating Count */
+            rating_count: number | null;
+            /** Url */
+            url: string | null;
+            /** Image */
+            image: string | null;
+            /** In Range */
+            in_range: boolean | null;
+            /** Quantity */
+            quantity: number | null;
+            /** Stock Level */
+            stock_level: string | null;
+            /** Locations */
+            locations: components["schemas"]["CatalogueLocation"][];
+            /** Packages */
+            packages: components["schemas"]["CataloguePackage"][];
+        };
+        /** CatalogueLocation */
+        CatalogueLocation: {
+            /** Area */
+            area: string | null;
+            /** Aisle */
+            aisle: string | null;
+            /** Bin */
+            bin: string | null;
+        };
+        /**
+         * CataloguePackage
+         * @description One package of a set (sets have no aisle of their own; their packages do).
+         */
+        CataloguePackage: {
+            /** Item No */
+            item_no: string;
+            /** Name */
+            name: string | null;
+            /** Type */
+            type: string | null;
+            /** Quantity */
+            quantity: number | null;
+            /** Locations */
+            locations: components["schemas"]["CatalogueLocation"][];
+        };
+        /** CatalogueStatus */
+        CatalogueStatus: {
+            /** Loaded */
+            loaded: boolean;
+            /** Snapshot Date */
+            snapshot_date?: string | null;
+            /** Fetched At */
+            fetched_at?: string | null;
+            /** Store */
+            store?: string | null;
+            /**
+             * Products
+             * @default 0
+             */
+            products: number;
+            /**
+             * Missing Items
+             * @default []
+             */
+            missing_items: string[];
         };
         /** ChallengeResult */
         ChallengeResult: {
@@ -470,7 +631,7 @@ export interface components {
              * Type
              * @enum {string}
              */
-            type: "guess" | "first_correct" | "best_by_deadline" | "quiz";
+            type: "guess" | "first_correct" | "best_by_deadline" | "quiz" | "item";
             /**
              * Kind
              * @enum {string}
@@ -1188,6 +1349,139 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Clock"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    upload_catalogue_api_catalogue_put: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-admin-token"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogueStatus"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    catalogue_status_api_games__game_id__catalogue_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-admin-token"?: string | null;
+            };
+            path: {
+                game_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogueStatus"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    catalogue_search_api_games__game_id__catalogue_items_get: {
+        parameters: {
+            query: {
+                q: string;
+            };
+            header?: {
+                "x-admin-token"?: string | null;
+            };
+            path: {
+                game_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogueItem"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    catalogue_item_api_games__game_id__catalogue_items__item_no__get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-admin-token"?: string | null;
+            };
+            path: {
+                item_no: string;
+                game_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogueItem"];
                 };
             };
             /** @description Validation Error */

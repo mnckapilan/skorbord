@@ -16,6 +16,7 @@ from skorbord.models import (
     TeamView,
 )
 from skorbord.schema import Content
+from skorbord.scoring import ItemLookup
 
 
 def load_clock(conn: sqlite3.Connection, content: Content, game_id: str, now: datetime) -> Clock:
@@ -68,8 +69,8 @@ def game_view(
     )
 
 
-def my_submission(content: Content, row: sqlite3.Row) -> MySubmission:
-    result, points = scoring.submission_points(content, row)
+def my_submission(content: Content, row: sqlite3.Row, catalogue: ItemLookup | None) -> MySubmission:
+    result, points = scoring.submission_points(content, row, catalogue)
     return MySubmission(
         id=row["id"],
         challenge_id=row["challenge_id"],
@@ -82,7 +83,9 @@ def my_submission(content: Content, row: sqlite3.Row) -> MySubmission:
     )
 
 
-def leaderboard(conn: sqlite3.Connection, content: Content, game_id: str) -> Leaderboard:
+def leaderboard(
+    conn: sqlite3.Connection, content: Content, game_id: str, catalogue: ItemLookup | None
+) -> Leaderboard:
     return scoring.leaderboard(
-        content, repo.list_teams(conn, game_id), repo.list_submissions(conn, game_id)
+        content, repo.list_teams(conn, game_id), repo.list_submissions(conn, game_id), catalogue
     )

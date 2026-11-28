@@ -66,15 +66,71 @@ class BestByDeadlineChallenge(_ChallengeBase):
     rank: Literal["lowest", "highest"] | None = None  # None: admin judges
 
 
+# --- answers from the IKEA catalogue (see catalogue.py) ----------------------
+
+ItemNo = Annotated[str, Field(pattern=r"^\d{8}$")]  # e.g. "00263850" (tag shows 002.638.50)
+
+# What an `ItemFact` reads from the item. Numeric facts accept any answer containing that number
+# ("£55", "55.00", "aisle 7" all match), text facts are compared like quiz answers.
+ItemField = Literal["price", "aisle", "aisle_bin", "quantity", "name", "type", "design", "measure"]
+
+
+class ItemFact(_Frozen):
+    """An answer looked up in the loaded catalogue, so it follows the latest snapshot."""
+
+    item_no: ItemNo
+    field: ItemField
+
+
+class ItemCheck(_Frozen):
+    """Conditions an item must meet. Every condition that is set must hold."""
+
+    max_price: float | None = Field(default=None, ge=0)
+    min_price: float | None = Field(default=None, ge=0)
+    in_stock: bool | None = True  # stock at the store > 0 (None: don't care)
+    self_serve: bool | None = None  # has a self-serve aisle/bin (sets: any package has one)
+    item_type: Literal["ART", "SPR"] | None = None  # single item or set
+    name_pattern: str | None = None  # regex on the product name, case-insensitive
+    type_contains: str | None = None  # e.g. "lamp" matches "Table lamp"
+    category: str | None = None  # top-level category name, e.g. "Lighting"
+
+    @model_validator(mode="after")
+    def _valid(self) -> Self:
+        if self.name_pattern is not None:
+            try:
+                re.compile(self.name_pattern)
+            except re.error as e:
+                raise ValueError(f"name_pattern {self.name_pattern!r} is not a regex: {e}") from e
+        if (
+            self.min_price is not None
+            and self.max_price is not None
+            and self.min_price > self.max_price
+        ):
+            raise ValueError("min_price is above max_price")
+        return self
+
+
 class QuizChallenge(_ChallengeBase):
     type: Literal["quiz"] = "quiz"
     kind: Literal["text"] = "text"
-    answer: str = Field(min_length=1)
+    answer: Annotated[str, Field(min_length=1)] | ItemFact
     accepted: tuple[str, ...] = ()
 
 
+class ItemChallenge(_ChallengeBase):
+    """Teams answer with an item number; it is correct when the item passes `check`."""
+
+    type: Literal["item"] = "item"
+    kind: Literal["text"] = "text"
+    check: ItemCheck
+
+
 Challenge = Annotated[
-    GuessChallenge | FirstCorrectChallenge | BestByDeadlineChallenge | QuizChallenge,
+    GuessChallenge
+    | FirstCorrectChallenge
+    | BestByDeadlineChallenge
+    | QuizChallenge
+    | ItemChallenge,
     Field(discriminator="type"),
 ]
 
@@ -101,6 +157,14 @@ class Content(_Frozen):
 
     def challenge(self, challenge_id: str) -> Challenge | None:
         return next((c for c in self.challenges() if c.id == challenge_id), None)
+
+    def item_refs(self) -> set[str]:
+        """Catalogue item numbers the content's answers point at."""
+        return {
+            c.answer.item_no
+            for c in self.challenges()
+            if isinstance(c, QuizChallenge) and isinstance(c.answer, ItemFact)
+        }
 
     def public(self) -> "PublicContent":
         return PublicContent(
@@ -131,7 +195,7 @@ def _unique(values: list[str], what: str) -> None:
 
 class PublicChallenge(_Frozen):
     id: str
-    type: Literal["guess", "first_correct", "best_by_deadline", "quiz"]
+    type: Literal["guess", "first_correct", "best_by_deadline", "quiz", "item"]
     kind: Kind
     prompt: str
     points: int | None = None

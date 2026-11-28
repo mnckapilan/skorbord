@@ -28,6 +28,12 @@ Progress and what's next: `docs/ROADMAP.md` (update it when a milestone lands).
    admin token (`X-Admin-Token`); `ADMIN_KEY` is also accepted as admin for any game (recovery).
 7. **One process, one disk.** Single uvicorn worker (the SSE broker is in-memory), SQLite plus
    photos on one Railway volume at `/data`. Never add replicas or workers.
+8. **The IKEA catalogue is a separate, read-only DB** (`/data/catalogue/ikea.db`, `catalogue.py`),
+   never tables in the game DB. It's reference data: built offline from a snapshot
+   (`make ikea-snapshot catalogue`), uploaded with `make catalogue-upload` (needs `ADMIN_KEY`), and
+   replaced in one step. It has its own format version instead of migrations. Content points at items
+   by number (`ItemFact`, `ItemChallenge`), so answers follow the loaded snapshot; don't upload a
+   new one mid-game. Catalogue lookups are host-only; they never go on public endpoints.
 
 ## Layout
 
@@ -35,10 +41,12 @@ Progress and what's next: `docs/ROADMAP.md` (update it when a milestone lands).
 backend/src/skorbord/   app.py (factory + lifespan), api.py (/api routes), models.py (API models),
                         schema.py (content models), game.py (content), db.py (sqlite +
                         migrations), repo.py (SQL), views.py (row -> model), clock.py (round
-                        clock), auth.py, deps.py, events.py (SSE broker), settings.py (env)
+                        clock), scoring.py, catalogue.py (IKEA catalogue DB), auth.py, deps.py,
+                        events.py (SSE broker), settings.py (env)
 backend/tests/          pytest; fixtures in conftest.py (tmp DATA_DIR, TestClient)
 web/src/                routes/ (screens), components/ (app components), components/ui/
                         (vendored shadcn + neobrutalism), lib/ (api, live updates, queries)
+scripts/ikea/           IKEA catalogue snapshot tool (+ README with jq recipes)
 .railway/railway.ts     Railway infrastructure as code
 .github/workflows/ci.yml  CI + deploy
 ```
@@ -56,6 +64,8 @@ Run everything through `make` from the repo root (`make help` lists them all):
 - `make api-types`: regenerate `web/src/lib/api-types.ts` after changing any API/Pydantic model
   (CI fails if it's stale). Never hand-edit that file.
 - `make reset-data`: wipe the local dev DB and photos
+- `make ikea-snapshot` / `make catalogue` / `make catalogue-upload CATALOGUE_URL=...`: pull IKEA
+  data, build `ikea.db`, upload it (see `scripts/ikea/README.md`)
 
 Paseo users: `paseo.json` defines `api` and `web` services with per-worktree ports.
 
