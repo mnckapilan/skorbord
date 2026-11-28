@@ -136,7 +136,11 @@ MIGRATIONS: list[str] = [
 
 
 def connect(path: Path | str) -> sqlite3.Connection:
-    """Open a connection with WAL, foreign keys and Row factory."""
+    """Open a connection with WAL, foreign keys and Row factory.
+
+    The app shares one connection, used only from the event loop thread (async endpoints and
+    dependencies). `check_same_thread=False` is for tests that read it from their own thread.
+    """
     conn = sqlite3.connect(path, isolation_level=None, check_same_thread=False)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA journal_mode = WAL")

@@ -1,4 +1,9 @@
-"""Auth dependencies: player bearer token, per-game admin token or the global ADMIN_KEY."""
+"""Auth dependencies: player bearer token, per-game admin token or the global ADMIN_KEY.
+
+The ones that read the DB are `async` so they run on the event loop with everything else that
+uses the shared connection; a sync dependency would run in the thread pool (see
+tests/test_db_threading.py).
+"""
 
 import secrets
 import sqlite3
@@ -10,7 +15,9 @@ from skorbord import repo
 from skorbord.deps import Db, SettingsDep
 
 
-def current_player(conn: Db, authorization: Annotated[str | None, Header()] = None) -> sqlite3.Row:
+async def current_player(
+    conn: Db, authorization: Annotated[str | None, Header()] = None
+) -> sqlite3.Row:
     scheme, _, token = (authorization or "").partition(" ")
     player = repo.get_player_by_token(conn, token) if scheme.lower() == "bearer" else None
     if player is None:
@@ -22,7 +29,7 @@ def current_player(conn: Db, authorization: Annotated[str | None, Header()] = No
     return player
 
 
-def admin_game(
+async def admin_game(
     game_id: str,
     conn: Db,
     settings: SettingsDep,

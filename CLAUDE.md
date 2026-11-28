@@ -109,6 +109,11 @@ Paseo users: `paseo.json` defines `api` and `web` services with per-worktree por
 
 ## Gotchas
 
+- **One SQLite connection, one thread.** The app shares a single connection, so everything
+  that touches it must run on the event loop: endpoints and dependencies that take `Db` are
+  `async def`. A sync `def` runs in FastAPI's thread pool and corrupts results under load
+  (rows from another query, "Game not found"). `tests/test_db_threading.py` enforces it.
+
 - **TypeScript is pinned to 6.x.** typescript-eslint and openapi-typescript break on TS 7, and
   Dependabot is told to skip that major version.
 - **PWA:** the service worker precaches the app shell only. Never runtime-cache `/api` or
