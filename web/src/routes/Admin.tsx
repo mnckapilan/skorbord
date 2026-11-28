@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useEffect } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { CatalogueSection } from '@/components/admin/CatalogueSection'
+import { DeleteGameButton } from '@/components/admin/DeleteGameButton'
 import { ClockSection } from '@/components/admin/ClockSection'
 import { JudgingSection } from '@/components/admin/JudgingSection'
 import { PointsSection } from '@/components/admin/PointsSection'
@@ -70,6 +71,7 @@ export function Admin() {
       >
         Copy admin link
       </Button>
+      <DeleteGameButton gameId={gameId} token={token} />
     </Screen>
   )
 }

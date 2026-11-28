@@ -66,7 +66,12 @@ export interface paths {
         get: operations["get_game_api_games__game_id__get"];
         put?: never;
         post?: never;
-        delete?: never;
+        /**
+         * Delete Game
+         * @description Delete the game for good: teams, players, answers, verdicts, hints, adjustments and
+         *     photos. The game's host (or the ADMIN_KEY) only.
+         */
+        delete: operations["delete_game_api_games__game_id__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1300,6 +1305,37 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["GameView"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_game_api_games__game_id__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-admin-token"?: string | null;
+            };
+            path: {
+                game_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

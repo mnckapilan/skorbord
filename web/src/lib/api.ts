@@ -178,6 +178,7 @@ export const rotateInvite = (gameId: string, token: string, teamId: string) =>
   )
 export const kickPlayer = (gameId: string, token: string, playerId: string) =>
   del(`${g(gameId)}/players/${playerId}`, admin(token))
+export const deleteGame = (gameId: string, token: string) => del(g(gameId), admin(token))
 export const startNextRound = (gameId: string, token: string) =>
   postJSON<Clock>(`${g(gameId)}/rounds/next`, undefined, admin(token))
 export const endRound = (gameId: string, token: string) =>

@@ -774,3 +774,36 @@ it('points: submitting without a team or reason does nothing', async () => {
   fireEvent.submit(within(section).getByLabelText('Reason').closest('form')!)
   expect(post(calls, '/api/games/g1/adjustments')).toBeUndefined()
 })
+
+it('deletes the game after confirming, forgets its admin link and goes home', async () => {
+  const confirm = vi
+    .spyOn(window, 'confirm')
+    .mockReturnValueOnce(false)
+    .mockReturnValue(true)
+  const calls = mockApi(
+    base({ 'DELETE /api/games/g1': () => new Response(null, { status: 204 }) }),
+  )
+  renderApp(<App />, '/g/g1/admin')
+  const button = await screen.findByRole('button', { name: 'Delete game' })
+  await userEvent.click(button)
+  expect(calls.some((c) => c.method === 'DELETE')).toBe(false)
+  await userEvent.click(button)
+  expect(await screen.findByText('Game deleted')).toBeInTheDocument()
+  expect(confirm).toHaveBeenCalledTimes(2)
+  expect(calls.some((c) => c.method === 'DELETE' && c.url === '/api/games/g1')).toBe(true)
+  expect(getAdminToken('g1')).toBeNull()
+  expect(await screen.findByRole('link', { name: 'Create a game' })).toBeInTheDocument()
+})
+
+it('toasts when deleting the game fails', async () => {
+  vi.spyOn(window, 'confirm').mockReturnValue(true)
+  mockApi(
+    base({
+      'DELETE /api/games/g1': () => jsonResponse({ detail: 'Nope.' }, { status: 500 }),
+    }),
+  )
+  renderApp(<App />, '/g/g1/admin')
+  await userEvent.click(await screen.findByRole('button', { name: 'Delete game' }))
+  expect(await screen.findByText('Nope.')).toBeInTheDocument()
+  expect(getAdminToken('g1')).toBe('atok')
+})
