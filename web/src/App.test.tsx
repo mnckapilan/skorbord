@@ -82,14 +82,19 @@ it('create flow: posts the title, stores the admin token, opens admin', async ()
   expect(getAdminToken('g1')).toBe('atok')
 })
 
-it('create flow sends a null title when left empty and shows errors', async () => {
+it('create flow needs a title and shows errors', async () => {
   const calls = mockApi({
     'POST /api/games': () => jsonResponse({ detail: 'Boom.' }, { status: 500 }),
   })
   renderApp(<App />, '/new')
-  await userEvent.click(screen.getByRole('button', { name: 'Create game' }))
+  const create = screen.getByRole('button', { name: 'Create game' })
+  expect(create).toBeDisabled()
+  await userEvent.type(screen.getByLabelText('Game title'), '   ')
+  expect(create).toBeDisabled()
+  await userEvent.type(screen.getByLabelText('Game title'), 'Quiz')
+  await userEvent.click(create)
   expect(await screen.findByRole('alert')).toHaveTextContent('Boom.')
-  expect(calls[0]!.body).toEqual({ title: null })
+  expect(calls[0]!.body).toEqual({ title: 'Quiz' })
 })
 
 it('join flow: stores the session and lands on the game', async () => {
@@ -137,10 +142,35 @@ it('join flow shows the 409 name-taken detail', async () => {
   expect(getSession()).toBeNull()
 })
 
-it('join with a dead link shows the 404 detail', async () => {
+it('join with a dead link says the code is not recognised', async () => {
   mockApi({})
   renderApp(<App />, '/join/nope')
-  expect(await screen.findByRole('alert')).toHaveTextContent('Not found.')
+  expect(await screen.findByRole('alert')).toHaveTextContent("can't find a team")
+  expect(screen.getByRole('heading', { name: 'Code not recognised' })).toBeInTheDocument()
+  expect(screen.getByRole('link', { name: 'Type the code' })).toHaveAttribute(
+    'href',
+    '/join',
+  )
+})
+
+it('join with a link that fails to load says so', async () => {
+  mockApi({ 'GET /api/join/abc': () => new Response('x', { status: 503 }) })
+  renderApp(<App />, '/join/abc')
+  expect(await screen.findByRole('heading', { name: 'Link problem' })).toBeInTheDocument()
+})
+
+it('join with a code: an unknown code is explained on the spot', async () => {
+  mockApi({})
+  renderApp(<App />, '/join')
+  const input = screen.getByLabelText('Team code')
+  await userEvent.type(input, 'typo')
+  await userEvent.click(screen.getByRole('button', { name: 'Find my team' }))
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    "can't find a team with that code",
+  )
+  expect(input).toHaveAttribute('aria-invalid', 'true')
+  await userEvent.type(input, 'x')
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument()
 })
 
 it('join offers to continue when already in that game', async () => {

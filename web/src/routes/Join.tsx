@@ -2,13 +2,14 @@ import { useMutation, useQuery } from '@tanstack/react-query'
 import { m, useReducedMotion } from 'motion/react'
 import { useState, type SubmitEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { ErrorScreen } from '@/components/ErrorScreen'
+import { BackHome } from '@/components/BackHome'
 import { Screen } from '@/components/Screen'
 import { StickyBar } from '@/components/StickyBar'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { joinGame } from '@/lib/api'
+import { isNotFound, joinErrorMessage } from '@/lib/invite'
 import { joinInfoQuery } from '@/lib/queries'
 import { useRequestIds } from '@/lib/requestId'
 import { getSession, setSession } from '@/lib/session'
@@ -45,7 +46,17 @@ export function Join() {
 
   if (info.isPending) return <Screen title="Loading…" />
   if (info.error) {
-    return <ErrorScreen title="Link problem" message={info.error.message} />
+    return (
+      <Screen
+        title={isNotFound(info.error) ? 'Code not recognised' : 'Link problem'}
+        aside={<BackHome />}
+      >
+        <p role="alert">{joinErrorMessage(info.error)}</p>
+        <Link to="/join" className={buttonVariants({ size: 'xl', className: 'w-full' })}>
+          Type the code
+        </Link>
+      </Screen>
+    )
   }
 
   const { game_id, game_title, team } = info.data

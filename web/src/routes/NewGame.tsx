@@ -14,7 +14,7 @@ export function NewGame() {
   const navigate = useNavigate()
   const [title, setTitle] = useState('')
   const create = useMutation({
-    mutationFn: () => createGame(title.trim() || null),
+    mutationFn: () => createGame(title.trim()),
     onSuccess: ({ game_id, admin_token }) => {
       setAdminToken(game_id, admin_token)
       void navigate(`/g/${game_id}/admin`)
@@ -42,7 +42,8 @@ export function NewGame() {
           id="title"
           value={title}
           maxLength={60}
-          placeholder="Leave empty for the default title"
+          placeholder="e.g. Friday at IKEA Wembley"
+          required
           onChange={(e) => setTitle(e.target.value)}
         />
       </form>
@@ -53,7 +54,7 @@ export function NewGame() {
           form="new-game"
           size="xl"
           className="w-full"
-          disabled={create.isPending}
+          disabled={create.isPending || title.trim() === ''}
         >
           Create game
         </Button>
