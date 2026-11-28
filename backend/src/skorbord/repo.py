@@ -171,3 +171,57 @@ def count_player_submissions(conn: sqlite3.Connection, player_id: str) -> int:
         "SELECT count(*) FROM submissions WHERE player_id = ?", (player_id,)
     ).fetchone()[0]
     return count
+
+
+# --- submissions -------------------------------------------------------------
+
+_SUBMISSION_WITH_NAME = (
+    "SELECT s.*, p.name AS player_name FROM submissions s JOIN players p ON p.id = s.player_id"
+)
+
+
+def insert_submission(
+    conn: sqlite3.Connection,
+    game_id: str,
+    player_id: str,
+    team_id: str,
+    challenge_id: str,
+    answer: str,
+    now: datetime,
+) -> sqlite3.Row:
+    submission_id = new_id()
+    conn.execute(
+        "INSERT INTO submissions (id, game_id, player_id, team_id, challenge_id, answer,"
+        " status, created_at) VALUES (?,?,?,?,?,?,'pending',?)",
+        (submission_id, game_id, player_id, team_id, challenge_id, answer, to_iso(now)),
+    )
+    row: sqlite3.Row = conn.execute(
+        f"{_SUBMISSION_WITH_NAME} WHERE s.id = ?", (submission_id,)
+    ).fetchone()
+    return row
+
+
+def get_team_submission(
+    conn: sqlite3.Connection, game_id: str, team_id: str, challenge_id: str
+) -> sqlite3.Row | None:
+    row: sqlite3.Row | None = conn.execute(
+        "SELECT * FROM submissions WHERE game_id = ? AND team_id = ? AND challenge_id = ?",
+        (game_id, team_id, challenge_id),
+    ).fetchone()
+    return row
+
+
+def list_submissions(conn: sqlite3.Connection, game_id: str) -> list[sqlite3.Row]:
+    return conn.execute(
+        "SELECT * FROM submissions WHERE game_id = ? ORDER BY created_at, rowid", (game_id,)
+    ).fetchall()
+
+
+def list_team_submissions(
+    conn: sqlite3.Connection, game_id: str, team_id: str
+) -> list[sqlite3.Row]:
+    return conn.execute(
+        f"{_SUBMISSION_WITH_NAME} WHERE s.game_id = ? AND s.team_id = ?"
+        " ORDER BY s.created_at, s.rowid",
+        (game_id, team_id),
+    ).fetchall()
