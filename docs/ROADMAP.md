@@ -157,6 +157,20 @@ and multi-photo answers are built._
   `GET /api/me/hints`); costs the team points once, shown on the board.
 - Still to do: **live-test** the multi-photo prompt and the KIVIK / Z / long-name tag reads in store.
 
+### Live connection: reconnect and catch-up
+- `lib/live.ts` owns the SSE connection: on any error it closes and retries with exponential
+  backoff and full jitter (1s up to 30s). A watchdog drops a socket that goes quiet: no `hello`
+  within 10s of connecting, or nothing for 40s once connected. The server sends a named `ping`
+  every 15s so the client can see it; SSE comments never reach JavaScript.
+- Catch-up is a full resync: every `hello` (each connect, the first one included) refetches all
+  queries, so there's nothing to replay and no `Last-Event-ID`.
+- Offline: no retries; reconnects as soon as `online` fires. In the background: closes, then
+  reconnects and resyncs when the screen is visible again.
+- Players see a strip under the top bar: "Reconnecting…" once a drop lasts over 3s (so deploys
+  and blips don't flash), "You're offline" right away. Only in game screens.
+- Still to do: **test on a real phone**: airplane mode, Wi-Fi ↔ 4G, locked screen, a deploy
+  mid-game.
+
 ## Next
 
 ### Number answers: `guess` and `best_by_deadline`
@@ -171,7 +185,7 @@ and multi-photo answers are built._
 - End-of-game screen: final standings, per-round breakdown, the photo gallery.
 
 ### Game-day hardening
-- PWA install, SSE reconnect + catch-up, clear offline and upload errors.
+- PWA install, clear offline and upload errors.
 - Host point adjustment for mistakes.
 - Rehearsal: a seed script with 12 fake players running a full game.
 - Back up `/data` before the event.

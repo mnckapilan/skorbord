@@ -105,6 +105,11 @@ async def health() -> Health:
     return Health()
 
 
+def _ping() -> ServerSentEvent:
+    """A named keepalive: SSE comments never reach JavaScript, and the client watchdog needs it."""
+    return ServerSentEvent(event="ping", data="ping")
+
+
 @router.get("/events", response_class=EventSourceResponse, response_model=None)
 async def events(request: Request) -> EventSourceResponse:
     broker: Broker = request.app.state.broker
@@ -119,7 +124,7 @@ async def events(request: Request) -> EventSourceResponse:
         finally:
             broker.unsubscribe(queue)
 
-    return EventSourceResponse(stream(), ping=15)
+    return EventSourceResponse(stream(), ping=15, ping_message_factory=_ping)
 
 
 # --- public ------------------------------------------------------------------
