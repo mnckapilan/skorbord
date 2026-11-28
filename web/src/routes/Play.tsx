@@ -1,43 +1,30 @@
 import { useQuery } from '@tanstack/react-query'
+import { useParams } from 'react-router-dom'
+import { ErrorScreen } from '@/components/ErrorScreen'
+import { RoundList } from '@/components/RoundList'
 import { Screen } from '@/components/Screen'
-import { Badge } from '@/components/ui/badge'
-import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { StatusCard } from '@/components/StatusCard'
 import { gameQuery } from '@/lib/queries'
 
 export function Play() {
-  const { data, error, isPending, refetch } = useQuery(gameQuery)
+  const { gameId = '' } = useParams()
+  const { data, error, isPending, refetch } = useQuery(gameQuery(gameId))
 
   if (isPending) return <Screen title="Loading…" />
-
   if (error) {
     return (
-      <Screen title="Couldn't load the game">
-        <p role="alert">{error.message}</p>
-        <Button size="xl" className="w-full" onClick={() => void refetch()}>
-          Try again
-        </Button>
-      </Screen>
+      <ErrorScreen
+        title="Couldn't load the game"
+        message={error.message}
+        onRetry={() => void refetch()}
+      />
     )
   }
 
   return (
     <Screen title={data.title}>
-      <ul className="space-y-4">
-        {data.rounds.map((round) => (
-          <li key={round.id}>
-            <Card>
-              <CardHeader>
-                <CardTitle>{round.title}</CardTitle>
-              </CardHeader>
-              <CardContent className="flex flex-wrap gap-2">
-                <Badge variant="neutral">{round.minutes} min</Badge>
-                {round.double_points && <Badge>Double points</Badge>}
-              </CardContent>
-            </Card>
-          </li>
-        ))}
-      </ul>
+      <StatusCard game={data} />
+      <RoundList rounds={data.rounds} currentId={data.clock.round_id} />
     </Screen>
   )
 }

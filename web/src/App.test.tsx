@@ -1,47 +1,231 @@
-import { screen } from '@testing-library/react'
+import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import App from './App'
-import { jsonResponse, renderApp } from '@/test/utils'
+import { setAdminToken, setSession, getSession, getAdminToken } from '@/lib/session'
+import { gameView, jsonResponse, mockApi, renderApp } from '@/test/utils'
 
-const game = {
-  title: 'Store Showdown',
-  teams: [{ id: 't1', name: 'Red', color: '#f00' }],
-  rounds: [
-    { id: 'r1', title: 'Warm-up', minutes: 10, double_points: true, challenges: [] },
-  ],
-}
-
-beforeEach(() => {
-  vi.spyOn(globalThis, 'fetch').mockResolvedValue(jsonResponse(game))
-})
+beforeEach(() => localStorage.clear())
 afterEach(() => vi.restoreAllMocks())
 
-it('renders the tab bar', () => {
+const session = { token: 'ptok', gameId: 'g1', playerId: 'p1', teamId: 't1' }
+
+it('Home explains joining and offers to create a game', () => {
   renderApp(<App />)
-  const nav = screen.getByRole('navigation', { name: 'Main' })
-  expect(nav).toHaveTextContent('Play')
-  expect(screen.getByRole('link', { name: 'Board' })).toHaveAttribute('href', '/board')
-  expect(screen.getByRole('link', { name: 'Team' })).toHaveAttribute('href', '/team')
+  expect(screen.getByText(/join link/i)).toBeInTheDocument()
+  expect(screen.getByRole('link', { name: 'Create a game' })).toHaveAttribute(
+    'href',
+    '/new',
+  )
+  expect(screen.queryByRole('navigation', { name: 'Main' })).not.toBeInTheDocument()
 })
 
-it('Play screen shows game title and rounds from /api/game', async () => {
+it('Home redirects to the game when a session exists', async () => {
+  setSession(session)
+  mockApi({ 'GET /api/games/g1': () => gameView() })
   renderApp(<App />)
   expect(
     await screen.findByRole('heading', { name: 'Store Showdown' }),
   ).toBeInTheDocument()
-  expect(screen.getByText('Warm-up')).toBeInTheDocument()
+})
+
+it('Home lists games you admin', async () => {
+  setAdminToken('g1', 'atok')
+  mockApi({ 'GET /api/games/g1': () => gameView() })
+  renderApp(<App />)
+  expect(await screen.findByRole('link', { name: 'Store Showdown' })).toHaveAttribute(
+    'href',
+    '/g/g1/admin',
+  )
+})
+
+it('create flow: posts the title, stores the admin token, opens admin', async () => {
+  const calls = mockApi({
+    'POST /api/games': () => ({ game_id: 'g1', admin_token: 'atok' }),
+    'GET /api/games/g1': () => gameView(),
+    'GET /api/games/g1/admin': () => ({ teams: [] }),
+  })
+  renderApp(<App />, '/new')
+  await userEvent.type(screen.getByLabelText('Game title'), '  My Game ')
+  await userEvent.click(screen.getByRole('button', { name: 'Create game' }))
+  expect(await screen.findByRole('heading', { name: 'Admin' })).toBeInTheDocument()
+  expect(calls.find((c) => c.method === 'POST')!.body).toEqual({ title: 'My Game' })
+  expect(getAdminToken('g1')).toBe('atok')
+})
+
+it('create flow sends a null title when left empty and shows errors', async () => {
+  const calls = mockApi({
+    'POST /api/games': () => jsonResponse({ detail: 'Boom.' }, { status: 500 }),
+  })
+  renderApp(<App />, '/new')
+  await userEvent.click(screen.getByRole('button', { name: 'Create game' }))
+  expect(await screen.findByRole('alert')).toHaveTextContent('Boom.')
+  expect(calls[0]!.body).toEqual({ title: null })
+})
+
+const joinInfo = {
+  game_id: 'g1',
+  game_title: 'Store Showdown',
+  team: { id: 't1', name: 'Red', color: '#ff0000' },
+  phase: 'lobby',
+}
+
+it('join flow: stores the session and lands on the game', async () => {
+  const calls = mockApi({
+    'GET /api/join/abc': () => joinInfo,
+    'POST /api/join/abc': () => ({
+      token: 'ptok',
+      player_id: 'p1',
+      game_id: 'g1',
+      team_id: 't1',
+    }),
+    'GET /api/games/g1': () => gameView(),
+  })
+  renderApp(<App />, '/join/abc')
+  expect(await screen.findByText('Red in Store Showdown')).toBeInTheDocument()
+  const join = screen.getByRole('button', { name: 'Join' })
+  expect(join).toBeDisabled()
+  await userEvent.type(screen.getByLabelText('Your name'), ' Ann ')
+  await userEvent.click(join)
+  expect(
+    await screen.findByRole('heading', { name: 'Store Showdown' }),
+  ).toBeInTheDocument()
+  expect(calls.find((c) => c.method === 'POST')!.body).toEqual({ name: 'Ann' })
+  expect(getSession()).toEqual(session)
+})
+
+it('join flow shows the 409 name-taken detail', async () => {
+  mockApi({
+    'GET /api/join/abc': () => joinInfo,
+    'POST /api/join/abc': () =>
+      jsonResponse(
+        { detail: 'That name is already taken in this game. Pick another.' },
+        { status: 409 },
+      ),
+  })
+  renderApp(<App />, '/join/abc')
+  await userEvent.type(await screen.findByLabelText('Your name'), 'Ann')
+  await userEvent.click(screen.getByRole('button', { name: 'Join' }))
+  expect(await screen.findByRole('alert')).toHaveTextContent('already taken')
+  expect(getSession()).toBeNull()
+})
+
+it('join with a dead link shows the 404 detail', async () => {
+  mockApi({})
+  renderApp(<App />, '/join/nope')
+  expect(await screen.findByRole('alert')).toHaveTextContent('Not found.')
+})
+
+it('join offers to continue when already in that game', async () => {
+  setSession(session)
+  mockApi({ 'GET /api/join/abc': () => joinInfo })
+  renderApp(<App />, '/join/abc')
+  expect(await screen.findByRole('link', { name: 'Continue' })).toHaveAttribute(
+    'href',
+    '/g/g1',
+  )
+  expect(screen.queryByLabelText('Your name')).not.toBeInTheDocument()
+})
+
+it('Play shows phases', async () => {
+  mockApi({ 'GET /api/games/g1': () => gameView() })
+  renderApp(<App />, '/g/g1')
+  expect(await screen.findByText('Waiting for the host to start')).toBeInTheDocument()
   expect(screen.getByText('Double points')).toBeInTheDocument()
 })
 
-it('Play screen shows an error state', async () => {
-  vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('x', { status: 503 }))
-  renderApp(<App />)
+it('Play shows break and error states', async () => {
+  const clock = {
+    phase: 'break',
+    round_id: 'r1',
+    round_started_at: null,
+    deadline: null,
+    next_round_id: 'r2',
+    server_now: '2026-01-01T12:00:00Z',
+  }
+  mockApi({ 'GET /api/games/g1': () => gameView({ clock }) })
+  renderApp(<App />, '/g/g1')
+  expect(await screen.findByText('Next up: Finale')).toBeInTheDocument()
+})
+
+it('Play shows an error state', async () => {
+  mockApi({ 'GET /api/games/g1': () => new Response('x', { status: 503 }) })
+  renderApp(<App />, '/g/g1')
   expect(await screen.findByRole('alert')).toHaveTextContent('503')
 })
 
-it('navigates between tabs', async () => {
-  renderApp(<App />)
-  await userEvent.click(screen.getByRole('link', { name: 'Board' }))
-  expect(screen.getByRole('heading', { name: 'Board' })).toBeInTheDocument()
+it('Board lists teams and Team shows your roster', async () => {
+  setSession(session)
+  mockApi({
+    'GET /api/games/g1': () => gameView(),
+    'GET /api/me': () => ({ player_id: 'p1', name: 'Ann', game_id: 'g1', team_id: 't1' }),
+  })
+  renderApp(<App />, '/g/g1/board')
+  expect(await screen.findByText('1 player')).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('link', { name: 'Team' }))
+  expect(await screen.findByText('Playing as Ann')).toBeInTheDocument()
+  await waitFor(() =>
+    expect(screen.getByRole('heading', { name: 'Red' })).toBeInTheDocument(),
+  )
+})
+
+it('Team without a session explains how to join', () => {
+  mockApi({ 'GET /api/games/g1': () => gameView() })
+  renderApp(<App />, '/g/g1/team')
+  expect(screen.getByText(/join link/i)).toBeInTheDocument()
+})
+
+it('Team clears the session when the server no longer knows you', async () => {
+  setSession(session)
+  mockApi({
+    'GET /api/games/g1': () => gameView(),
+    'GET /api/me': () => jsonResponse({ detail: 'Invalid token.' }, { status: 401 }),
+  })
+  renderApp(<App />, '/g/g1/team')
+  expect(await screen.findByRole('alert')).toHaveTextContent('removed')
+  expect(getSession()).toBeNull()
+})
+
+// TabBar visibility rules
+
+const nav = () => screen.queryByRole('navigation', { name: 'Main' })
+const tabNames = () => Array.from(nav()!.querySelectorAll('a')).map((a) => a.textContent)
+
+it('TabBar is hidden outside /g/:gameId', () => {
+  mockApi({})
+  renderApp(<App />, '/new')
+  expect(nav()).not.toBeInTheDocument()
+})
+
+it('TabBar shows only Play and Board to a visitor', async () => {
+  mockApi({ 'GET /api/games/g1': () => gameView() })
+  renderApp(<App />, '/g/g1')
+  await screen.findByRole('heading', { name: 'Store Showdown' })
+  expect(tabNames()).toEqual(['Play', 'Board'])
+  expect(screen.getByRole('link', { name: 'Board' })).toHaveAttribute(
+    'href',
+    '/g/g1/board',
+  )
+})
+
+it('TabBar adds Team for players of this game only', async () => {
+  setSession({ ...session, gameId: 'other' })
+  mockApi({ 'GET /api/games/g1': () => gameView() })
+  const { unmount } = renderApp(<App />, '/g/g1')
+  await screen.findByRole('heading', { name: 'Store Showdown' })
+  expect(tabNames()).toEqual(['Play', 'Board'])
+  unmount()
+
+  setSession(session)
+  renderApp(<App />, '/g/g1')
+  await screen.findByRole('heading', { name: 'Store Showdown' })
+  expect(tabNames()).toEqual(['Play', 'Team', 'Board'])
+})
+
+it('TabBar adds Admin when you hold this game admin token', async () => {
+  setAdminToken('g1', 'atok')
+  mockApi({ 'GET /api/games/g1': () => gameView() })
+  renderApp(<App />, '/g/g1')
+  await screen.findByRole('heading', { name: 'Store Showdown' })
+  expect(tabNames()).toEqual(['Play', 'Board', 'Admin'])
 })
