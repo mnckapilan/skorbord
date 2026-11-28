@@ -10,7 +10,7 @@ import { Input } from '@/components/ui/input'
 import { inviteCode, joinErrorMessage } from '@/lib/invite'
 import { joinInfoQuery } from '@/lib/queries'
 
-/** Join with a code: for when the link didn't make it to your phone, only the code did. */
+/** Join with the game's code (or paste its link). */
 export function JoinCode() {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
@@ -31,23 +31,23 @@ export function JoinCode() {
     <Screen title="Join a game" aside={<BackHome />}>
       <Card className="-rotate-1 bg-brand text-brand-foreground">
         <CardContent className="space-y-1">
-          <p className="text-lg font-heading">Your host has a code for each team.</p>
-          <p>Type it in, or paste the whole join link. Next you pick your name.</p>
+          <p className="text-lg font-heading">Your host has the game code.</p>
+          <p>Type it in, or paste the join link. Then you pick your name and a team.</p>
         </CardContent>
       </Card>
       <form id="join-code" onSubmit={submit} className="space-y-2">
         <label htmlFor="code" className="text-lg font-heading">
-          Team code
+          Game code
         </label>
         <Input
           id="code"
           value={text}
-          autoCapitalize="off"
+          autoCapitalize="characters"
           autoCorrect="off"
           autoComplete="off"
           spellCheck={false}
           enterKeyHint="go"
-          placeholder="e.g. h3Kx9_Pq2mZa"
+          placeholder="e.g. K7QHPX"
           aria-invalid={find.isError}
           aria-describedby={find.isError ? 'code-error' : undefined}
           className="h-16 text-center font-mono text-2xl tracking-widest aria-invalid:border-urgent"
@@ -74,7 +74,7 @@ export function JoinCode() {
           className="w-full"
           disabled={!code || find.isPending}
         >
-          Find my team
+          Find the game
         </Button>
       </StickyBar>
     </Screen>

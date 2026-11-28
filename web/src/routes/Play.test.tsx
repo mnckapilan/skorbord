@@ -4,7 +4,7 @@ import App from '@/App'
 import { setSession } from '@/lib/session'
 import { gameView, mockApi, renderApp } from '@/test/utils'
 
-const session = { token: 'ptok', gameId: 'g1', playerId: 'p1', teamId: 't1' }
+const session = { token: 'ptok', gameId: 'g1', playerId: 'p1' }
 const quiz = (id: string) => ({ id, type: 'quiz', kind: 'text', prompt: `Q ${id}` })
 const rounds = [
   {
@@ -24,7 +24,7 @@ const rounds = [
   { id: 'r3', title: 'Bonus', minutes: 5, double_points: true, challenges: [] },
 ]
 const teams = [
-  { id: 't1', name: 'Red', color: '#f00', players: [] },
+  { id: 't1', name: 'Red', color: '#f00', players: [{ id: 'p1', name: 'Ann' }] },
   { id: 't2', name: 'Blue', color: '#00f', players: [] },
 ]
 const clock = (over: Record<string, unknown>) => ({

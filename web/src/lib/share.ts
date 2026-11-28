@@ -1,6 +1,7 @@
 import { toast } from '@/components/ui/toast'
 
-export const inviteUrl = (code: string) => `${window.location.origin}/join/${code}`
+/** The link that joins a game: its code, ready to type a name. */
+export const joinUrl = (code: string) => `${window.location.origin}/join/${code}`
 
 export async function copyLink(url: string, what: string) {
   try {

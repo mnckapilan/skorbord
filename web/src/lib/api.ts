@@ -82,7 +82,7 @@ export function sendError(error: Error, what: string): string {
   return `${why}, so we can't tell whether your ${what} got through. Not showing up? Send again.`
 }
 
-type Method = 'GET' | 'POST' | 'PATCH' | 'DELETE'
+type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
 
 /** The server's `detail` from an error body, if it sent one. */
 function detailOf(data: unknown): string | undefined {
@@ -144,6 +144,11 @@ export const patchJSON = <T>(
   body: unknown,
   headers?: Record<string, string>,
 ) => request<T>('PATCH', url, { body, headers })
+export const putJSON = <T>(
+  url: string,
+  body: unknown,
+  headers?: Record<string, string>,
+) => request<T>('PUT', url, { body, headers })
 export const del = (url: string, headers?: Record<string, string>) =>
   request<undefined>('DELETE', url, { headers })
 
@@ -152,7 +157,7 @@ const admin = (token: string) => ({ 'X-Admin-Token': token })
 const g = (gameId: string) => `/api/games/${encodeURIComponent(gameId)}`
 
 export const fetchHealth = () => getJSON<Health>('/api/health')
-export const createGame = (title: string | null) =>
+export const createGame = (title: string) =>
   postJSON<CreatedGame>('/api/games', { title })
 export const fetchGame = (gameId: string) => getJSON<GameView>(g(gameId))
 export const fetchJoinInfo = (code: string) =>
@@ -163,6 +168,12 @@ export const joinGame = (code: string, name: string, requestId?: string) =>
     request_id: requestId,
   })
 export const fetchMe = (token: string) => getJSON<Me>('/api/me', player(token))
+/** Join a team, or switch to it. */
+export const pickTeam = (token: string, teamId: string) =>
+  putJSON<Me>('/api/me/team', { team_id: teamId }, player(token))
+/** Start a team and join it. */
+export const startTeam = (token: string, name: string) =>
+  postJSON<Me>('/api/me/team', { name }, player(token))
 
 export const fetchAdmin = (gameId: string, token: string) =>
   getJSON<AdminView>(`${g(gameId)}/admin`, admin(token))
@@ -176,10 +187,15 @@ export const updateTeam = (
 ) => patchJSON<AdminTeam>(`${g(gameId)}/teams/${teamId}`, body, admin(token))
 export const deleteTeam = (gameId: string, token: string, teamId: string) =>
   del(`${g(gameId)}/teams/${teamId}`, admin(token))
-export const rotateInvite = (gameId: string, token: string, teamId: string) =>
-  postJSON<AdminTeam>(
-    `${g(gameId)}/teams/${teamId}/rotate-invite`,
-    undefined,
+export const movePlayer = (
+  gameId: string,
+  token: string,
+  playerId: string,
+  teamId: string,
+) =>
+  putJSON<AdminView>(
+    `${g(gameId)}/players/${playerId}/team`,
+    { team_id: teamId },
     admin(token),
   )
 export const kickPlayer = (gameId: string, token: string, playerId: string) =>

@@ -23,9 +23,18 @@ async def current_player(
     if player is None:
         raise HTTPException(
             status_code=401,
-            detail="You are not signed in. Open your team's join link again.",
+            detail="You are not signed in. Join the game again with its code.",
             headers={"WWW-Authenticate": "Bearer"},
         )
+    return player
+
+
+async def current_team_player(
+    player: Annotated[sqlite3.Row, Depends(current_player)],
+) -> sqlite3.Row:
+    """A signed-in player who is in a team (answers and hints belong to a team)."""
+    if player["team_id"] is None:
+        raise HTTPException(status_code=409, detail="Pick a team first.")
     return player
 
 
@@ -56,5 +65,6 @@ def operator(settings: SettingsDep, x_admin_token: Annotated[str | None, Header(
 
 
 Player = Annotated[sqlite3.Row, Depends(current_player)]
+TeamPlayer = Annotated[sqlite3.Row, Depends(current_team_player)]
 AdminGame = Annotated[sqlite3.Row, Depends(admin_game)]
 Operator = Depends(operator)

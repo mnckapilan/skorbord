@@ -119,7 +119,9 @@ async def add_witnesses(ctx: Ctx, run: Run, profile: str) -> Witnesses | None:
         await ws.start()
         for i in range(ctx.witnesses):
             team = run.teams[i % len(run.teams)]
-            run.witnesses.append(await ws.phone(f"Browser {i + 1}", team["invite_code"], profile))
+            run.witnesses.append(
+                await ws.phone(f"Browser {i + 1}", run.h.join_code, team["name"], profile)
+            )
     except Exception as e:  # browsers missing: carry on with the bots alone
         ctx.recorder.finding("browser-phones", "warn", f"Browser phones unavailable: {e}"[:300])
         await ws.stop()
@@ -354,7 +356,7 @@ async def races(ctx: Ctx) -> None:
 
 
 async def host_chaos(ctx: Ctx) -> None:
-    """The host changing things while people play: kicks, new invite links, deleted teams,
+    """The host changing things while people play: kicks, moving players, deleted teams,
     more time, ending a round while photos are being judged, point adjustments."""
     run = ctx.run("host chaos")
     try:
@@ -366,21 +368,39 @@ async def host_chaos(ctx: Ctx) -> None:
 
         # Same name, four phones, same instant: exactly one gets it.
         extra = [Phone(f"Sam-{i}", run.base_url, net(i), rec) for i in range(4)]
-        sents = await asyncio.gather(*(p.join(run.teams[0]["invite_code"], "Sam") for p in extra))
+        code = h.join_code
+        sents = await asyncio.gather(*(p.join(code, run.teams[0]["id"], "Sam") for p in extra))
         codes = sorted(s.status or 0 for s in sents)
         if codes.count(201) != 1:
             rec.finding("unique-names", "fail", f"4 joins as 'Sam' at once: {codes}")
-        # New invite link while three people are joining with the old one.
+        # Late arrivals self-organise: two race to start the same team name (one wins, the
+        # other joins it), a third joins a team while the host moves him somewhere else.
         late = [Phone(f"Late-{i}", run.base_url, net(10 + i), rec) for i in range(3)]
-        old = run.teams[1]["invite_code"]
-        joins = [asyncio.create_task(p.join(old)) for p in late]
-        rotated = await h.send("POST", f"{h.g}/teams/{run.teams[1]['id']}/rotate-invite")
-        expect(run, rotated, {200}, "rotate invite")
-        results = await asyncio.gather(*joins)
-        rec.note(f"joins racing an invite rotation: {[r.status for r in results]}")
-        after = Phone("After-rotate", run.base_url, net(20), rec)
-        expect(run, await after.join(old), {404}, "joining with the old link")
-        run.teams[1] = {**run.teams[1], **rotated.json()}
+        for p in late:
+            expect(run, await p.join(code), {201}, "joining without a team")
+        started = await asyncio.gather(*(p.start_team("Latecomers") for p in late[:2]))
+        rec.note(f"two players starting 'Latecomers' at once: {[s.status for s in started]}")
+        if sorted(s.status or 0 for s in started) != [201, 409]:
+            rec.finding("team-names", "fail", f"racing team starts: {[s.status for s in started]}")
+        latecomers = next(p.team_id for p in late[:2] if p.team_id)
+        loser = next(p for p in late[:2] if not p.team_id)
+        expect(run, await loser.pick_team(latecomers), {200}, "joining the team that won")
+        assert late[2].session is not None
+        moved, picked = await asyncio.gather(
+            h.send(
+                "PUT",
+                f"{h.g}/players/{late[2].session['player_id']}/team",
+                json={"team_id": run.teams[1]["id"]},
+            ),
+            late[2].pick_team(run.teams[2]["id"]),
+        )
+        expect(run, moved, {200}, "host moving a player")
+        expect(run, picked, {200}, "player picking a team as the host moves them")
+        roster = {t["id"]: [p["name"] for p in t["players"]] for t in (await h.game())["teams"]}
+        where = [tid for tid, names in roster.items() if late[2].name in names]
+        if len(where) != 1:
+            rec.finding("team-moves", "fail", f"{late[2].name} is in {len(where)} teams")
+        late[2].team_id = where[0] if where else ""
         # Kicking: a player without answers can go; they can't play afterwards.
         kicked = run.team_phones(2)[2]
         assert kicked.session is not None
@@ -479,7 +499,7 @@ async def host_chaos(ctx: Ctx) -> None:
             run, ["kallax-aisle", "cheapest-price", "frakta-stock"], right_for(run, 13)
         )
         await wrap_up(run)
-        for p in [*extra, *late, after]:
+        for p in [*extra, *late]:
             await p.close()
     finally:
         await run.close()
@@ -582,7 +602,7 @@ async def bad_input(ctx: Ctx) -> None:
         for name, want_code in (("", 422), ("x" * 31, 422), ("Ünïcødé 🎉", 201)):
             expect(
                 run,
-                await j.join(run.teams[0]["invite_code"], name),
+                await j.join(h.join_code, run.teams[0]["id"], name),
                 {want_code},
                 f"join as {name[:10]!r}",
             )
@@ -598,7 +618,7 @@ async def bad_input(ctx: Ctx) -> None:
         expect(
             run,
             await Phone("latecomer", run.base_url, Network(PROFILES["wifi"], 98), rec).join(
-                run.teams[0]["invite_code"]
+                h.join_code
             ),
             {409},
             "joining after the game",

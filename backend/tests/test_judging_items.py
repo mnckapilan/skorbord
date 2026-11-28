@@ -114,7 +114,7 @@ class World:
         self.players = {}
         for name in ("Reds", "Blues", "Greens"):
             team = add_team(client, self.game, name)
-            self.players[name] = join(client, team["invite_code"], name[:-1])
+            self.players[name] = join(client, team, name[:-1])
         r = client.post(f"{self.game.path}/rounds/next", headers=self.game.admin)
         assert r.status_code == 200
 

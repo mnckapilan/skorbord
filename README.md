@@ -1,7 +1,7 @@
 # Skorbord
 
 A mobile-only web app for running a team scavenger-hunt game: anyone can create a game and
-host it, players join their team from an invite link, answer each round's challenges in any
+host it, players join with a short game code and form their own teams, answer each round's challenges in any
 order before the timer runs out, answers are judged mostly automatically (exact match, else an
 LLM), and everyone follows a live leaderboard.
 

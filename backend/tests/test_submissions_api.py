@@ -17,9 +17,9 @@ class World:
         self.game: GameCtx = create_game(client)
         self.red = add_team(client, self.game, "Reds")
         self.blue = add_team(client, self.game, "Blues")
-        self.ann = join(client, self.red["invite_code"], "Ann")
-        self.bob = join(client, self.red["invite_code"], "Bob")
-        self.cat = join(client, self.blue["invite_code"], "Cat")
+        self.ann = join(client, self.red, "Ann")
+        self.bob = join(client, self.red, "Bob")
+        self.cat = join(client, self.blue, "Cat")
 
     def round_action(self, action: str) -> None:
         r = self.client.post(f"{self.game.path}/rounds/{action}", headers=self.game.admin)

@@ -16,9 +16,7 @@ from skorbord_sim.record import Recorder
 
 
 def test_routes_hide_ids() -> None:
-    assert route_of("/api/games/ab12/teams/x9/rotate-invite?x=1") == (
-        "/api/games/{id}/teams/{id}/rotate-invite"
-    )
+    assert route_of("/api/games/ab12/players/x9/team?x=1") == ("/api/games/{id}/players/{id}/team")
     assert route_of("/api/join/Zx_9") == "/api/join/{id}"
     assert route_of("/api/submissions/photo") == "/api/submissions/photo"
 

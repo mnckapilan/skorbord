@@ -8,7 +8,7 @@ import {
   setSession,
 } from './session'
 
-const session = { token: 'tok', gameId: 'g1', playerId: 'p1', teamId: 't1' }
+const session = { token: 'tok', gameId: 'g1', playerId: 'p1' }
 
 beforeEach(() => localStorage.clear())
 

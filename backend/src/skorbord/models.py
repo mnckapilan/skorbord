@@ -26,7 +26,7 @@ class _Model(BaseModel):
 
 
 class CreateGameBody(_Model):
-    title: GameTitle | None = None
+    title: GameTitle
 
 
 class JoinBody(_Model):
@@ -37,6 +37,22 @@ class JoinBody(_Model):
 class CreateTeamBody(_Model):
     name: TeamName
     color: HexColor | None = None
+
+
+class PickTeamBody(_Model):
+    """Join (or switch to) a team that exists."""
+
+    team_id: str
+
+
+class NewTeamBody(_Model):
+    """Start a team and join it."""
+
+    name: TeamName
+
+
+class MovePlayerBody(_Model):
+    team_id: str
 
 
 class UpdateTeamBody(_Model):
@@ -111,13 +127,14 @@ class GameView(_Model):
     title: str
     rounds: list[PublicRound]
     teams: list[TeamView]
+    # Joined the game, not in a team yet.
+    unassigned: list[PlayerView]
     clock: Clock
 
 
 class JoinInfo(_Model):
     game_id: str
     game_title: str
-    team: TeamSummary
     phase: Phase
 
 
@@ -125,23 +142,29 @@ class Session(_Model):
     token: str
     player_id: str
     game_id: str
-    team_id: str
+    team_id: str | None
 
 
 class Me(_Model):
     player_id: str
     name: str
     game_id: str
-    team_id: str
+    team_id: str | None
+    # The game's join code, so a player can bring friends in. Never on a public endpoint.
+    join_code: str
+    # Whether you may pick or start a team now: not while a round runs (unless you have none
+    # yet), and not once the game is over.
+    can_change_team: bool
 
 
 class AdminTeam(TeamSummary):
-    invite_code: str
     players: list[PlayerView]
 
 
 class AdminView(_Model):
+    join_code: str
     teams: list[AdminTeam]
+    unassigned: list[PlayerView]
 
 
 # "checking": the model is still judging; "review": the host has to decide; "retake": the photo

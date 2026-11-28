@@ -27,7 +27,7 @@ answer, live ping and finding), and `screens/` (browser phones' screenshots). Th
   layout, photographed (tilted, shaded, noisy JPEG), a blurry tag, the IKEA logo on a sign, and
   drawings of people. The vision model rightly refuses the drawings ("not a real teammate"),
   so two-photo hunts land with the host, which the host bot then decides.
-- **Phones** join through the invite link, keep a live connection to `/api/events`, refetch
+- **Phones** join with the game code and pick their team, keep a live connection to `/api/events`, refetch
   the game, board and their answers on every ping (one refetch at a time, like TanStack Query),
   and send answers with the app's timeouts (15 s, 30 s for photos). When nothing comes back
   they wait for signal and tap again, like a person.
@@ -48,7 +48,7 @@ answer, live ping and finding), and `screens/` (browser phones' screenshots). Th
 |---|---|
 | `scores-match-rules` | Final board vs an independent scorer written from the rules in docs/ROADMAP.md (latest answer counts, races, guesses, hunts, hints, adjustments, double rounds) |
 | `views-agree` | Board = results + host points − hints; each team's own view = results |
-| `no-leaks` | As a stranger: no answers, hints, solutions, criteria, tokens, invite codes or photo URLs of open rounds; no other team's typed answers; mid-round and at the end |
+| `no-leaks` | As a stranger: no answers, hints, solutions, criteria, tokens, the join code or photo URLs of open rounds; no other team's typed answers; mid-round and at the end |
 | `reveal-at-end` | "Result at the end" answers stay hidden on the board and in the team's view while the round runs |
 | `answers-kept`, `idempotency` | Every acknowledged answer is stored; duplicates from lost replies are counted |
 | `judging-finishes` | Nothing is left "checking" |
@@ -67,7 +67,7 @@ and the reason given; ❗ marks a disagreement.
 | `happy` | 3 teams of 4 play everything right; a hint, host points |
 | `changing-answers` | Wrong→right, right→wrong, changing a locked find, changing while checking, borderline answers and prompt injection for the judge |
 | `races` | Teams racing for the same find in the same instant; 4 teammates colliding; tied guesses |
-| `host-chaos` | Same-name joins, invite rotation during joins, kicks, deleting teams, +5 min, ending a round while photos are judged, answering after the end, adjustments and undo |
+| `host-chaos` | Same-name joins, racing team starts, a player picking a team while the host moves them, kicks, deleting teams, +5 min, ending a round while photos are judged, answering after the end, adjustments and undo |
 | `bad-input` | Blank/long answers, numbers in words, wrong photo types and counts, 10 MB+, PDFs, broken JPEGs, missing/wrong tokens, players calling host endpoints, bad joins, late answers |
 | `photo-judging` | Blurry tag (retake), a tag whose price disagrees with the catalogue (host), valid and wrong items, two-photo hunts |
 | `bad-network` | 5 teams of 4 (20 phones) on mixed connections play the whole game |

@@ -37,7 +37,7 @@ class Witnesses:
         self._pw = await async_playwright().start()
         self._browser = await self._pw.chromium.launch()
 
-    async def phone(self, name: str, invite_code: str, profile: str) -> "Witness":
+    async def phone(self, name: str, code: str, team: str, profile: str) -> "Witness":
         assert self._browser is not None
         ctx = await self._browser.new_context(
             viewport={"width": 390, "height": 844},
@@ -46,7 +46,7 @@ class Witnesses:
             device_scale_factor=2,
         )
         w = Witness(name, ctx, await ctx.new_page(), self)
-        await w.join(invite_code, profile)
+        await w.join(code, team, profile)
         return w
 
     async def stop(self) -> None:
@@ -67,7 +67,7 @@ class Witness:
         page.on("console", lambda m: self.errors.append(m.text) if m.type == "error" else None)
         page.on("pageerror", lambda e: self.errors.append(str(e)))
 
-    async def join(self, invite_code: str, profile: str) -> None:
+    async def join(self, code: str, team: str, profile: str) -> None:
         page = self.page
         if profile in THROTTLE:
             cdp = await self.ctx.new_cdp_session(page)
@@ -75,10 +75,14 @@ class Witness:
             await cdp.send(
                 "Network.emulateNetworkConditions", {"offline": False, **THROTTLE[profile]}
             )
-        await page.goto(f"{self.owner.base_url}/join/{invite_code}")
+        await page.goto(f"{self.owner.base_url}/join/{code}")
         await page.get_by_label("Your name").fill(self.name)
-        await page.get_by_role("button", name="Join").click()
-        await page.wait_for_url("**/g/*", timeout=30_000)
+        await page.get_by_role("button", name="Join", exact=True).click()
+        # Then the team picker: tap the team, join it from the bar, land on Play.
+        await page.wait_for_url("**/g/*/team", timeout=30_000)
+        await page.get_by_role("button", name=team, exact=False).first.click()
+        await page.get_by_role("button", name=f"Join {team}", exact=True).click()
+        await page.wait_for_url(lambda url: url.rstrip("/").split("/")[-2] == "g", timeout=30_000)
         self.game_id = page.url.split("/g/")[1].split("/")[0]
         self.owner.recorder.event("witness_joined", name=self.name)
 

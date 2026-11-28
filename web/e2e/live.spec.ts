@@ -8,7 +8,7 @@ test('players see the host start a round without reloading', async ({
   game,
   newPhone,
 }) => {
-  await joinTeam(page, game.teams[0]!, 'Ada')
+  await joinTeam(page, game, game.teams[0]!, 'Ada')
   await expect(page.getByText('Waiting for the host to start')).toBeVisible()
 
   const host = await newPhone()
@@ -25,7 +25,7 @@ test('a phone that goes offline says so and catches up when back', async ({
   game,
   newPhone,
 }) => {
-  await joinTeam(page, game.teams[0]!, 'Ada')
+  await joinTeam(page, game, game.teams[0]!, 'Ada')
   await expect(page.getByText('Waiting for the host to start')).toBeVisible()
 
   await context.setOffline(true)
@@ -49,7 +49,7 @@ test('players ride out a server restart, like a deploy', async ({
   server,
   newPhone,
 }) => {
-  await joinTeam(page, game.teams[0]!, 'Ada')
+  await joinTeam(page, game, game.teams[0]!, 'Ada')
   await expect(page.getByText('Waiting for the host to start')).toBeVisible()
 
   await server.stop()

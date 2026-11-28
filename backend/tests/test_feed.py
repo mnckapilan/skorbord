@@ -55,7 +55,7 @@ class World:
         for name in ("Reds", "Blues", "Greens"):
             team = add_team(client, self.game, name)
             self.teams[name] = team["id"]
-            self.players[name] = join(client, team["invite_code"], name[:-1])
+            self.players[name] = join(client, team, name[:-1])
 
     def round(self, action: str) -> None:
         r = self.client.post(f"{self.game.path}/rounds/{action}", headers=self.game.admin)

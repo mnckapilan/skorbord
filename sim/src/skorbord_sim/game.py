@@ -88,6 +88,9 @@ class Host(Actor):
         body: dict[str, Any] = sent.json()
         self.game_id = body["game_id"]
         self.headers["X-Admin-Token"] = body["admin_token"]
+        admin = await self.get_json(f"{self.g}/admin")
+        assert admin is not None, "couldn't read the admin view"
+        self.join_code: str = admin["join_code"]
         return body
 
     async def add_team(self, name: str) -> dict[str, Any]:
@@ -136,16 +139,33 @@ class Phone(Actor):
         self._sync: asyncio.Task[None] | None = None
         self._dirty = False
 
-    async def join(self, invite_code: str, name: str | None = None) -> Sent:
+    async def join(self, code: str, team_id: str | None = None, name: str | None = None) -> Sent:
+        """Join the game with its code, then (given a team) pick that team, like the app's
+        join screen and team picker. Returns the join's reply."""
         # One request id per join, reused on every tap (like the app), so a lost reply
         # doesn't turn the retry into "name taken".
         body = {"name": self.name if name is None else name, "request_id": secrets.token_hex(16)}
-        sent = await self.send("POST", f"/api/join/{invite_code}", json=body)
+        sent = await self.send("POST", f"/api/join/{code}", json=body)
         if sent.status == 201:
             self.session = sent.json()
-            self.team_id = self.session["team_id"]
+            self.team_id = self.session["team_id"] or ""
             self.game_id = self.session["game_id"]
             self.headers["Authorization"] = f"Bearer {self.session['token']}"
+            if team_id is not None and (await self.pick_team(team_id)).status != 200:
+                self.recorder.finding("pick-team", "fail", f"{self.name} couldn't pick a team")
+        return sent
+
+    async def pick_team(self, team_id: str) -> Sent:
+        """Join or switch to a team (idempotent, so tapping again after a lost reply is safe)."""
+        sent = await self.send("PUT", "/api/me/team", json={"team_id": team_id})
+        if sent.status == 200:
+            self.team_id = team_id
+        return sent
+
+    async def start_team(self, name: str) -> Sent:
+        sent = await self.send("POST", "/api/me/team", json={"name": name})
+        if sent.status == 201:
+            self.team_id = sent.json()["team_id"]
         return sent
 
     # --- live updates -----------------------------------------------------------
@@ -348,9 +368,8 @@ class Run:
                 self.recorder,
             )
             self.phones.append(phone)
-        joins = [
-            ph.join(self.teams[i // per_team]["invite_code"]) for i, ph in enumerate(self.phones)
-        ]
+        code = self.h.join_code
+        joins = [ph.join(code, self.teams[i // per_team]["id"]) for i, ph in enumerate(self.phones)]
         results = await asyncio.gather(*joins)
         for i, (ph, sent) in enumerate(zip(self.phones, results, strict=True)):
             if sent.status == 409 and sent.unknown:
@@ -363,7 +382,7 @@ class Run:
                     "taken', and the first join stays on the team as a ghost player",
                     phone=ph.name,
                 )
-                sent = await ph.join(self.teams[i // per_team]["invite_code"], f"{ph.name} 2")
+                sent = await ph.join(code, self.teams[i // per_team]["id"], f"{ph.name} 2")
             if sent.status != 201:
                 self.recorder.finding("join", "fail", f"{ph.name} couldn't join: {sent.status}")
         if live:

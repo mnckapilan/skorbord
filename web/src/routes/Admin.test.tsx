@@ -9,7 +9,6 @@ const team = {
   id: 't1',
   name: 'Red',
   color: '#ff0000',
-  invite_code: 'code123',
   players: [{ id: 'p1', name: 'Ann' }],
 }
 const playing = {
@@ -54,7 +53,11 @@ const withRounds = gameView({
 const base = (over: Record<string, unknown> = {}) => ({
   'GET /api/games/g1': () => gameView(),
   'GET /api/games/g1/judging': () => [],
-  'GET /api/games/g1/admin': () => ({ teams: [team] }),
+  'GET /api/games/g1/admin': () => ({
+    join_code: 'K7QHPX',
+    teams: [team],
+    unassigned: [],
+  }),
   'GET /api/games/g1/adjustments': () => [],
   ...over,
 })
@@ -76,7 +79,7 @@ it('ingests #token from the hash, stores it and strips the hash', async () => {
   const calls = mockApi(base())
   renderApp(<App />, '/g/g1/admin#token=fromhash')
   expect(
-    await screen.findByRole('button', { name: 'Copy invite link' }),
+    await screen.findByRole('button', { name: 'Copy join link' }),
   ).toBeInTheDocument()
   expect(getAdminToken('g1')).toBe('fromhash')
   expect(calls.find((c) => c.url.endsWith('/admin'))!.headers.get('X-Admin-Token')).toBe(
@@ -114,7 +117,15 @@ it('start round: primary sticky action posts to rounds/next', async () => {
 })
 
 it('start is disabled with no teams', async () => {
-  mockApi(base({ 'GET /api/games/g1/admin': () => ({ teams: [] }) }))
+  mockApi(
+    base({
+      'GET /api/games/g1/admin': () => ({
+        join_code: 'K7QHPX',
+        teams: [],
+        unassigned: [],
+      }),
+    }),
+  )
   renderApp(<App />, '/g/g1/admin')
   expect(await screen.findByRole('button', { name: 'Start Warm-up' })).toBeDisabled()
 })
@@ -150,16 +161,48 @@ it('add team posts the name and clears the input', async () => {
   await waitFor(() => expect(input).toHaveValue(''))
 })
 
-it('copy invite link copies to the clipboard, never the share sheet', async () => {
+it('shows the game code and copies its join link, never via the share sheet', async () => {
   const writeText = vi.fn().mockResolvedValue(undefined)
   const share = vi.fn()
   vi.stubGlobal('navigator', { clipboard: { writeText }, share })
   mockApi(base())
   renderApp(<App />, '/g/g1/admin')
-  await userEvent.click(await screen.findByRole('button', { name: 'Copy invite link' }))
-  expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/join/code123`)
+  const code = await screen.findByRole('region', { name: 'Game code' })
+  expect(within(code).getByText('K7QHPX')).toBeInTheDocument()
+  await userEvent.click(within(code).getByRole('button', { name: 'Copy join link' }))
+  expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/join/K7QHPX`)
   expect(share).not.toHaveBeenCalled()
-  expect(await screen.findByText('Red invite link copied')).toBeInTheDocument()
+  expect(await screen.findByText('Join link copied')).toBeInTheDocument()
+})
+
+it('moves players between teams, including ones not in a team yet', async () => {
+  const blue = { ...team, id: 't2', name: 'Blue', color: '#00f', players: [] }
+  const view = {
+    join_code: 'K7QHPX',
+    teams: [team, blue],
+    unassigned: [{ id: 'p2', name: 'Bob' }],
+  }
+  const calls = mockApi(
+    base({
+      'GET /api/games/g1/admin': () => view,
+      'PUT /api/games/g1/players/p2/team': () => view,
+      'PUT /api/games/g1/players/p1/team': () => view,
+    }),
+  )
+  renderApp(<App />, '/g/g1/admin')
+  const loners = await screen.findByRole('list', { name: 'Not in a team players' })
+  await userEvent.selectOptions(within(loners).getByLabelText('Move Bob to'), 'Red')
+  const red = screen.getByRole('list', { name: 'Red players' })
+  // Only other teams are offered.
+  const moveAnn = within(red).getByLabelText('Move Ann to')
+  expect(within(moveAnn).queryByRole('option', { name: 'Red' })).not.toBeInTheDocument()
+  await userEvent.selectOptions(moveAnn, 'Blue')
+  await waitFor(() => expect(calls.filter((c) => c.method === 'PUT')).toHaveLength(2))
+  const puts = calls.filter((c) => c.method === 'PUT')
+  expect(puts.map((c) => [c.url, c.body])).toEqual([
+    ['/api/games/g1/players/p2/team', { team_id: 't1' }],
+    ['/api/games/g1/players/p1/team', { team_id: 't2' }],
+  ])
 })
 
 it('copies the admin link with the token in the hash', async () => {
@@ -190,19 +233,14 @@ it('edits a team', async () => {
   })
 })
 
-it('rotates the invite and deletes a team after confirming', async () => {
+it('deletes a team after confirming', async () => {
   vi.spyOn(window, 'confirm').mockReturnValue(true)
   const calls = mockApi(
-    base({
-      'POST /api/games/g1/teams/t1/rotate-invite': () => team,
-      'DELETE /api/games/g1/teams/t1': () => new Response(null, { status: 204 }),
-    }),
+    base({ 'DELETE /api/games/g1/teams/t1': () => new Response(null, { status: 204 }) }),
   )
   renderApp(<App />, '/g/g1/admin')
-  await userEvent.click(await screen.findByRole('button', { name: 'New invite link' }))
-  await userEvent.click(screen.getByRole('button', { name: 'Delete team' }))
+  await userEvent.click(await screen.findByRole('button', { name: 'Delete team' }))
   await waitFor(() => expect(calls.some((c) => c.method === 'DELETE')).toBe(true))
-  expect(post(calls, '/api/games/g1/teams/t1/rotate-invite')).toBeDefined()
 })
 
 it('does nothing when a confirm is declined', async () => {
@@ -672,7 +710,7 @@ it('judging log: shows the catalogue item and the price that counts', async () =
 })
 
 it('points: gives or takes points with a reason and undoes them', async () => {
-  const blue = { ...team, id: 't2', name: 'Blue', color: '#00f', invite_code: 'c2' }
+  const blue = { ...team, id: 't2', name: 'Blue', color: '#00f' }
   let list = [
     {
       id: 'a1',
@@ -684,7 +722,11 @@ it('points: gives or takes points with a reason and undoes them', async () => {
   ]
   const calls = mockApi(
     base({
-      'GET /api/games/g1/admin': () => ({ teams: [team, blue] }),
+      'GET /api/games/g1/admin': () => ({
+        join_code: 'K7QHPX',
+        teams: [team, blue],
+        unassigned: [],
+      }),
       'GET /api/games/g1/adjustments': () => list,
       'POST /api/games/g1/adjustments': () => {
         list = [
@@ -777,7 +819,15 @@ it('points: takes points, caps the amount and shows list errors', async () => {
 })
 
 it('points: hidden without teams; an empty form does not send', async () => {
-  mockApi(base({ 'GET /api/games/g1/admin': () => ({ teams: [] }) }))
+  mockApi(
+    base({
+      'GET /api/games/g1/admin': () => ({
+        join_code: 'K7QHPX',
+        teams: [],
+        unassigned: [],
+      }),
+    }),
+  )
   renderApp(<App />, '/g/g1/admin')
   await screen.findByRole('button', { name: 'Start Warm-up' })
   expect(screen.queryByRole('region', { name: 'Points' })).not.toBeInTheDocument()

@@ -11,7 +11,7 @@ Progress and what's next: `docs/ROADMAP.md` (update it when a milestone lands).
 1. **Game content is code; games are data.** Rounds, challenges and answers live in
    `backend/src/skorbord/game.py` (`CONTENT`), validated by the Pydantic models in `schema.py` at
    startup, and are shared by every game. Anyone can create a game at runtime (DB `games` table);
-   its teams and their invite links live in the DB. The DB never stores content, only stable
+   its join code, teams and players live in the DB. The DB never stores content, only stable
    string IDs. Never rename a round or challenge ID once a game has started.
 2. **The DB stores only what happens during the game:** games, teams, players, submissions,
    judgements (a verdict, stored once: the LLM's, or a check against the IKEA catalogue, with
@@ -22,15 +22,19 @@ Progress and what's next: `docs/ROADMAP.md` (update it when a milestone lands).
 3. **Everything else is derived.** Scores, leaderboard, progress and recap are computed from
    content + DB on each request. Never store a score.
 4. **The server is the only authority** on time (deadlines, who was first), scoring and what each
-   viewer may see. Answers, invite codes, admin tokens and player tokens must never reach public
-   endpoints: `Content.public()` strips answers and tests prove it. Keep it that way for every new endpoint.
+   viewer may see. Answers, the game's join code, admin tokens and player tokens must never reach
+   public endpoints (the join code is only in the host's view and a player's own `/api/me`): `Content.public()` strips answers and tests prove it. Keep it that way for every new endpoint.
    The one exception is the results (`GET /api/games/{id}/recap`, `views.recap`): once a round
    is over it reveals that round's answers, solutions, hints and every team's entries; a round
    still running or not started is never in it.
 5. **Live updates = ping + refetch.** Mutations call `broker.publish()`. Clients get an SSE
    `changed` event and TanStack Query refetches (`web/src/lib/live.ts`). Don't push data over SSE.
-6. **No real logins.** A team's invite link (`/join/<invite_code>`) plus a name gives a random
-   player token kept on the phone (`Authorization: Bearer`). Creating a game returns a per-game
+6. **No real logins, self-organised teams.** The game's join code (6 characters that can't be
+   misread, `/join/<code>`, any case) plus a name gives a random player token kept on the phone
+   (`Authorization: Bearer`). Players then start or pick a team (`POST`/`PUT /api/me/team`):
+   free outside rounds; during one only a player with no team may pick one, so points stay with
+   the team that earned them. The host can move anyone at any time. A team left empty that
+   never played is deleted. "My team" on the phone comes from the live game view, not storage. Creating a game returns a per-game
    admin token (`X-Admin-Token`); `ADMIN_KEY` is also accepted as admin for any game (recovery).
 7. **One process, one disk.** Single uvicorn worker (the SSE broker is in-memory), SQLite plus
    photos on one Railway volume at `/data`. Never add replicas or workers.

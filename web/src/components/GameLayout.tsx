@@ -9,7 +9,7 @@ import { backFor } from '@/lib/back'
 import { InGameBar, ShowsTabs } from '@/lib/gameBar'
 import { useLiveDown } from '@/lib/live'
 import { gameQuery, leaderboardQuery } from '@/lib/queries'
-import { getSession } from '@/lib/session'
+import { useMyTeam } from '@/lib/myTeam'
 import { useGameToasts } from '@/lib/useGameToasts'
 
 /**
@@ -25,8 +25,8 @@ export function GameLayout() {
   const clock = game.data?.clock.phase === 'playing' ? game.data.clock : null
   const liveDown = useLiveDown()
   const score = useMyScore(gameId, back !== null)
-  const session = getSession()
-  useGameToasts(gameId, session?.gameId === gameId ? session.teamId : null)
+  const { teamId } = useMyTeam(gameId)
+  useGameToasts(gameId, teamId)
   const bar = back !== null || clock !== null || liveDown
   const tabs = back === null
   const [moment, setMoment] = useClockMoments(game.data)
@@ -45,14 +45,13 @@ export function GameLayout() {
 
 /** Your team's rank and points, for the top bar, while the tabs (and so the Board) are hidden. */
 function useMyScore(gameId: string, wanted: boolean): MyScore | null {
-  const session = getSession()
-  const mine = session?.gameId === gameId ? session : null
+  const { teamId } = useMyTeam(gameId)
   const board = useQuery({
     ...leaderboardQuery(gameId),
-    enabled: wanted && mine !== null,
+    enabled: wanted && teamId !== null,
   })
-  if (!wanted || !mine) return null
-  const team = board.data?.teams.find((t) => t.team_id === mine.teamId)
+  if (!wanted || !teamId) return null
+  const team = board.data?.teams.find((t) => t.team_id === teamId)
   return team ? { rank: team.rank, points: team.points, color: team.color } : null
 }
 

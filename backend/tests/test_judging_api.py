@@ -10,7 +10,16 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
 
-from helpers import FakeClock, FakeJudge, GameCtx, add_team, bearer, create_game, join
+from helpers import (
+    FakeClock,
+    FakeJudge,
+    GameCtx,
+    add_team,
+    bearer,
+    create_game,
+    join,
+    join_code,
+)
 from sample_content import SAMPLE as CONTENT
 from skorbord import db, repo
 from skorbord.app import create_app
@@ -58,8 +67,8 @@ class World:
         self.game: GameCtx = create_game(client)
         self.red = add_team(client, self.game, "Reds")
         self.blue = add_team(client, self.game, "Blues")
-        self.ann = join(client, self.red["invite_code"], "Ann")
-        self.cat = join(client, self.blue["invite_code"], "Cat")
+        self.ann = join(client, self.red, "Ann")
+        self.cat = join(client, self.blue, "Cat")
         r = client.post(f"{self.game.path}/rounds/next", headers=self.game.admin)
         assert r.status_code == 200
 
@@ -375,7 +384,7 @@ def test_judging_details_never_reach_players_or_public_endpoints(
         public = [
             client.get(f"{w.game.path}/leaderboard").text,
             client.get(w.game.path).text,
-            client.get(f"/api/join/{w.red['invite_code']}").text,
+            client.get(f"/api/join/{join_code(client, w.game.id)}").text,
         ]
         player = [
             client.get("/api/me/submissions", headers=bearer(w.ann)).text,

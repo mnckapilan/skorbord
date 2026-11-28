@@ -129,7 +129,7 @@ def test_loads_catalogue_at_startup_and_looks_up(loaded: TestClient) -> None:
 def _scavenger_player(client: TestClient) -> tuple[GameCtx, dict[str, Any]]:
     game = create_game(client)
     team = add_team(client, game, "Reds")
-    player = join(client, team["invite_code"], "Ann")
+    player = join(client, team, "Ann")
     for action in ("next", "end", "next"):  # warm-up, break, scavenger hunt
         assert client.post(f"{game.path}/rounds/{action}", headers=game.admin).status_code == 200
     return game, player

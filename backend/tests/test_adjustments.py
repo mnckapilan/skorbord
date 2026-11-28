@@ -79,7 +79,7 @@ def test_deleting_a_team_deletes_its_adjustments(client: TestClient) -> None:
 def test_a_team_with_players_keeps_its_adjustments(client: TestClient) -> None:
     game = create_game(client)
     reds = add_team(client, game, "Reds")
-    join(client, reds["invite_code"], "Ann")
+    join(client, reds, "Ann")
     _adjust(client, game, reds["id"], 2)
     assert client.delete(f"{game.path}/teams/{reds['id']}", headers=game.admin).status_code == 409
     assert len(client.get(f"{game.path}/adjustments", headers=game.admin).json()) == 1

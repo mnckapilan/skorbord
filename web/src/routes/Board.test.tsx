@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react'
+import { act, screen } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import App from '@/App'
 import { setSession } from '@/lib/session'
@@ -54,13 +54,30 @@ it('ranks teams with shared ranks, points and players', async () => {
   expect(document.querySelector('[aria-current="true"]')).toBeNull()
 })
 
-it('highlights your team', async () => {
-  setSession({ token: 'ptok', gameId: 'g1', playerId: 'p1', teamId: 't2' })
-  mockApi({ 'GET /api/games/g1': game, 'GET /api/games/g1/leaderboard': () => board })
-  renderApp(<App />, '/g/g1/board')
-  expect(await screen.findByText('Blue (you)')).toBeInTheDocument()
+it('highlights your team, wherever you are now', async () => {
+  setSession({ token: 'ptok', gameId: 'g1', playerId: 'p1' })
+  let view = game() as {
+    teams: { id: string; players: { id: string; name: string }[] }[]
+  }
+  mockApi({
+    'GET /api/games/g1': () => view,
+    'GET /api/games/g1/leaderboard': () => board,
+  })
+  const { queryClient } = renderApp(<App />, '/g/g1/board')
+  expect(await screen.findByText('Red (you)')).toBeInTheDocument()
   expect(screen.getAllByText(/\(you\)/)).toHaveLength(1)
-  expect(document.querySelector('[aria-current="true"]')).toHaveTextContent('Blue')
+  expect(document.querySelector('[aria-current="true"]')).toHaveTextContent('Red')
+  // Ann switches to Blue: the board follows.
+  const ann = { id: 'p1', name: 'Ann' }
+  view = {
+    ...view,
+    teams: view.teams.map((t) => ({
+      ...t,
+      players: t.id === 't2' ? [ann] : t.players.filter((p) => p.id !== 'p1'),
+    })),
+  }
+  await act(() => queryClient.invalidateQueries())
+  expect(await screen.findByText('Blue (you)')).toBeInTheDocument()
 })
 
 it('handles no teams and errors', async () => {

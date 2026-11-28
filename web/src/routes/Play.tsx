@@ -32,6 +32,20 @@ export function Play() {
 
   return (
     <Screen title={game.data.title}>
+      {mine && mine.teamId === null && clock.phase !== 'finished' && (
+        <Card className="bg-main">
+          <CardContent className="space-y-3">
+            <p className="text-xl font-heading">You&apos;re not in a team yet</p>
+            <p>Start one or join your friends&apos; to play.</p>
+            <Link
+              to={`/g/${gameId}/team`}
+              className={buttonVariants({ variant: 'neutral', className: 'w-full' })}
+            >
+              Pick a team
+            </Link>
+          </CardContent>
+        </Card>
+      )}
       {clock.phase === 'lobby' && <Banner>Waiting for the host to start</Banner>}
       {clock.phase === 'break' && next && (
         <Banner>

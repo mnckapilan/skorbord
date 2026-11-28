@@ -44,7 +44,7 @@ def add_player(
     c: sqlite3.Connection,
     id_: str = "p1",
     name: str = "Ann",
-    team: str = "red",
+    team: str | None = "red",
     game: str = "g1",
 ) -> None:
     c.execute(
@@ -245,7 +245,7 @@ def test_migration_7_adds_adjustments(raw: sqlite3.Connection) -> None:
 
 def test_migration_8_adds_request_ids(raw: sqlite3.Connection) -> None:
     assert db.migrate(raw, db.MIGRATIONS[:7]) == 7
-    assert db.migrate(raw) == 8
+    assert db.migrate(raw, db.MIGRATIONS[:8]) == 8
     for table in ("players", "submissions"):
         assert "request_id" in [r[1] for r in raw.execute(f"PRAGMA table_info({table})")]
 
@@ -281,3 +281,40 @@ def test_judgement_verdict_is_constrained(seeded: sqlite3.Connection) -> None:
             "INSERT INTO judgements (submission_id, verdict, created_at) VALUES ('s1', 'maybe', ?)",
             (NOW,),
         )
+
+
+def test_migration_9_lets_players_be_teamless_and_keeps_everything(
+    raw: sqlite3.Connection,
+) -> None:
+    db.migrate(raw, db.MIGRATIONS[:8])
+    add_game(raw)
+    add_team(raw)
+    add_player(raw)
+    raw.execute(
+        "INSERT INTO submissions (id, game_id, player_id, team_id, challenge_id, created_at)"
+        " VALUES ('s1', 'g1', 'p1', 'red', 'c', ?)",
+        (NOW,),
+    )
+    assert db.migrate(raw) == 9
+    assert raw.execute("PRAGMA foreign_keys").fetchone()[0] == 1
+    code = raw.execute("SELECT join_code FROM games").fetchone()[0]
+    assert len(code) == 6
+    assert raw.execute("SELECT team_id FROM players").fetchone()[0] == "red"
+    add_player(raw, "p2", "Bob", team=None)
+    with pytest.raises(sqlite3.IntegrityError):  # still referenced by the submission
+        raw.execute("DELETE FROM players WHERE id = 'p1'")
+    with pytest.raises(sqlite3.IntegrityError):  # resends still unique per game
+        raw.execute("UPDATE players SET request_id = 'r' WHERE game_id = 'g1'")
+
+
+def test_a_rebuild_that_breaks_a_foreign_key_is_rolled_back(raw: sqlite3.Connection) -> None:
+    steps = [
+        "CREATE TABLE a (id TEXT PRIMARY KEY);"
+        " CREATE TABLE b (id TEXT PRIMARY KEY, a_id TEXT REFERENCES a(id))",
+        db.Rebuild("INSERT INTO b VALUES ('b1', 'missing')"),
+    ]
+    with pytest.raises(sqlite3.IntegrityError, match="Migration 2"):
+        db.migrate(raw, steps)
+    assert raw.execute("PRAGMA user_version").fetchone()[0] == 1
+    assert raw.execute("SELECT count(*) FROM b").fetchone()[0] == 0
+    assert raw.execute("PRAGMA foreign_keys").fetchone()[0] == 1

@@ -28,7 +28,7 @@ const game = (clock: Record<string, unknown> = finished) =>
       },
     ],
     teams: [
-      { id: 't1', name: 'Red', color: '#f00', players: [] },
+      { id: 't1', name: 'Red', color: '#f00', players: [{ id: 'p1', name: 'Ann' }] },
       { id: 't2', name: 'Blue', color: '#00f', players: [] },
     ],
     clock: { ...gameView().clock, ...clock },

@@ -9,6 +9,9 @@ from datetime import datetime
 from skorbord.clock import to_iso
 
 _SLUG_ALPHABET = string.ascii_lowercase + string.digits
+# Join codes are read off a screen and typed on a phone: no 0/O, 1/I/L, 2/Z, 5/S, 8/B.
+JOIN_ALPHABET = "ACDEFGHJKMNPQRTUVWXY34679"
+JOIN_CODE_LENGTH = 6
 
 
 def new_id() -> str:
@@ -18,13 +21,29 @@ def new_id() -> str:
 # --- games -------------------------------------------------------------------
 
 
+def new_join_code(conn: sqlite3.Connection) -> str:
+    """A join code no game has (25^6 of them: a clash is rare, so just draw again)."""
+    while True:
+        code = "".join(secrets.choice(JOIN_ALPHABET) for _ in range(JOIN_CODE_LENGTH))
+        if get_game_by_code(conn, code) is None:
+            return code
+
+
 def create_game(conn: sqlite3.Connection, title: str, now: datetime) -> tuple[str, str]:
     game_id, admin_token = new_id(), secrets.token_urlsafe(24)
     conn.execute(
-        "INSERT INTO games (id, title, admin_token, created_at) VALUES (?,?,?,?)",
-        (game_id, title, admin_token, to_iso(now)),
+        "INSERT INTO games (id, title, admin_token, join_code, created_at) VALUES (?,?,?,?,?)",
+        (game_id, title, admin_token, new_join_code(conn), to_iso(now)),
     )
     return game_id, admin_token
+
+
+def get_game_by_code(conn: sqlite3.Connection, join_code: str) -> sqlite3.Row | None:
+    """The game with this join code, typed in any case."""
+    row: sqlite3.Row | None = conn.execute(
+        "SELECT * FROM games WHERE join_code = ?", (join_code.strip().upper(),)
+    ).fetchone()
+    return row
 
 
 def get_game(conn: sqlite3.Connection, game_id: str) -> sqlite3.Row | None:
@@ -78,6 +97,8 @@ def set_state(conn: sqlite3.Connection, game_id: str, key: str, value: str) -> N
 
 
 def new_invite_code() -> str:
+    """teams.invite_code is NOT NULL but unused since players join the game, not a team (see
+    migration 9): a random value that is never shown."""
     return secrets.token_urlsafe(9)
 
 
@@ -90,13 +111,6 @@ def list_teams(conn: sqlite3.Connection, game_id: str) -> list[sqlite3.Row]:
 def get_team(conn: sqlite3.Connection, game_id: str, team_id: str) -> sqlite3.Row | None:
     row: sqlite3.Row | None = conn.execute(
         "SELECT * FROM teams WHERE game_id = ? AND id = ?", (game_id, team_id)
-    ).fetchone()
-    return row
-
-
-def get_team_by_invite(conn: sqlite3.Connection, invite_code: str) -> sqlite3.Row | None:
-    row: sqlite3.Row | None = conn.execute(
-        "SELECT * FROM teams WHERE invite_code = ?", (invite_code,)
     ).fetchone()
     return row
 
@@ -129,12 +143,28 @@ def update_team(conn: sqlite3.Connection, team_id: str, name: str, color: str) -
     conn.execute("UPDATE teams SET name = ?, color = ? WHERE id = ?", (name, color, team_id))
 
 
-def rotate_invite(conn: sqlite3.Connection, team_id: str) -> None:
-    conn.execute("UPDATE teams SET invite_code = ? WHERE id = ?", (new_invite_code(), team_id))
+def team_has_history(conn: sqlite3.Connection, team_id: str) -> bool:
+    """Whether the team ever answered or took a hint: then it stays, players or not."""
+    row = conn.execute(
+        "SELECT 1 FROM submissions WHERE team_id = ? UNION ALL"
+        " SELECT 1 FROM hints WHERE team_id = ? LIMIT 1",
+        (team_id, team_id),
+    ).fetchone()
+    return row is not None
+
+
+def team_is_unused(conn: sqlite3.Connection, team_id: str) -> bool:
+    """No players, no answers, no hints, no points from the host: nothing would miss it."""
+    row = conn.execute(
+        "SELECT 1 FROM players WHERE team_id = ? UNION ALL"
+        " SELECT 1 FROM adjustments WHERE team_id = ? LIMIT 1",
+        (team_id, team_id),
+    ).fetchone()
+    return row is None and not team_has_history(conn, team_id)
 
 
 def delete_team(conn: sqlite3.Connection, team_id: str) -> None:
-    """Delete a team (callers check it has no players, so no submissions) and its adjustments."""
+    """Delete a team (callers check it has no players and no history) and its adjustments."""
     conn.execute("DELETE FROM adjustments WHERE team_id = ?", (team_id,))
     conn.execute("DELETE FROM teams WHERE id = ?", (team_id,))
 
@@ -172,7 +202,7 @@ def player_name_taken(conn: sqlite3.Connection, game_id: str, name: str) -> bool
 def insert_player(
     conn: sqlite3.Connection,
     game_id: str,
-    team_id: str,
+    team_id: str | None,
     name: str,
     now: datetime,
     request_id: str | None = None,
@@ -196,6 +226,10 @@ def get_player_by_request(
         "SELECT * FROM players WHERE game_id = ? AND request_id = ?", (game_id, request_id)
     ).fetchone()
     return row
+
+
+def set_player_team(conn: sqlite3.Connection, player_id: str, team_id: str) -> None:
+    conn.execute("UPDATE players SET team_id = ? WHERE id = ?", (team_id, player_id))
 
 
 def delete_player(conn: sqlite3.Connection, player_id: str) -> None:

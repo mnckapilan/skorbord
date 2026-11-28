@@ -77,7 +77,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/join/{invite_code}": {
+    "/api/join/{join_code}": {
         parameters: {
             query?: never;
             header?: never;
@@ -85,10 +85,13 @@ export interface paths {
             cookie?: never;
         };
         /** Join Info */
-        get: operations["join_info_api_join__invite_code__get"];
+        get: operations["join_info_api_join__join_code__get"];
         put?: never;
-        /** Join */
-        post: operations["join_api_join__invite_code__post"];
+        /**
+         * Join
+         * @description Join the game with a name; you pick or start a team next.
+         */
+        post: operations["join_api_join__join_code__post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -106,6 +109,30 @@ export interface paths {
         get: operations["me_api_me_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/team": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Pick Team
+         * @description Join a team in your game, or switch to it.
+         */
+        put: operations["pick_team_api_me_team_put"];
+        /**
+         * Start Team
+         * @description Start a team and join it. Resending after a lost reply finds you already in it.
+         */
+        post: operations["start_team_api_me_team_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -341,7 +368,7 @@ export interface paths {
         patch: operations["update_team_api_games__game_id__teams__team_id__patch"];
         trace?: never;
     };
-    "/api/games/{game_id}/teams/{team_id}/rotate-invite": {
+    "/api/games/{game_id}/players/{player_id}/team": {
         parameters: {
             query?: never;
             header?: never;
@@ -349,9 +376,12 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        put?: never;
-        /** Rotate Invite */
-        post: operations["rotate_invite_api_games__game_id__teams__team_id__rotate_invite_post"];
+        /**
+         * Move Player
+         * @description The host puts a player in a team, at any time (team locks are for players).
+         */
+        put: operations["move_player_api_games__game_id__players__player_id__team_put"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -618,15 +648,17 @@ export interface components {
             name: string;
             /** Color */
             color: string;
-            /** Invite Code */
-            invite_code: string;
             /** Players */
             players: components["schemas"]["PlayerView"][];
         };
         /** AdminView */
         AdminView: {
+            /** Join Code */
+            join_code: string;
             /** Teams */
             teams: components["schemas"]["AdminTeam"][];
+            /** Unassigned */
+            unassigned: components["schemas"]["PlayerView"][];
         };
         /** Body_submit_photo_api_submissions_photo_post */
         Body_submit_photo_api_submissions_photo_post: {
@@ -753,7 +785,7 @@ export interface components {
         /** CreateGameBody */
         CreateGameBody: {
             /** Title */
-            title?: string | null;
+            title: string;
         };
         /** CreateTeamBody */
         CreateTeamBody: {
@@ -850,6 +882,8 @@ export interface components {
             rounds: components["schemas"]["PublicRound"][];
             /** Teams */
             teams: components["schemas"]["TeamView"][];
+            /** Unassigned */
+            unassigned: components["schemas"]["PlayerView"][];
             clock: components["schemas"]["Clock"];
         };
         /** HTTPValidationError */
@@ -883,7 +917,6 @@ export interface components {
             game_id: string;
             /** Game Title */
             game_title: string;
-            team: components["schemas"]["TeamSummary"];
             /**
              * Phase
              * @enum {string}
@@ -952,6 +985,15 @@ export interface components {
             /** Game Id */
             game_id: string;
             /** Team Id */
+            team_id: string | null;
+            /** Join Code */
+            join_code: string;
+            /** Can Change Team */
+            can_change_team: boolean;
+        };
+        /** MovePlayerBody */
+        MovePlayerBody: {
+            /** Team Id */
             team_id: string;
         };
         /** MySubmission */
@@ -997,6 +1039,22 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+        };
+        /**
+         * NewTeamBody
+         * @description Start a team and join it.
+         */
+        NewTeamBody: {
+            /** Name */
+            name: string;
+        };
+        /**
+         * PickTeamBody
+         * @description Join (or switch to) a team that exists.
+         */
+        PickTeamBody: {
+            /** Team Id */
+            team_id: string;
         };
         /** PlayerView */
         PlayerView: {
@@ -1158,7 +1216,7 @@ export interface components {
             /** Game Id */
             game_id: string;
             /** Team Id */
-            team_id: string;
+            team_id: string | null;
         };
         /** SubmitBody */
         SubmitBody: {
@@ -1230,15 +1288,6 @@ export interface components {
             adjust_points: number;
             /** Rank */
             rank: number;
-        };
-        /** TeamSummary */
-        TeamSummary: {
-            /** Id */
-            id: string;
-            /** Name */
-            name: string;
-            /** Color */
-            color: string;
         };
         /** TeamView */
         TeamView: {
@@ -1413,12 +1462,12 @@ export interface operations {
             };
         };
     };
-    join_info_api_join__invite_code__get: {
+    join_info_api_join__join_code__get: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                invite_code: string;
+                join_code: string;
             };
             cookie?: never;
         };
@@ -1444,12 +1493,12 @@ export interface operations {
             };
         };
     };
-    join_api_join__invite_code__post: {
+    join_api_join__join_code__post: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                invite_code: string;
+                join_code: string;
             };
             cookie?: never;
         };
@@ -1492,6 +1541,76 @@ export interface operations {
         responses: {
             /** @description Successful Response */
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Me"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    pick_team_api_me_team_put: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PickTeamBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Me"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_team_api_me_team_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewTeamBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -1941,19 +2060,23 @@ export interface operations {
             };
         };
     };
-    rotate_invite_api_games__game_id__teams__team_id__rotate_invite_post: {
+    move_player_api_games__game_id__players__player_id__team_put: {
         parameters: {
             query?: never;
             header?: {
                 "x-admin-token"?: string | null;
             };
             path: {
-                team_id: string;
+                player_id: string;
                 game_id: string;
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MovePlayerBody"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {
@@ -1961,7 +2084,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["AdminTeam"];
+                    "application/json": components["schemas"]["AdminView"];
                 };
             };
             /** @description Validation Error */

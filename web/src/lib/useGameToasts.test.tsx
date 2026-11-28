@@ -22,7 +22,7 @@ const game = () =>
       },
     ],
     teams: [
-      { id: 't1', name: 'Red', color: '#f00', players: [] },
+      { id: 't1', name: 'Red', color: '#f00', players: [{ id: 'p1', name: 'Ann' }] },
       { id: 't2', name: 'Blue', color: '#00f', players: [] },
     ],
   })
@@ -60,7 +60,7 @@ function setup() {
     'GET /api/games/g1/feed': () => ({ events }),
     'GET /api/games/g1/leaderboard': () => ({ teams, challenges: [] }),
   })
-  setSession({ token: 'tok', gameId: 'g1', teamId: 't1', playerId: 'p1' })
+  setSession({ token: 'tok', gameId: 'g1', playerId: 'p1' })
   const { queryClient } = renderApp(<App />, '/g/g1/board')
   const live = async (next: { events?: object[]; teams?: typeof teams }) => {
     events = next.events ?? events

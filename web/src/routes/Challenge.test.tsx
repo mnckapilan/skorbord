@@ -15,7 +15,7 @@ import {
 
 vi.mock('@/lib/photo', () => ({ resizePhoto: vi.fn() }))
 
-const session = { token: 'ptok', gameId: 'g1', playerId: 'p1', teamId: 't1' }
+const session = { token: 'ptok', gameId: 'g1', playerId: 'p1' }
 const playing = {
   phase: 'playing',
   round_id: 'r1',
@@ -60,7 +60,7 @@ const rounds = [
   { id: 'r2', title: 'Finale', minutes: 20, double_points: false, challenges: [] },
 ]
 const teams3 = [
-  { id: 't1', name: 'Red', color: '#f00', players: [] },
+  { id: 't1', name: 'Red', color: '#f00', players: [{ id: 'p1', name: 'Ann' }] },
   { id: 't2', name: 'Blue', color: '#00f', players: [] },
   { id: 't3', name: 'Green', color: '#0f0', players: [] },
   { id: 't4', name: 'Pink', color: '#f0f', players: [] },

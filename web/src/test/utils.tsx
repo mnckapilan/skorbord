@@ -78,6 +78,7 @@ const gameViewRaw = (over: Record<string, unknown> = {}) => ({
   teams: [
     { id: 't1', name: 'Red', color: '#ff0000', players: [{ id: 'p1', name: 'Ann' }] },
   ],
+  unassigned: [],
   clock: {
     phase: 'lobby',
     round_id: null,

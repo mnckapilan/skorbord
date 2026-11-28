@@ -7,10 +7,10 @@ export function inviteCode(text: string): string {
   return fromLink ? decodeURIComponent(fromLink[1]!) : trimmed
 }
 
-/** What to tell a player whose code or join link didn't lead to a team. */
+/** What to tell a player whose code or join link didn't lead to a game. */
 export function joinErrorMessage(error: Error): string {
   if (isNotFound(error)) {
-    return "We can't find a team with that code. Check it with your host: capitals and symbols count."
+    return "We can't find a game with that code. Check it with your host."
   }
   return error.message
 }

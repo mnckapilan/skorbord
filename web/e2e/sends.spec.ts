@@ -15,7 +15,7 @@ test.use({ serviceWorkers: 'block' })
 
 test.beforeEach(async ({ page, game, request, server }) => {
   await page.clock.install() // real time keeps flowing; tests can jump ahead
-  await joinTeam(page, game.teams[0]!, 'Ada')
+  await joinTeam(page, game, game.teams[0]!, 'Ada')
   await startRound(request, server, game)
 })
 

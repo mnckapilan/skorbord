@@ -31,7 +31,7 @@ export function NewGame() {
       <Card className="rotate-1 bg-brand text-brand-foreground">
         <CardContent className="space-y-1">
           <p className="text-lg font-heading">You're the host.</p>
-          <p>Name the game, then share each team's invite link and run the clock.</p>
+          <p>Name the game, then share its code. Players make their own teams.</p>
         </CardContent>
       </Card>
       <form id="new-game" onSubmit={submit} className="space-y-2">

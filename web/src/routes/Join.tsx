@@ -14,6 +14,7 @@ import { joinInfoQuery } from '@/lib/queries'
 import { useRequestIds } from '@/lib/requestId'
 import { getSession, setSession } from '@/lib/session'
 
+/** Join a game by its code: your name, then you pick or start a team. */
 export function Join() {
   const { invite = '' } = useParams()
   const navigate = useNavigate()
@@ -28,19 +29,16 @@ export function Join() {
       joinGame(invite, v.name, v.requestId),
     onSuccess: (s, v) => {
       ids.done()
-      setSession({
-        token: s.token,
-        gameId: s.game_id,
-        playerId: s.player_id,
-        teamId: s.team_id,
-      })
-      // Your team's colour sweeps up and your name card drops in, then you're in the game.
+      setSession({ token: s.token, gameId: s.game_id, playerId: s.player_id })
+      // Next stop: picking a team (or straight to the game after a resend that had one).
+      const next = s.team_id ? `/g/${s.game_id}` : `/g/${s.game_id}/team`
       if (reduce) {
-        void navigate(`/g/${s.game_id}`)
+        void navigate(next)
         return
       }
+      // Blue sweeps up and your name card drops in, then you pick a team.
       setWelcome(v.name)
-      setTimeout(() => void navigate(`/g/${s.game_id}`), WELCOME_MS)
+      setTimeout(() => void navigate(next), WELCOME_MS)
     },
   })
 
@@ -59,7 +57,7 @@ export function Join() {
     )
   }
 
-  const { game_id, game_title, team } = info.data
+  const { game_id, game_title } = info.data
   const existing = getSession()?.gameId === game_id
 
   const submit = (e: SubmitEvent<HTMLFormElement>) => {
@@ -72,30 +70,31 @@ export function Join() {
     return (
       <m.div
         role="status"
-        className="fixed inset-0 z-50 flex items-center justify-center px-6"
-        style={{ backgroundColor: team.color }}
+        className="fixed inset-0 z-50 flex items-center justify-center bg-brand px-6"
         initial={{ clipPath: 'inset(100% 0 0 0)' }}
         animate={{ clipPath: 'inset(0% 0 0 0)' }}
         transition={{ duration: 0.45, ease: 'easeOut' }}
       >
         <m.div
-          className="w-full max-w-sm rounded-base border-3 border-border bg-secondary-background p-6 text-center shadow-shadow"
+          className="w-full max-w-sm rounded-base border-3 border-border bg-main p-6 text-center shadow-shadow"
           initial={{ y: -300, rotate: -10 }}
           animate={{ y: 0, rotate: -2 }}
           transition={{ type: 'spring', stiffness: 300, damping: 16, delay: 0.3 }}
         >
-          <p className="text-sm tracking-widest uppercase">Welcome to {team.name}</p>
+          <p className="text-sm tracking-widest uppercase">Welcome to {game_title}</p>
           <p className="text-4xl font-heading break-words">{welcome}</p>
+          <p className="mt-2">Now find your team</p>
         </m.div>
       </m.div>
     )
   }
 
   return (
-    <Screen title={`Join ${team.name}`}>
-      <Card style={{ backgroundColor: team.color }}>
-        <CardContent className="text-lg font-heading">
-          {team.name} in {game_title}
+    <Screen title="Join the game" aside={<BackHome />}>
+      <Card className="-rotate-1 bg-brand text-brand-foreground">
+        <CardContent className="space-y-1">
+          <p className="text-2xl font-heading">{game_title}</p>
+          <p>Pick your name, then start a team or join one.</p>
         </CardContent>
       </Card>
       {existing ? (

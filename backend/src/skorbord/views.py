@@ -1,4 +1,4 @@
-"""Map database rows to API models. Only admin views ever include invite codes."""
+"""Map database rows to API models. Only admin views and `Me` ever include the join code."""
 
 import sqlite3
 from collections import Counter
@@ -11,6 +11,7 @@ from skorbord.clock import derive_clock, from_iso
 from skorbord.models import (
     Adjustment,
     AdminTeam,
+    AdminView,
     CatalogueItem,
     Clock,
     Feed,
@@ -54,8 +55,9 @@ def load_clock(conn: sqlite3.Connection, content: Content, game_id: str, now: da
     return derive_clock(content, repo.get_state(conn, game_id), now)
 
 
-def _players_by_team(conn: sqlite3.Connection, game_id: str) -> dict[str, list[PlayerView]]:
-    grouped: dict[str, list[PlayerView]] = {}
+def _players_by_team(conn: sqlite3.Connection, game_id: str) -> dict[str | None, list[PlayerView]]:
+    """Players per team id; the ones in no team yet are under None."""
+    grouped: dict[str | None, list[PlayerView]] = {}
     for p in repo.list_players(conn, game_id):
         grouped.setdefault(p["team_id"], []).append(PlayerView(id=p["id"], name=p["name"]))
     return grouped
@@ -67,21 +69,19 @@ def team_summary(team: sqlite3.Row) -> TeamSummary:
 
 def admin_team(conn: sqlite3.Connection, team: sqlite3.Row) -> AdminTeam:
     players = _players_by_team(conn, team["game_id"]).get(team["id"], [])
-    return AdminTeam(
-        **team_summary(team).model_dump(), invite_code=team["invite_code"], players=players
+    return AdminTeam(**team_summary(team).model_dump(), players=players)
+
+
+def admin_view(conn: sqlite3.Connection, game: sqlite3.Row) -> AdminView:
+    players = _players_by_team(conn, game["id"])
+    return AdminView(
+        join_code=game["join_code"],
+        teams=[
+            AdminTeam(**team_summary(t).model_dump(), players=players.get(t["id"], []))
+            for t in repo.list_teams(conn, game["id"])
+        ],
+        unassigned=players.get(None, []),
     )
-
-
-def admin_teams(conn: sqlite3.Connection, game_id: str) -> list[AdminTeam]:
-    players = _players_by_team(conn, game_id)
-    return [
-        AdminTeam(
-            **team_summary(t).model_dump(),
-            invite_code=t["invite_code"],
-            players=players.get(t["id"], []),
-        )
-        for t in repo.list_teams(conn, game_id)
-    ]
 
 
 def game_view(
@@ -96,6 +96,7 @@ def game_view(
             TeamView(**team_summary(t).model_dump(), players=players.get(t["id"], []))
             for t in repo.list_teams(conn, game["id"])
         ],
+        unassigned=players.get(None, []),
         clock=load_clock(conn, content, game["id"], now),
     )
 

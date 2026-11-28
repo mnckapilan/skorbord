@@ -145,7 +145,7 @@ class World:
         self.players: dict[str, dict[str, Any]] = {}
         for name in ("Reds", "Blues", "Greens"):
             team = add_team(client, self.game, name)
-            self.players[name] = join(client, team["invite_code"], name[:-1])
+            self.players[name] = join(client, team, name[:-1])
         self.round("next")
 
     def round(self, action: str) -> None:
@@ -363,7 +363,7 @@ def test_player_count_guess_is_measured_against_the_players_now(client: TestClie
     assert (entry["value"], entry["decided_by"]) == (3, "auto")
     blues = next(t for t in w.board()["teams"] if t["name"] == "Blues")
     for i in range(9):  # nine more join: Blues' 12 is now right
-        join(client, add_team(client, w.game, f"Late {i}")["invite_code"], f"Late {i}")
+        join(client, add_team(client, w.game, f"Late {i}"), f"Late {i}")
     assert w.answers("players") == {"Reds": 10, "Blues": 30}
     assert blues["points"] == 10
     w.round("end")

@@ -55,8 +55,8 @@ class World:
         self.game: GameCtx = create_game(client)
         self.red = add_team(client, self.game, "Reds")
         self.blue = add_team(client, self.game, "Blues")
-        self.ann = join(client, self.red["invite_code"], "Ann")
-        self.cat = join(client, self.blue["invite_code"], "Cat")
+        self.ann = join(client, self.red, "Ann")
+        self.cat = join(client, self.blue, "Cat")
         self.round("next")
 
     def round(self, action: str) -> None:
@@ -126,7 +126,7 @@ def test_a_question_being_checked_can_still_be_changed(client: TestClient) -> No
     w = World(client)
     conn: sqlite3.Connection = client.app.state.db  # type: ignore[attr-defined]
     # A teammate's answer the model hasn't judged yet (as if judging were still running).
-    bob = join(client, w.red["invite_code"], "Bob")
+    bob = join(client, w.red, "Bob")
     repo.insert_submission(
         conn, w.game.id, bob["player_id"], w.red["id"], "q", "teal", FakeClock()()
     )
@@ -139,7 +139,7 @@ def test_a_question_being_checked_can_still_be_changed(client: TestClient) -> No
 def test_a_locking_answer_being_checked_cant_be_changed_yet(client: TestClient) -> None:
     w = World(client)
     conn: sqlite3.Connection = client.app.state.db  # type: ignore[attr-defined]
-    bob = join(client, w.red["invite_code"], "Bob")
+    bob = join(client, w.red, "Bob")
     # One try, and the model is still judging it: whether it may change depends on the verdict.
     repo.insert_submission(
         conn, w.game.id, bob["player_id"], w.red["id"], "once", "y?", FakeClock()()

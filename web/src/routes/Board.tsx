@@ -10,7 +10,7 @@ import { useScoreChanges, type ScoreChange } from '@/lib/scoreChanges'
 import { TeamDot } from '@/components/TeamChips'
 import { describe } from '@/lib/feed'
 import { feedQuery, gameQuery, leaderboardQuery } from '@/lib/queries'
-import { getSession } from '@/lib/session'
+import { useMyTeam } from '@/lib/myTeam'
 import { cn } from '@/lib/utils'
 
 /** How many feed events the board lists. */
@@ -22,8 +22,7 @@ export function Board() {
   const board = useQuery(leaderboardQuery(gameId))
   const changes = useScoreChanges(board.data?.teams)
   const feed = useQuery(feedQuery(gameId))
-  const mySession = getSession()
-  const myTeamId = mySession?.gameId === gameId ? mySession.teamId : null
+  const { teamId: myTeamId } = useMyTeam(gameId)
 
   const error = game.error ?? board.error
   if (error) return <ErrorScreen title="Board" message={error.message} />

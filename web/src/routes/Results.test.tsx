@@ -117,7 +117,7 @@ it('opens all, shows guesses, savings and races, and photos full screen', async 
 })
 
 it('focuses your team by default; pick another or everyone', async () => {
-  setSession({ token: 'tok', gameId: 'g1', playerId: 'p2', teamId: 't2' })
+  setSession({ token: 'tok', gameId: 'g1', playerId: 'p2' })
   api({ 'GET /api/me/submissions': () => [] })
   renderApp(<App />, '/g/g1/results')
   const focus = await screen.findByRole('group', { name: 'Show results for' })

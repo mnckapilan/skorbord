@@ -235,7 +235,7 @@ def _secrets(run: Run, round_ids: set[str]) -> dict[str, str]:
 async def leak_scan(run: Run, finished: bool = False) -> None:
     """Read every public endpoint as a stranger (and each team's own view) and look for what
     must not be there: answers of rounds still open, other teams' typed answers before their
-    round ends, tokens, invite codes, photo URLs."""
+    round ends, tokens, the join code, photo URLs."""
     rec = run.recorder
     h = run.h
     game = await h.game()
@@ -253,8 +253,7 @@ async def leak_scan(run: Run, finished: bool = False) -> None:
     not_over = set(started) - over
     needles = _secrets(run, not_over)
     needles["admin token"] = h.headers["X-Admin-Token"]
-    for t in run.teams:
-        needles[f"invite {t['name']}"] = t["invite_code"]
+    needles["join code"] = h.join_code
     for p in run.phones:
         if p.session:
             needles[f"token {p.name}"] = p.session["token"]
@@ -272,10 +271,9 @@ async def leak_scan(run: Run, finished: bool = False) -> None:
             r = await stranger.get(path)
             if r is not None and r.status_code == 200:
                 bodies[path] = r.text
-        for t in run.teams:
-            r = await stranger.get(f"/api/join/{t['invite_code']}")
-            if r is not None and r.status_code == 200:
-                bodies[f"join {t['name']}"] = r.text.replace(t["invite_code"], "")
+        r = await stranger.get(f"/api/join/{h.join_code}")
+        if r is not None and r.status_code == 200:
+            bodies["join"] = r.text
         for where, body in bodies.items():
             low = body.casefold()
             for what, needle in needles.items():

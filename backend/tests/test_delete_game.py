@@ -61,7 +61,7 @@ def _play(client: TestClient, title: str) -> tuple[str, dict[str, str]]:
     """A game with a team, a player, a judged answer, a two-photo answer, a hint and points."""
     game = create_game(client, title)
     team = add_team(client, game, "Reds")
-    ann = join(client, team["invite_code"], f"Ann {title}")
+    ann = join(client, team, f"Ann {title}")
     assert client.post(f"{game.path}/rounds/next", headers=game.admin).status_code == 200
     r = client.post(
         "/api/submissions", json={"challenge_id": "q", "answer": "yes"}, headers=bearer(ann)

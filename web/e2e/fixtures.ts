@@ -26,8 +26,8 @@ export type Server = {
   takeErrors(): string | null
 }
 
-export type Team = { id: string; name: string; invite_code: string }
-export type Game = { id: string; adminToken: string; teams: Team[] }
+export type Team = { id: string; name: string }
+export type Game = { id: string; adminToken: string; joinCode: string; teams: Team[] }
 
 type Fixtures = {
   game: Game
@@ -76,7 +76,11 @@ export const test = base.extend<Fixtures, { server: Server }>({
       expect(res.ok()).toBe(true)
       teams.push((await res.json()) as Team)
     }
-    await use({ id, adminToken, teams })
+    const admin = await request.get(`${server.url}/api/games/${id}/admin`, {
+      headers: { 'X-Admin-Token': adminToken },
+    })
+    const { join_code: joinCode } = (await admin.json()) as { join_code: string }
+    await use({ id, adminToken, joinCode, teams })
   },
 
   newPhone: async (
@@ -102,12 +106,41 @@ export const test = base.extend<Fixtures, { server: Server }>({
 
 export { expect }
 
-/** Join `team` from its invite link, as a player would. Ends on the game's Play screen. */
-export async function joinTeam(page: Page, team: Team, name: string) {
-  await page.goto(`/join/${team.invite_code}`)
+/** Join the game from its link with a name, as a player would. Ends on the team picker. */
+export async function joinGame(page: Page, game: Game, name: string) {
+  await page.goto(`/join/${game.joinCode}`)
   await page.getByLabel('Your name').fill(name)
-  await page.getByRole('button', { name: 'Join' }).click()
+  await page.getByRole('button', { name: 'Join', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Pick a team' })).toBeVisible()
+}
+
+/** Join the game and pick `team`, as a player would. Ends on the game's Play screen. */
+export async function joinTeam(page: Page, game: Game, team: Team, name: string) {
+  await joinGame(page, game, name)
+  await page.getByRole('button', { name: new RegExp(`^${team.name}`) }).click()
+  await page.getByRole('button', { name: `Join ${team.name}` }).click()
   await expect(page).toHaveURL(/\/g\/[^/]+$/)
+}
+
+/** A player joined through the API (quick), in `team`. Returns their token. */
+export async function apiPlayer(
+  request: APIRequestContext,
+  server: Server,
+  game: Game,
+  team: Team,
+  name: string,
+) {
+  const joined = await request.post(`${server.url}/api/join/${game.joinCode}`, {
+    data: { name },
+  })
+  expect(joined.ok()).toBe(true)
+  const { token } = (await joined.json()) as { token: string }
+  const picked = await request.put(`${server.url}/api/me/team`, {
+    data: { team_id: team.id },
+    headers: { Authorization: `Bearer ${token}` },
+  })
+  expect(picked.ok()).toBe(true)
+  return token
 }
 
 /** Start the game's next round, as the host would (through the API, so it's quick). */

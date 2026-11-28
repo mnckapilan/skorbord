@@ -16,8 +16,9 @@ order; notifications (live feed + toasts) are built._
   challenges, shared by every game. The current content is a **placeholder** (sample "Store
   Showdown"); the real questions still need writing.
 - **Games are created in the app.** Whoever creates a game is its host (per-game admin link,
-  `/g/<id>/admin#token=…`). The host adds teams and sends each team its invite link
-  (`/join/<code>`); players join with just a name.
+  `/g/<id>/admin#token=…`). The host shares the game's code (or its link, `/join/<code>`);
+  players join with a name, then start a team or join one. They can switch until a round
+  starts and again in the breaks; the host can move anyone at any time.
 - **Rounds run on a timer.** The host starts each round. All of a round's challenges open at once
   and teams answer them **in any order** until the countdown ends (or the host ends it early or
   adds 5 minutes). Between rounds there's a break; after the last round the game is over.
@@ -51,6 +52,14 @@ order; notifications (live feed + toasts) are built._
 | Upcoming rounds | Name and length visible, challenges hidden until the round starts |
 
 ## Done
+
+### Self-organised teams and a new home page
+- Home page: animated SKÖRBÖRD card with Join a game / Create a game. Games need a title.
+- One short join code per game (no 0/O, 1/I/L...), typed on the home page or opened as a
+  link; unknown codes are explained on the spot.
+- Players start or pick their own team (Team tab), switch outside rounds, and see new teams
+  appear live. The host sees who's not in a team yet and can move anyone. Per-team invite
+  links are gone (migration 9 rebuilds `players` so a player can be teamless).
 
 ### M1: join with a link
 - Create a game, add teams, copy each team's invite link, join with a name.
@@ -319,9 +328,10 @@ order; notifications (live feed + toasts) are built._
   key, non-exact answers go to the host. Production has the key as a Railway variable.
 - **Try it by hand:** run the Paseo `api` and `web` services, then seed with curl against
   `<web proxy URL>/api`: `POST /games` → `POST /games/{id}/teams` (header `X-Admin-Token`) →
-  `POST /join/{invite_code}` → `POST /games/{id}/rounds/next` →
+  `POST /join/{join_code}` (code from `GET /games/{id}/admin`) → `PUT /me/team` →
+  `POST /games/{id}/rounds/next` →
   `POST /submissions` (`Authorization: Bearer <player token>`). Give the user the host link
-  (`/g/{id}/admin#token=…`) and join links.
+  (`/g/{id}/admin#token=…`) and the join link.
 - **Check UI at phone size:** Playwright with `devices['iPhone 13']`, setting
   `localStorage['skorbord.session']` to act as a player.
 - **Judge prompts** live in `judge.py` (`SYSTEM_PROMPT` for text, `PHOTO_SYSTEM_PROMPT` for photos). When changing one, re-run a handful of

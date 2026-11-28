@@ -5,7 +5,16 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from helpers import FakeClock, FakeJudge, GameCtx, add_team, bearer, create_game, join
+from helpers import (
+    FakeClock,
+    FakeJudge,
+    GameCtx,
+    add_team,
+    bearer,
+    create_game,
+    join,
+    join_code,
+)
 from sample_content import SAMPLE as CONTENT
 from skorbord import photos
 from skorbord.app import create_app
@@ -35,9 +44,9 @@ class World:
         self.game: GameCtx = create_game(client)
         self.red = add_team(client, self.game, "Reds")
         self.blue = add_team(client, self.game, "Blues")
-        self.ann = join(client, self.red["invite_code"], "Ann")
-        self.bob = join(client, self.red["invite_code"], "Bob")
-        self.cat = join(client, self.blue["invite_code"], "Cat")
+        self.ann = join(client, self.red, "Ann")
+        self.bob = join(client, self.red, "Bob")
+        self.cat = join(client, self.blue, "Cat")
 
     def round_action(self, action: str) -> None:
         r = self.client.post(f"{self.game.path}/rounds/{action}", headers=self.game.admin)
@@ -268,7 +277,7 @@ def test_photos_never_reach_other_teams_or_public_endpoints(client: TestClient) 
     blobs = [
         client.get(f"{w.game.path}/leaderboard").text,
         client.get(w.game.path).text,
-        client.get(f"/api/join/{w.blue['invite_code']}").text,
+        client.get(f"/api/join/{join_code(client, w.game.id)}").text,
         client.get("/api/me/submissions", headers=bearer(w.cat)).text,
     ]
     for blob in blobs:

@@ -1,11 +1,12 @@
 const SESSION_KEY = 'skorbord.session'
 const ADMIN_KEY = 'skorbord.admin'
 
+/** Who you are on this phone. Your team isn't stored: you can switch, so it comes from the
+ * live game view (`useMyTeam`). */
 export type StoredSession = {
   token: string
   gameId: string
   playerId: string
-  teamId: string
 }
 
 function read<T>(key: string): T | null {
@@ -19,7 +20,9 @@ function read<T>(key: string): T | null {
 
 export function getSession(): StoredSession | null {
   const s = read<Partial<StoredSession>>(SESSION_KEY)
-  return s?.token && s.gameId && s.playerId && s.teamId ? (s as StoredSession) : null
+  return s?.token && s.gameId && s.playerId
+    ? { token: s.token, gameId: s.gameId, playerId: s.playerId }
+    : null
 }
 
 export function setSession(session: StoredSession) {

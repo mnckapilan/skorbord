@@ -112,8 +112,8 @@ class GameCtx:
         return f"/api/games/{self.id}"
 
 
-def create_game(client: TestClient, title: str | None = None) -> GameCtx:
-    r = client.post("/api/games", json={} if title is None else {"title": title})
+def create_game(client: TestClient, title: str = "Store Showdown") -> GameCtx:
+    r = client.post("/api/games", json={"title": title})
     assert r.status_code == 201
     body = r.json()
     return GameCtx(body["game_id"], body["admin_token"])
@@ -126,11 +126,30 @@ def add_team(client: TestClient, game: GameCtx, name: str, **extra: Any) -> dict
     return team
 
 
-def join(client: TestClient, invite_code: str, name: str) -> dict[str, Any]:
-    r = client.post(f"/api/join/{invite_code}", json={"name": name})
+def join_code(client: TestClient, game_id: str) -> str:
+    code: str = client.app.state.db.execute(  # type: ignore[attr-defined]
+        "SELECT join_code FROM games WHERE id = ?", (game_id,)
+    ).fetchone()[0]
+    return code
+
+
+def join_game(client: TestClient, game_id: str, name: str) -> dict[str, Any]:
+    """Join the game with its code: a player in no team yet."""
+    r = client.post(f"/api/join/{join_code(client, game_id)}", json={"name": name})
     assert r.status_code == 201, r.text
     session: dict[str, Any] = r.json()
     return session
+
+
+def join(client: TestClient, team: dict[str, Any], name: str) -> dict[str, Any]:
+    """Join the team's game, then pick the team: the session of a player in it."""
+    game_id: str = client.app.state.db.execute(  # type: ignore[attr-defined]
+        "SELECT game_id FROM teams WHERE id = ?", (team["id"],)
+    ).fetchone()[0]
+    session = join_game(client, game_id, name)
+    r = client.put("/api/me/team", json={"team_id": team["id"]}, headers=bearer(session))
+    assert r.status_code == 200, r.text
+    return {**session, "team_id": team["id"]}
 
 
 def bearer(session: dict[str, Any]) -> dict[str, str]:
