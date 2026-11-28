@@ -37,9 +37,9 @@ Progress and what's next: `docs/ROADMAP.md` (update it when a milestone lands).
 backend/src/skorbord/   app.py (factory + lifespan), api.py (/api routes), models.py (API models),
                         schema.py (content models), game.py (content), db.py (sqlite +
                         migrations), repo.py (SQL), views.py (row -> model), clock.py (round
-                        clock), scoring.py (results + points), judge.py (OpenRouter LLM
-                        judge + prompt), judging.py (background judging), auth.py, deps.py,
-                        events.py (SSE broker), settings.py (env)
+                        clock), photos.py (photo files), scoring.py (results + points),
+                        judge.py (OpenRouter LLM judge + prompt), judging.py (background
+                        judging), auth.py, deps.py, events.py (SSE broker), settings.py (env)
 backend/tests/          pytest; fixtures in conftest.py (tmp DATA_DIR, TestClient)
 web/src/                routes/ (screens), components/ (app components), components/ui/
                         (vendored shadcn + neobrutalism), lib/ (api, live updates, queries)
@@ -100,8 +100,11 @@ Paseo users: `paseo.json` defines `api` and `web` services with per-worktree por
   Dependabot is told to skip that major version.
 - **PWA:** the service worker precaches the app shell only. Never runtime-cache `/api` or
   `/photos`. It's off in dev, so test installs against a production build.
-- **Photos (not built yet):** resize on the phone before upload (about 1600px JPEG, quality
-  0.7) and store under `DATA_DIR/photos`, served at `/photos/*`.
+- **Photos:** resized on the phone before upload (1600px long edge, JPEG quality 0.7,
+  `lib/photo.ts`), sent as multipart to `POST /api/submissions/photo`, stored flat under
+  `DATA_DIR/photos` with random names (`photos.py`) and served at `/photos/<name>`. The URL is
+  the capability: only your own team's submissions, the host's judging log and the
+  post-game gallery may return one. Never put a `photo_url` in a public model.
 - **Vite 8** allows one dev server per checkout. Use a separate worktree for a parallel stack.
 - **npm 12** blocks install scripts. The Railway CLI needs
   `npm i -g @railway/cli --allow-scripts=@railway/cli`.

@@ -4,7 +4,8 @@ Where the app stands, the game rules decided so far, and what comes next. Update
 milestone lands or a rule changes. Architecture rules and conventions live in `CLAUDE.md`; this
 file is about product scope.
 
-_Last updated: 2026-11-28. M1–M3 and judging slice 1 are merged and live._
+_Last updated: 2026-11-28. M1–M3 and judging slice 1 are merged and live; judging slice 2
+(photo uploads + gallery, no LLM for photos yet) is merged._
 
 ## How the game works today
 
@@ -32,8 +33,9 @@ _Last updated: 2026-11-28. M1–M3 and judging slice 1 are merged and live._
 | Text answers | Exact normalized match → correct instantly; otherwise the LLM decides |
 | Judging priority | Host decision > exact match > model verdict |
 | Unsure / judge error / no API key | Goes to the host ("Host check" for players) |
-| Retries | Text answers are final. Photos (planned): retry allowed after a rejection |
-| Selfies / creative photos (planned) | `judge: "none"`: count as soon as they're uploaded; host can reject |
+| Retries | Text answers are final. A photo the host rejected can be replaced; only the latest attempt scores, every attempt is kept (host log, gallery) |
+| Photos | `judge: "none"` (default): count as soon as they're uploaded; host can reject. `judge: "host"`: wait for the host |
+| Photo points (for now) | `points` or 1, like a quiz answer, until `first_correct` scoring lands in slice 3 |
 | `first_correct` (planned) | Earliest *submission* (server time) that ends up correct gets `points_split[0]`, others `points_split[1]` |
 | Visibility during the game | Players see their own team's answers and results; for other teams only *that* they got a challenge right (chips), never their answers, photos or the model's reasons |
 | Upcoming rounds | Name and length visible, challenges hidden until the round starts |
@@ -73,26 +75,38 @@ _Last updated: 2026-11-28. M1–M3 and judging slice 1 are merged and live._
 - Code: `judge.py` (OpenRouter client + system prompt), `judging.py` (background flow),
   `scoring.py` (`decide`).
 
+### Judging slice 2: photo uploads + end-of-game gallery
+- **Taking a photo.** Photo-kind `first_correct` / `best_by_deadline` challenges get a real
+  flow (`PhotoAnswer`): `<input type="file" accept="image/*" capture="environment">`, resized
+  on the phone (`lib/photo.ts`: 1600px long edge, JPEG 0.7, EXIF and GPS dropped), preview,
+  Retake, upload with a progress bar (XHR, `uploadPhoto` in `lib/api.ts`), and "Try again"
+  that keeps the same photo after a failure.
+- **Upload.** `POST /api/submissions/photo` (multipart `challenge_id` + `photo`): same open /
+  one-per-team checks as text, max 10 MB, JPEG/PNG/WebP by magic bytes. The request's arrival
+  time counts, so an upload started before the deadline isn't lost to a slow connection.
+- **Storage.** `DATA_DIR/photos/<random>.jpg`, served at `/photos/<name>` (registered before
+  the SPA fallback, immutable cache headers, never cached by the service worker). Random names
+  are the access control: only your team's submissions, the host's log and the gallery return
+  a `photo_url`.
+- **Judging.** Photo challenges have a private `judge`: `"none"` (counts on upload, "Counts on
+  upload" in the log) or `"host"` (Host check until approved). The host Judging log shows the
+  photo with Approve / Reject / Clear.
+- **Retries.** A rejected photo can be replaced while the round runs ("Try another photo").
+  Every attempt is stored; scoring, the board and "my submissions" use each team's latest
+  attempt per challenge (`scoring.latest_only`).
+- **Gallery.** `GET /api/games/{id}/gallery` returns 403 until the game is `finished`, then
+  every photo taken, rejected ones too (`counted: false`, "Didn't count"), grouped by
+  challenge. Optimised for fun: the near-misses are part of the show. Screen at `/g/<id>/gallery`, linked from the
+  game-over banner.
+- Still to do: **test on a real phone over store Wi-Fi / 4G** (uploads are the riskiest part).
+
 ## Next
 
-### Judging slice 2: photo uploads + end-of-game gallery
-- Turn the "Take photo" stub into a real flow: `<input type="file" accept="image/*"
-  capture="environment">`, resize on the phone (~1600px JPEG, quality 0.7), preview, upload
-  with progress and retry.
-- Store under `DATA_DIR/photos` with random unguessable file names; serve at `/photos/*`
-  (register before the SPA fallback in `app.py`; never runtime-cached by the service worker).
-  The `submissions.photo_path` column already exists.
-- Add `judge` to photo-kind challenges (`first_correct`, `best_by_deadline`): `"none"` counts on
-  upload; `"llm"` / `"host"` come in slice 3.
-- Host Judging log shows photos too (with Approve / Reject).
-- Gallery: nobody sees other teams' photos during the game; when the game is `finished`, a
-  gallery opens for everyone, grouped by challenge. The server enforces this.
-- Test on a real phone over store Wi-Fi / 4G early: uploads are the riskiest part.
-
 ### Judging slice 3: photos judged by the LLM + `first_correct`
-- Send the photo (base64 data URL) with the prompt and private `criteria` ("a price tag under
+- Add `"llm"` to the photo `judge` options. Send the photo (base64 data URL) with the prompt
+  and private `criteria` ("a price tag under
   €5 on a red item") to the vision model; same verdicts and fallbacks as text.
-- Rejected photos can be retried. `first_correct` scoring as in the rules table.
+- `first_correct` scoring as in the rules table (retries already work).
 
 ### Number answers: `guess` and `best_by_deadline`
 - Number input (`inputMode="decimal"`), no LLM.
