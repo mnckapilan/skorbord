@@ -155,3 +155,31 @@ it('badges checking and host-check answers on the cards', async () => {
   expect(screen.getByText('Your team: 2 of 4 done')).toBeInTheDocument()
   expect(screen.queryByText(/✓|✗/)).not.toBeInTheDocument()
 })
+
+it('marks who got a race first: your card, or the team that beat you to it', async () => {
+  setSession(session)
+  mockApi({
+    'GET /api/games/g1': () => game(),
+    'GET /api/games/g1/leaderboard': () => ({
+      teams: [],
+      challenges: [
+        {
+          challenge_id: 'q1',
+          answers: [{ team_id: 't1', result: 'correct', points: 2, first: true }],
+        },
+        {
+          challenge_id: 'q2',
+          answers: [{ team_id: 't2', result: 'correct', points: 6, first: true }],
+        },
+      ],
+    }),
+    'GET /api/me/submissions': () => [mine],
+  })
+  renderApp(<App />, '/g/g1/r/r1')
+  const card = (text: string) => screen.getByRole('link', { name: new RegExp(text) })
+  expect(
+    await within(await screen.findByRole('link', { name: /Q q1/ })).findByText('First!'),
+  ).toBeInTheDocument()
+  const blue = within(card('Q q2')).getByLabelText('Blue did it first')
+  expect(blue).toHaveTextContent('BlueFirst!')
+})

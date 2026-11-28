@@ -1202,6 +1202,11 @@ export interface components {
             result: "correct" | "incorrect" | "checking" | "review" | "retake" | "pending" | "hidden";
             /** Points */
             points: number;
+            /**
+             * First
+             * @default false
+             */
+            first: boolean;
         };
         /** TeamScore */
         TeamScore: {

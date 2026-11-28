@@ -260,8 +260,10 @@ order; notifications (live feed + toasts) are built._
   Allen-key spinner while judging, Polaroid drop for sent photos, hint tag flip, board rows
   reorder with count-up points, "+N" and rank arrows, full-screen "GO!" / "Time's up"
   moments, podium rising 3rd → 2nd → 1st with confetti, team-colour welcome on joining.
-- Not done: a "First!" badge for the first team to solve. The feed now says it on a public
-  endpoint (`race` events with `place` 1).
+- "First!" badge: the board's answers carry `first` for the team holding first place in a race
+  (ties share it; never while results are hidden). Round cards show it on your card or on the
+  other team's chip, the challenge screen stamps "First!" instead of "Correct!" and lists
+  "✓ first" under Other teams.
 
 ### Notifications
 - **Feed** (`GET /api/games/{id}/feed`, `views.feed`, public): what everyone may see happen,

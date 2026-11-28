@@ -465,6 +465,21 @@ def adjustment_totals(adjustments: Sequence[Row]) -> dict[str, int]:
     return totals
 
 
+def mark_first(challenge: Challenge | None, answers: list[TeamAnswer]) -> list[TeamAnswer]:
+    """Flag the team(s) holding first place in a race: the most points among the correct
+    answers (ties share it). Not a race, or every place scores the same: nobody is."""
+    places = race_split(challenge) if challenge is not None else None
+    if places is None or min(places) == max(places):
+        return answers
+    top = max((a.points for a in answers if a.result == "correct"), default=0)
+    if top <= 0:
+        return answers
+    return [
+        a.model_copy(update={"first": True}) if a.result == "correct" and a.points == top else a
+        for a in answers
+    ]
+
+
 def leaderboard(
     content: Content,
     teams: Sequence[Row],
@@ -494,6 +509,8 @@ def leaderboard(
         answers[s["challenge_id"]].append(
             TeamAnswer(team_id=s["team_id"], result=result, points=points)
         )
+    for challenge_id, team_answers in answers.items():
+        answers[challenge_id] = mark_first(content.challenge(challenge_id), team_answers)
     ordered = sorted(teams, key=lambda t: -totals[t["id"]])  # stable: creation order on ties
     scores = [
         TeamScore(

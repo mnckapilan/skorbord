@@ -248,3 +248,38 @@ def test_races_on_the_leaderboard_double_and_skip_wrong_answers() -> None:
 def test_points_split_must_be_places(split: tuple[int, ...]) -> None:
     with pytest.raises(ValidationError):
         FirstCorrectChallenge(id="a", prompt="p", points_split=split)
+
+
+def test_the_board_marks_who_is_first_in_a_race() -> None:
+    race = FirstCorrectChallenge(id="race", prompt="Snap", judge="none")
+    flat = FirstCorrectChallenge(id="flat", prompt="Selfie", judge="none", points_split=(10,))
+    content = Content(
+        title="T", rounds=(Round(id="r", title="R", minutes=5, challenges=(race, flat, QUIZ)),)
+    )
+    teams = [{"id": t, "name": t, "color": "#000000"} for t in "abcd"]
+
+    def photo(cid: str, team_id: str, minute: int, status: str = "pending") -> dict[str, Any]:
+        return {
+            **sub(cid, team_id, "", status),
+            "photo_path": f"{team_id}.jpg",
+            "created_at": f"2026-11-28T10:0{minute}",
+        }
+
+    def firsts(subs: list[dict[str, Any]], hidden: frozenset[str] = frozenset()) -> set[str]:
+        board = leaderboard(content, teams, subs, hidden=hidden)
+        return {
+            f"{c.challenge_id}:{a.team_id}" for c in board.challenges for a in c.answers if a.first
+        }
+
+    # b was earliest but rejected; a and c tie for first; a flat race and a quiz have nobody.
+    subs = [
+        photo("race", "b", 0, "rejected"),
+        photo("race", "a", 1),
+        photo("race", "c", 1),
+        photo("race", "d", 2),
+        photo("flat", "a", 0),
+        {**sub("q", "a", "Aisle 7"), "created_at": "2026-11-28T10:00"},
+    ]
+    assert firsts(subs) == {"race:a", "race:c"}
+    assert firsts([photo("race", "b", 0, "rejected")]) == set()  # nobody right yet
+    assert firsts(subs, hidden=frozenset({"race"})) == set()  # results not shown yet
