@@ -7,6 +7,7 @@ import { Countdown } from '@/components/Countdown'
 import { ErrorScreen } from '@/components/ErrorScreen'
 import { KindIcon } from '@/components/KindIcon'
 import { OtherTeams } from '@/components/OtherTeams'
+import { PhotoAnswer } from '@/components/PhotoAnswer'
 import { Screen } from '@/components/Screen'
 import { StickyBar } from '@/components/StickyBar'
 import { Button } from '@/components/ui/button'
@@ -14,7 +15,7 @@ import { Card, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { toast } from '@/components/ui/toast'
 import { submitAnswer } from '@/lib/api'
-import { isOpen, isPlayable, pointsFor, roundStatus } from '@/lib/challenges'
+import { isOpen, isPlayable, pointsFor, roundStatus, takesPhoto } from '@/lib/challenges'
 import { useGameData } from '@/lib/useGameData'
 
 export function Challenge() {
@@ -43,7 +44,10 @@ export function Challenge() {
   const answered = submissions.data?.find((s) => s.challenge_id === challengeId)
   const open = isOpen(game.data, round, challenge)
   const points = pointsFor(round, challenge)
-  const canAnswer = mine !== null && open && submissions.isSuccess && !answered
+  const photo = takesPhoto(challenge)
+  // Text answers are final; a photo the host rejected can be replaced (the old one is kept).
+  const retry = photo && answered?.result === 'incorrect'
+  const canAnswer = mine !== null && open && submissions.isSuccess && (!answered || retry)
 
   const onSubmit = (e: SubmitEvent<HTMLFormElement>) => {
     e.preventDefault()
@@ -84,17 +88,29 @@ export function Challenge() {
       {submissions.error && <p role="alert">{submissions.error.message}</p>}
       {submit.error && <p role="alert">{submit.error.message}</p>}
 
-      {answered ? (
+      {answered && (
         <Card>
           <CardContent className="space-y-1">
-            <p className="text-sm">Your team&apos;s answer</p>
-            <p className="text-xl font-heading">{answered.answer}</p>
+            <p className="text-sm">
+              Your team&apos;s {answered.photo_url ? 'photo' : 'answer'}
+            </p>
+            {answered.photo_url ? (
+              <img
+                src={answered.photo_url}
+                alt="Your team's answer"
+                className="w-full rounded-base border-3 border-border object-contain"
+              />
+            ) : (
+              <p className="text-xl font-heading">{answered.answer}</p>
+            )}
             <p>
               Answered by {answered.player_name}:{' '}
               {answered.result === 'correct'
                 ? `✓ +${answered.points}`
                 : answered.result === 'incorrect'
-                  ? '✗ not quite'
+                  ? retry
+                    ? "✗ the host didn't accept this one"
+                    : '✗ not quite'
                   : answered.result === 'checking'
                     ? 'Checking your answer…'
                     : answered.result === 'review'
@@ -103,12 +119,21 @@ export function Challenge() {
             </p>
           </CardContent>
         </Card>
-      ) : !isPlayable(challenge) ? (
+      )}
+
+      {answered && !canAnswer ? null : !isPlayable(challenge) ? (
         <ChallengeStub kind={challenge.kind} />
       ) : !open ? (
         <p>This challenge isn&apos;t open.</p>
       ) : mine === null ? (
         <p>Open your team&apos;s join link on this phone to answer.</p>
+      ) : photo ? (
+        canAnswer && (
+          <>
+            {retry && <p className="font-heading">Try another photo:</p>}
+            <PhotoAnswer token={mine.token} challengeId={challenge.id} />
+          </>
+        )
       ) : (
         canAnswer && (
           <form id="answer-form" onSubmit={onSubmit} className="space-y-2">
@@ -134,7 +159,7 @@ export function Challenge() {
         myTeamId={mine?.teamId ?? null}
       />
 
-      {canAnswer && (
+      {canAnswer && !photo && (
         <StickyBar aboveTabs>
           <Button
             type="submit"

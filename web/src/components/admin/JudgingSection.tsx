@@ -8,7 +8,12 @@ import { reviewSubmission } from '@/lib/api'
 import { judgingQuery } from '@/lib/queries'
 import { useAdminAction } from '@/lib/useAdminAction'
 
-const DECIDED_BY = { host: 'Host', model: 'Model', exact: 'Exact match' }
+const DECIDED_BY = {
+  host: 'Host',
+  model: 'Model',
+  exact: 'Exact match',
+  auto: 'Counts on upload',
+}
 const VERDICT = {
   correct: 'Model says correct',
   incorrect: 'Model says incorrect',
@@ -57,10 +62,24 @@ function JudgeRow({
         <p className="truncate text-sm">
           Challenge {number ?? '?'}: {challenge?.prompt ?? entry.challenge_id}
         </p>
-        <div className="flex items-start justify-between gap-3">
-          <p className="min-w-0 text-xl font-heading break-words">{entry.answer}</p>
-          <ResultBadge result={entry.result} />
-        </div>
+        {entry.photo_url ? (
+          <div className="space-y-2">
+            <ResultBadge result={entry.result} />
+            <a href={entry.photo_url} target="_blank" rel="noreferrer" className="block">
+              <img
+                src={entry.photo_url}
+                alt={`From ${team?.name ?? 'a team'}`}
+                loading="lazy"
+                className="max-h-80 w-full rounded-base border-3 border-border object-contain"
+              />
+            </a>
+          </div>
+        ) : (
+          <div className="flex items-start justify-between gap-3">
+            <p className="min-w-0 text-xl font-heading break-words">{entry.answer}</p>
+            <ResultBadge result={entry.result} />
+          </div>
+        )}
         <p className="text-sm">Answered by {entry.player_name}</p>
         {entry.verdict && (
           <p className="text-xs">
@@ -122,7 +141,7 @@ function ResultBadge({ result }: { result: JudgedAnswer['result'] }) {
   )
 }
 
-/** The host's log of text answers: what needs a decision first, then everything else. */
+/** The host's log of answers and photos: what needs a decision first, then the rest. */
 export function JudgingSection({
   game,
   teams,
@@ -142,7 +161,7 @@ export function JudgingSection({
         {toCheck > 0 ? `Judging · ${toCheck} to check` : 'Judging'}
       </h2>
       {log.error && <p role="alert">{log.error.message}</p>}
-      {log.isSuccess && entries.length === 0 && <p>No answers yet.</p>}
+      {log.isSuccess && entries.length === 0 && <p>No answers or photos yet.</p>}
       <ul className="space-y-3">
         {entries.map((entry) => (
           <li key={entry.submission_id}>

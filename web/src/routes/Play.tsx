@@ -39,6 +39,10 @@ export function Play() {
           Game over.{' '}
           <Link to={`/g/${gameId}/board`} className="underline">
             See the board
+          </Link>{' '}
+          or{' '}
+          <Link to={`/g/${gameId}/gallery`} className="underline">
+            the photos
           </Link>
         </Banner>
       )}

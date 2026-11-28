@@ -20,6 +20,8 @@ export type Leaderboard = Schemas['Leaderboard']
 export type TeamAnswer = Schemas['TeamAnswer']
 export type JudgedAnswer = Schemas['JudgedAnswer']
 export type ReviewDecision = Schemas['ReviewBody']['decision']
+export type Gallery = Schemas['Gallery']
+export type GalleryPhoto = Schemas['GalleryPhoto']
 
 export class ApiError extends Error {
   readonly status: number
@@ -34,6 +36,15 @@ export class ApiError extends Error {
 }
 
 type Method = 'GET' | 'POST' | 'PATCH' | 'DELETE'
+
+/** The server's `detail` from an error body, if it sent one. */
+function detailOf(data: unknown): string | undefined {
+  if (typeof data === 'object' && data !== null && 'detail' in data) {
+    const { detail } = data
+    if (typeof detail === 'string') return detail
+  }
+  return undefined
+}
 
 async function request<T>(
   method: Method,
@@ -52,8 +63,7 @@ async function request<T>(
   if (!res.ok) {
     let detail: string | undefined
     try {
-      const data = (await res.json()) as { detail?: unknown }
-      if (typeof data.detail === 'string') detail = data.detail
+      detail = detailOf(await res.json())
     } catch {
       // Not JSON; fall back to the status line.
     }
@@ -143,3 +153,44 @@ export const reviewSubmission = (
     { decision },
     admin(token),
   )
+
+export const fetchGallery = (gameId: string) => getJSON<Gallery>(`${g(gameId)}/gallery`)
+
+/**
+ * Upload a photo answer. Uses XMLHttpRequest because fetch can't report upload progress;
+ * `onProgress` gets 0..1. Fails with an ApiError (server said no) or a plain Error (network).
+ */
+export function uploadPhoto(
+  token: string,
+  challengeId: string,
+  photo: Blob,
+  onProgress: (fraction: number) => void = () => {},
+): Promise<MySubmission> {
+  const url = '/api/submissions/photo'
+  const form = new FormData()
+  form.append('challenge_id', challengeId)
+  form.append('photo', photo, 'photo.jpg')
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest()
+    xhr.open('POST', url)
+    xhr.setRequestHeader('Accept', 'application/json')
+    xhr.setRequestHeader('Authorization', `Bearer ${token}`)
+    xhr.upload.onprogress = (e) => {
+      if (e.lengthComputable) onProgress(e.loaded / e.total)
+    }
+    xhr.onload = () => {
+      let data: unknown
+      try {
+        data = JSON.parse(xhr.responseText)
+      } catch {
+        data = undefined
+      }
+      if (xhr.status >= 200 && xhr.status < 300) resolve(data as MySubmission)
+      else reject(new ApiError(xhr.status, xhr.statusText, url, detailOf(data)))
+    }
+    xhr.onerror = () =>
+      reject(new Error('The upload failed. Check your connection and try again.'))
+    xhr.ontimeout = xhr.onerror
+    xhr.send(form)
+  })
+}

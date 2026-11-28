@@ -141,6 +141,47 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/submissions/photo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Submit Photo
+         * @description Upload a photo answer (multipart). `now` is when the request arrived, so an upload that
+         *     started before the deadline still counts.
+         */
+        post: operations["submit_photo_api_submissions_photo_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/games/{game_id}/gallery": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Gallery
+         * @description Everyone's photos, but only once the game is over (nobody sees other teams' before).
+         */
+        get: operations["get_gallery_api_games__game_id__gallery_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/games/{game_id}/leaderboard": {
         parameters: {
             query?: never;
@@ -351,6 +392,13 @@ export interface components {
             /** Teams */
             teams: components["schemas"]["AdminTeam"][];
         };
+        /** Body_submit_photo_api_submissions_photo_post */
+        Body_submit_photo_api_submissions_photo_post: {
+            /** Challenge Id */
+            challenge_id: string;
+            /** Photo */
+            photo: string;
+        };
         /** ChallengeResult */
         ChallengeResult: {
             /** Challenge Id */
@@ -403,6 +451,32 @@ export interface components {
             /** Minutes */
             minutes: number;
         };
+        /**
+         * Gallery
+         * @description Every photo taken, rejected ones too, by challenge in game order. Only after the game.
+         */
+        Gallery: {
+            /** Challenges */
+            challenges: components["schemas"]["GalleryChallenge"][];
+        };
+        /** GalleryChallenge */
+        GalleryChallenge: {
+            /** Challenge Id */
+            challenge_id: string;
+            /** Photos */
+            photos: components["schemas"]["GalleryPhoto"][];
+        };
+        /** GalleryPhoto */
+        GalleryPhoto: {
+            /** Submission Id */
+            submission_id: string;
+            /** Team Id */
+            team_id: string;
+            /** Photo Url */
+            photo_url: string;
+            /** Counted */
+            counted: boolean;
+        };
         /** GameView */
         GameView: {
             /** Id */
@@ -448,7 +522,7 @@ export interface components {
         };
         /**
          * JudgedAnswer
-         * @description One text answer in the host's judging log (admin only: includes the answer text).
+         * @description One answer or photo in the host's judging log (admin only: includes the answer).
          */
         JudgedAnswer: {
             /** Submission Id */
@@ -460,7 +534,9 @@ export interface components {
             /** Player Name */
             player_name: string;
             /** Answer */
-            answer: string;
+            answer: string | null;
+            /** Photo Url */
+            photo_url: string | null;
             /**
              * Result
              * @enum {string}
@@ -471,7 +547,7 @@ export interface components {
             /** Reason */
             reason: string | null;
             /** Decided By */
-            decided_by: ("host" | "model" | "exact") | null;
+            decided_by: ("host" | "model" | "exact" | "auto") | null;
             /**
              * Created At
              * Format: date-time
@@ -503,7 +579,9 @@ export interface components {
             /** Challenge Id */
             challenge_id: string;
             /** Answer */
-            answer: string;
+            answer: string | null;
+            /** Photo Url */
+            photo_url: string | null;
             /** Player Id */
             player_id: string;
             /** Player Name */
@@ -922,6 +1000,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MySubmission"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    submit_photo_api_submissions_photo_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_submit_photo_api_submissions_photo_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MySubmission"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_gallery_api_games__game_id__gallery_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                game_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Gallery"];
                 };
             };
             /** @description Validation Error */

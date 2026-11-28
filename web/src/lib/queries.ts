@@ -1,6 +1,7 @@
 import { queryOptions } from '@tanstack/react-query'
 import {
   fetchAdmin,
+  fetchGallery,
   fetchGame,
   fetchJoinInfo,
   fetchJudging,
@@ -46,5 +47,12 @@ export const judgingQuery = (gameId: string, token: string) =>
   queryOptions({
     queryKey: ['judging', gameId, token],
     queryFn: () => fetchJudging(gameId, token),
+    retry: false,
+  })
+
+export const galleryQuery = (gameId: string) =>
+  queryOptions({
+    queryKey: ['gallery', gameId],
+    queryFn: () => fetchGallery(gameId),
     retry: false,
   })

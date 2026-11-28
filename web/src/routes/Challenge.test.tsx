@@ -1,9 +1,19 @@
-import { screen, within } from '@testing-library/react'
+import { act, fireEvent, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from '@/App'
+import { resizePhoto } from '@/lib/photo'
 import { setSession } from '@/lib/session'
-import { gameView, jsonResponse, mockApi, renderApp } from '@/test/utils'
+import {
+  FakeXHR,
+  gameView,
+  jsonResponse,
+  mockApi,
+  renderApp,
+  stubXHR,
+} from '@/test/utils'
+
+vi.mock('@/lib/photo', () => ({ resizePhoto: vi.fn() }))
 
 const session = { token: 'ptok', gameId: 'g1', playerId: 'p1', teamId: 't1' }
 const playing = {
@@ -47,6 +57,7 @@ const sub = (challenge_id: string, result: string, points: number, answer = 'x')
   id: `s-${challenge_id}`,
   challenge_id,
   answer,
+  photo_url: null,
   player_id: 'p2',
   player_name: 'Bo',
   result,
@@ -162,13 +173,169 @@ it('links back to the round, shows the countdown and what other teams did', asyn
   expect(within(others).getAllByText('Not yet')).toHaveLength(1)
 })
 
-it('shows a disabled photo stub', async () => {
-  setSession(session)
-  mockApi({ 'GET /api/games/g1': () => game(), 'GET /api/me/submissions': () => [] })
-  renderApp(<App />, '/g/g1/c/c5')
-  expect(await screen.findByText('Photo uploads are coming soon')).toBeInTheDocument()
-  expect(screen.getByRole('button', { name: 'Take photo' })).toBeDisabled()
-  expect(screen.getByRole('img', { name: 'Photo challenge' })).toBeInTheDocument()
+describe('photo challenges', () => {
+  const photoSub = (result = 'correct', points = 2) => ({
+    ...sub('c5', result, points),
+    answer: null,
+    photo_url: '/photos/abc.jpg',
+  })
+
+  const revoke = vi.fn()
+
+  beforeEach(() => {
+    revoke.mockReset()
+    setSession(session)
+    stubXHR()
+    vi.mocked(resizePhoto).mockReset()
+    let n = 0
+    // jsdom has no object URLs.
+    URL.createObjectURL = () => `blob:${++n}`
+    URL.revokeObjectURL = revoke
+  })
+
+  const pick = async () => {
+    const file = new File(['raw'], 'raw.heic', { type: 'image/heic' })
+    await userEvent.upload(screen.getByTestId('photo-input'), file)
+  }
+
+  it('takes, previews and uploads a photo with progress', async () => {
+    const small = new Blob(['small'], { type: 'image/jpeg' })
+    vi.mocked(resizePhoto).mockResolvedValue(small)
+    let uploaded = false
+    mockApi({
+      'GET /api/games/g1': () => game(),
+      'GET /api/me/submissions': () => (uploaded ? [photoSub()] : []),
+    })
+    renderApp(<App />, '/g/g1/c/c5')
+    expect(await screen.findByRole('button', { name: 'Take photo' })).toBeEnabled()
+    expect(screen.getByRole('img', { name: 'Photo challenge' })).toBeInTheDocument()
+    const input = screen.getByTestId('photo-input')
+    expect(input).toHaveAttribute('accept', 'image/*')
+    expect(input).toHaveAttribute('capture', 'environment')
+    await pick()
+    expect(resizePhoto).toHaveBeenCalledOnce()
+    expect(
+      await screen.findByRole('img', { name: 'What you took, ready to send' }),
+    ).toHaveAttribute('src', 'blob:1')
+    await userEvent.click(screen.getByRole('button', { name: 'Send photo' }))
+    const xhr = FakeXHR.last!
+    expect(xhr.url).toBe('/api/submissions/photo')
+    expect(xhr.headers.Authorization).toBe('Bearer ptok')
+    expect(xhr.body?.get('challenge_id')).toBe('c5')
+    expect(xhr.body?.get('photo')).toBeInstanceOf(Blob)
+    act(() => xhr.progress(40, 100))
+    expect(screen.getByRole('button', { name: 'Uploading… 40%' })).toBeDisabled()
+    expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '40')
+    uploaded = true
+    act(() => xhr.respond(201, photoSub()))
+    expect(
+      await screen.findByRole('img', { name: "Your team's answer" }),
+    ).toHaveAttribute('src', '/photos/abc.jpg')
+    expect(screen.getByText("Your team's photo")).toBeInTheDocument()
+    expect(screen.getByText(/✓ \+2/, { selector: 'p' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Send photo|Take photo/ })).toBeNull()
+  })
+
+  it('keeps the photo after a failed upload so it can be retried', async () => {
+    vi.mocked(resizePhoto).mockResolvedValue(new Blob(['small']))
+    mockApi({ 'GET /api/games/g1': () => game(), 'GET /api/me/submissions': () => [] })
+    renderApp(<App />, '/g/g1/c/c5')
+    await screen.findByRole('button', { name: 'Take photo' })
+    await pick()
+    await userEvent.click(await screen.findByRole('button', { name: 'Send photo' }))
+    act(() => FakeXHR.last!.fail())
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'The upload failed. Check your connection and try again.',
+    )
+    const first = FakeXHR.last
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(FakeXHR.last).not.toBe(first)
+    act(() => FakeXHR.last!.respond(409, { detail: "This challenge isn't open." }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      "This challenge isn't open.",
+    )
+  })
+
+  it('can retake before sending, and revokes the old preview', async () => {
+    vi.mocked(resizePhoto).mockResolvedValue(new Blob(['small']))
+    mockApi({ 'GET /api/games/g1': () => game(), 'GET /api/me/submissions': () => [] })
+    const { unmount } = renderApp(<App />, '/g/g1/c/c5')
+    await screen.findByRole('button', { name: 'Take photo' })
+    await pick()
+    await screen.findByRole('button', { name: 'Retake' })
+    await pick()
+    expect(
+      await screen.findByRole('img', { name: 'What you took, ready to send' }),
+    ).toHaveAttribute('src', 'blob:2')
+    expect(revoke).toHaveBeenCalledWith('blob:1')
+    unmount()
+    expect(revoke).toHaveBeenCalledWith('blob:2')
+  })
+
+  it('says so when the photo cannot be read', async () => {
+    vi.mocked(resizePhoto).mockRejectedValue(new Error('Bad photo'))
+    mockApi({ 'GET /api/games/g1': () => game(), 'GET /api/me/submissions': () => [] })
+    renderApp(<App />, '/g/g1/c/c5')
+    await screen.findByRole('button', { name: 'Take photo' })
+    await pick()
+    expect(await screen.findByRole('alert')).toHaveTextContent('Bad photo')
+    expect(screen.getByRole('button', { name: 'Take photo' })).toBeEnabled()
+  })
+
+  it('falls back to a generic message for odd failures', async () => {
+    vi.mocked(resizePhoto).mockRejectedValue('nope')
+    mockApi({ 'GET /api/games/g1': () => game(), 'GET /api/me/submissions': () => [] })
+    renderApp(<App />, '/g/g1/c/c5')
+    await screen.findByRole('button', { name: 'Take photo' })
+    await pick()
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      "Couldn't read that photo.",
+    )
+  })
+
+  it('ignores an empty pick', async () => {
+    mockApi({ 'GET /api/games/g1': () => game(), 'GET /api/me/submissions': () => [] })
+    renderApp(<App />, '/g/g1/c/c5')
+    await screen.findByRole('button', { name: 'Take photo' })
+    fireEvent.change(screen.getByTestId('photo-input'), { target: { files: [] } })
+    expect(resizePhoto).not.toHaveBeenCalled()
+  })
+
+  it('opens the camera from the button and the placeholder', async () => {
+    mockApi({ 'GET /api/games/g1': () => game(), 'GET /api/me/submissions': () => [] })
+    renderApp(<App />, '/g/g1/c/c5')
+    const click = vi.spyOn(HTMLInputElement.prototype, 'click')
+    await userEvent.click(await screen.findByRole('button', { name: 'Take photo' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Tap to take a photo' }))
+    expect(click).toHaveBeenCalledTimes(2)
+  })
+
+  it('offers another photo after the host rejects one', async () => {
+    vi.mocked(resizePhoto).mockResolvedValue(new Blob(['small']))
+    mockApi({
+      'GET /api/games/g1': () => game(),
+      'GET /api/me/submissions': () => [photoSub('incorrect', 0)],
+    })
+    renderApp(<App />, '/g/g1/c/c5')
+    expect(
+      await screen.findByText(/✗ the host didn't accept this one/),
+    ).toBeInTheDocument()
+    expect(screen.getByRole('img', { name: "Your team's answer" })).toBeInTheDocument()
+    expect(screen.getByText('Try another photo:')).toBeInTheDocument()
+    await pick()
+    await userEvent.click(await screen.findByRole('button', { name: 'Send photo' }))
+    expect(FakeXHR.last!.body?.get('challenge_id')).toBe('c5')
+  })
+
+  it('shows a host-check photo', async () => {
+    mockApi({
+      'GET /api/games/g1': () => game(),
+      'GET /api/me/submissions': () => [photoSub('review', 0)],
+    })
+    renderApp(<App />, '/g/g1/c/c5')
+    expect(await screen.findByText(/The host will check this one\./)).toBeInTheDocument()
+    expect(screen.getByRole('img', { name: "Your team's answer" })).toBeInTheDocument()
+  })
 })
 
 it('shows a disabled number stub', async () => {

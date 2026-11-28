@@ -27,6 +27,7 @@ const judged = (id: string, over: Record<string, unknown> = {}) => ({
   team_id: 't1',
   player_name: 'Ann',
   answer: `Answer ${id}`,
+  photo_url: null,
   result: 'correct',
   verdict: 'correct',
   reason: 'Matches the answer.',
@@ -260,7 +261,7 @@ it('forgets a token the server rejects', async () => {
 it('judging log: empty state', async () => {
   mockApi(base())
   renderApp(<App />, '/g/g1/admin')
-  expect(await screen.findByText('No answers yet.')).toBeInTheDocument()
+  expect(await screen.findByText('No answers or photos yet.')).toBeInTheDocument()
   expect(screen.getByRole('heading', { name: 'Judging' })).toBeInTheDocument()
 })
 
@@ -309,6 +310,39 @@ it('judging log: review items first, count in heading, row details', async () =>
   expect(within(old).getByText('✓ Counts')).toBeInTheDocument()
   const wait = screen.getByText('Answer wait').closest('li')!
   expect(within(wait).getByText('Checking…')).toBeInTheDocument()
+})
+
+it('judging log: photos show the picture and can be rejected', async () => {
+  const calls = mockApi(
+    base({
+      'GET /api/games/g1': () => withRounds,
+      'GET /api/games/g1/judging': () => [
+        judged('p', {
+          answer: null,
+          photo_url: '/photos/abc.jpg',
+          verdict: null,
+          reason: null,
+          decided_by: 'auto',
+        }),
+        judged('q', { answer: null, photo_url: '/photos/q.jpg', team_id: 'gone' }),
+      ],
+      'POST /api/games/g1/submissions/p/review': () => judged('p'),
+    }),
+  )
+  renderApp(<App />, '/g/g1/admin')
+  const img = await screen.findByRole('img', { name: 'From Red' })
+  expect(img).toHaveAttribute('src', '/photos/abc.jpg')
+  expect(img.closest('a')).toHaveAttribute('href', '/photos/abc.jpg')
+  expect(screen.getByRole('img', { name: 'From a team' })).toBeInTheDocument()
+  const row = img.closest('li')!
+  expect(within(row).getByText('Decided by: Counts on upload')).toBeInTheDocument()
+  expect(within(row).getByText('✓ Counts')).toBeInTheDocument()
+  await userEvent.click(within(row).getByRole('button', { name: 'Reject' }))
+  await waitFor(() =>
+    expect(calls.find((c) => c.method === 'POST')?.body).toEqual({
+      decision: 'rejected',
+    }),
+  )
 })
 
 it('judging: approve, reject and clear post the decision', async () => {

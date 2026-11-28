@@ -5,6 +5,7 @@ import { useLiveUpdates } from '@/lib/live'
 import { Admin } from '@/routes/Admin'
 import { Board } from '@/routes/Board'
 import { Challenge } from '@/routes/Challenge'
+import { Gallery } from '@/routes/Gallery'
 import { Home } from '@/routes/Home'
 import { Join } from '@/routes/Join'
 import { NewGame } from '@/routes/NewGame'
@@ -26,6 +27,7 @@ export default function App() {
           <Route path="c/:challengeId" element={<Challenge />} />
           <Route path="team" element={<Team />} />
           <Route path="board" element={<Board />} />
+          <Route path="gallery" element={<Gallery />} />
           <Route path="admin" element={<Admin />} />
         </Route>
       </Routes>

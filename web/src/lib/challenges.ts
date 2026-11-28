@@ -38,8 +38,14 @@ export function roundStatus(game: GameView, roundId: string): RoundStatus {
   }
 }
 
-/** Only quiz challenges can be answered for now; the rest are visible stubs. */
-export const isPlayable = (challenge: PublicChallenge) => challenge.type === 'quiz'
+/** Whether teams answer with a photo upload. Mirrors the backend's `takes_photo`. */
+export const takesPhoto = (challenge: PublicChallenge) =>
+  challenge.kind === 'photo' &&
+  (challenge.type === 'first_correct' || challenge.type === 'best_by_deadline')
+
+/** Quiz and photo challenges can be answered for now; the rest are visible stubs. */
+export const isPlayable = (challenge: PublicChallenge) =>
+  challenge.type === 'quiz' || takesPhoto(challenge)
 
 /** Answers can only be sent for a playable challenge in the running round. */
 export const isOpen = (game: GameView, round: PublicRound, challenge: PublicChallenge) =>
