@@ -145,6 +145,16 @@ MIGRATIONS: list[str] = [
     );
     CREATE INDEX idx_adjustments_game ON adjustments (game_id);
     """,
+    # 8: a phone's own id for a join or an answer, so a resend after a lost reply returns what
+    # was stored instead of a second player (or a "name taken") or a duplicate answer.
+    """
+    ALTER TABLE players ADD COLUMN request_id TEXT;
+    CREATE UNIQUE INDEX idx_players_request ON players (game_id, request_id)
+        WHERE request_id IS NOT NULL;
+    ALTER TABLE submissions ADD COLUMN request_id TEXT;
+    CREATE UNIQUE INDEX idx_submissions_request ON submissions (player_id, request_id)
+        WHERE request_id IS NOT NULL;
+    """,
 ]
 
 

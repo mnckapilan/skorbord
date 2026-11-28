@@ -11,6 +11,9 @@ ReviewDecision = Literal["approved", "rejected", "clear"]
 Phase = Literal["lobby", "playing", "break", "finished"]
 
 GameTitle = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=60)]
+# A phone's own id for one send (a join, an answer): resending with the same id after a lost
+# reply returns what was stored the first time. Random, so it can't be guessed.
+RequestId = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9_-]{16,64}$")]
 PlayerName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=30)]
 TeamName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=40)]
 
@@ -28,6 +31,7 @@ class CreateGameBody(_Model):
 
 class JoinBody(_Model):
     name: PlayerName
+    request_id: RequestId | None = None
 
 
 class CreateTeamBody(_Model):
@@ -51,6 +55,7 @@ class HintBody(_Model):
 class SubmitBody(_Model):
     challenge_id: str
     answer: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
+    request_id: RequestId | None = None
 
 
 class ReviewBody(_Model):

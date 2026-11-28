@@ -238,9 +238,16 @@ def test_migration_6_adds_hints_photos_and_value(raw: sqlite3.Connection) -> Non
 
 def test_migration_7_adds_adjustments(raw: sqlite3.Connection) -> None:
     assert db.migrate(raw, db.MIGRATIONS[:6]) == 6
-    assert db.migrate(raw) == 7
+    assert db.migrate(raw, db.MIGRATIONS[:7]) == 7
     columns = [r[1] for r in raw.execute("PRAGMA table_info(adjustments)")]
     assert columns == ["id", "game_id", "team_id", "points", "reason", "created_at"]
+
+
+def test_migration_8_adds_request_ids(raw: sqlite3.Connection) -> None:
+    assert db.migrate(raw, db.MIGRATIONS[:7]) == 7
+    assert db.migrate(raw) == 8
+    for table in ("players", "submissions"):
+        assert "request_id" in [r[1] for r in raw.execute(f"PRAGMA table_info({table})")]
 
 
 def test_one_hint_per_team_and_challenge(seeded: sqlite3.Connection) -> None:

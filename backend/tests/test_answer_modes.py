@@ -122,18 +122,43 @@ def test_one_try_answers_lock_at_once(client: TestClient) -> None:
     assert (r.status_code, r.json()["detail"]) == (409, "Your team's answer is locked.")
 
 
-def test_an_answer_being_checked_cant_be_changed_yet(client: TestClient) -> None:
+def test_a_question_being_checked_can_still_be_changed(client: TestClient) -> None:
     w = World(client)
     conn: sqlite3.Connection = client.app.state.db  # type: ignore[attr-defined]
-    # An answer the model hasn't judged yet (as if judging were still running).
+    # A teammate's answer the model hasn't judged yet (as if judging were still running).
+    bob = join(client, w.red["invite_code"], "Bob")
     repo.insert_submission(
-        conn, w.game.id, w.ann["player_id"], w.red["id"], "q", "teal", FakeClock()()
+        conn, w.game.id, bob["player_id"], w.red["id"], "q", "teal", FakeClock()()
     )
-    r = w.submit(w.ann, "q", "blue")
+    r = w.submit(w.ann, "q", "blue")  # the latest counts, so it may replace it
+    assert r.status_code == 201, r.text
+    mine = client.get("/api/me/submissions", headers=bearer(w.ann)).json()
+    assert [s["answer"] for s in mine if s["challenge_id"] == "q"] == ["blue"]
+
+
+def test_a_locking_answer_being_checked_cant_be_changed_yet(client: TestClient) -> None:
+    w = World(client)
+    conn: sqlite3.Connection = client.app.state.db  # type: ignore[attr-defined]
+    bob = join(client, w.red["invite_code"], "Bob")
+    # One try, and the model is still judging it: whether it may change depends on the verdict.
+    repo.insert_submission(
+        conn, w.game.id, bob["player_id"], w.red["id"], "once", "y?", FakeClock()()
+    )
+    r = w.submit(w.ann, "once", "x")
+    assert (r.status_code, r.json()["detail"]) == (
+        409,
+        "Bob just sent an answer and it's being checked. Have a look in a moment.",
+    )
+    r = w.submit(bob, "once", "x")
     assert (r.status_code, r.json()["detail"]) == (
         409,
         "Your last answer is still being checked. Try again in a moment.",
     )
+    conn.execute("PRAGMA foreign_keys = OFF")
+    conn.execute("DELETE FROM players WHERE id = ?", (bob["player_id"],))  # e.g. removed
+    r = w.submit(w.ann, "once", "x")
+    conn.execute("PRAGMA foreign_keys = ON")
+    assert r.json()["detail"].startswith("A teammate just sent an answer")
 
 
 def test_one_try_photos_can_still_be_retaken_when_unreadable() -> None:

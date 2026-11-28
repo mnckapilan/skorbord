@@ -170,16 +170,32 @@ def player_name_taken(conn: sqlite3.Connection, game_id: str, name: str) -> bool
 
 
 def insert_player(
-    conn: sqlite3.Connection, game_id: str, team_id: str, name: str, now: datetime
+    conn: sqlite3.Connection,
+    game_id: str,
+    team_id: str,
+    name: str,
+    now: datetime,
+    request_id: str | None = None,
 ) -> sqlite3.Row:
     player_id, token = new_id(), secrets.token_urlsafe(24)
     conn.execute(
-        "INSERT INTO players (id, game_id, team_id, name, token, created_at) VALUES (?,?,?,?,?,?)",
-        (player_id, game_id, team_id, name, token, to_iso(now)),
+        "INSERT INTO players (id, game_id, team_id, name, token, created_at, request_id)"
+        " VALUES (?,?,?,?,?,?,?)",
+        (player_id, game_id, team_id, name, token, to_iso(now), request_id),
     )
     player = get_player(conn, game_id, player_id)
     assert player is not None
     return player
+
+
+def get_player_by_request(
+    conn: sqlite3.Connection, game_id: str, request_id: str
+) -> sqlite3.Row | None:
+    """The player a join with this request id created (a resend after a lost reply)."""
+    row: sqlite3.Row | None = conn.execute(
+        "SELECT * FROM players WHERE game_id = ? AND request_id = ?", (game_id, request_id)
+    ).fetchone()
+    return row
 
 
 def delete_player(conn: sqlite3.Connection, player_id: str) -> None:
@@ -217,11 +233,12 @@ def insert_submission(
     now: datetime,
     photo_path: str | None = None,
     extra_photos: Sequence[str] = (),
+    request_id: str | None = None,
 ) -> sqlite3.Row:
     submission_id = new_id()
     conn.execute(
         "INSERT INTO submissions (id, game_id, player_id, team_id, challenge_id, answer,"
-        " photo_path, status, created_at) VALUES (?,?,?,?,?,?,?,'pending',?)",
+        " photo_path, status, created_at, request_id) VALUES (?,?,?,?,?,?,?,'pending',?,?)",
         (
             submission_id,
             game_id,
@@ -231,6 +248,7 @@ def insert_submission(
             answer,
             photo_path,
             to_iso(now),
+            request_id,
         ),
     )
     conn.executemany(
@@ -239,6 +257,19 @@ def insert_submission(
     )
     row: sqlite3.Row = conn.execute(
         f"{_SUBMISSION_WITH_NAME} WHERE s.id = ?", (submission_id,)
+    ).fetchone()
+    return row
+
+
+def get_submission_by_request(
+    conn: sqlite3.Connection, player_id: str, request_id: str | None
+) -> sqlite3.Row | None:
+    """The submission a send with this request id stored (a resend after a lost reply)."""
+    if request_id is None:
+        return None
+    row: sqlite3.Row | None = conn.execute(
+        f"{_SUBMISSION_WITH_NAME} WHERE s.player_id = ? AND s.request_id = ?",
+        (player_id, request_id),
     ).fetchone()
     return row
 

@@ -34,6 +34,8 @@ PRICE_HUNT_POINTS = 5  # the best team's points in a price hunt unless `points` 
 # Judgements made by checking the catalogue (no model) carry this model-name prefix.
 CATALOGUE_MODEL = "catalogue"
 
+# Numeric facts and how many numbers an answer to each has ("aisle 7, bin 3": two).
+_NUMERIC_FACTS = {"price": 1, "quantity": 1, "packages": 1, "aisle": 1, "aisle_bin": 2}
 _NON_WORD = re.compile(r"[^\w\s]|_", re.UNICODE)
 _NUMBER = re.compile(r"\d+(?:\.\d+)?")
 
@@ -108,9 +110,23 @@ def aisle_bins(item: CatalogueItem) -> list[tuple[int, int | None]]:
     ]
 
 
+# Words that make an answer two answers, or not quite one ("55 or 60", "maybe aisle 7").
+_HEDGE = re.compile(r"\b(or|maybe|perhaps|probably|possibly|either|might|unsure)\b|\?")
+
+
+def is_hedged(given: str) -> bool:
+    return _HEDGE.search(given.casefold()) is not None
+
+
 def fact_matches(fact: ItemFact, item: CatalogueItem, given: str) -> bool | None:
-    """Whether `given` states `fact` about `item`; None if the catalogue lacks that fact."""
+    """Whether `given` states `fact` about `item`; None if the catalogue lacks that fact.
+
+    A numeric fact matches only an answer with exactly the numbers it needs and no hedging:
+    "aisle 7" does, "aisle 7 or 8" and "aisle 7, bin 3, or 9" don't (the model judges those).
+    """
     got = numbers(given)
+    if fact.field in _NUMERIC_FACTS and (is_hedged(given) or len(got) > _NUMERIC_FACTS[fact.field]):
+        return False
     match fact.field:
         case "price" | "quantity" | "packages":
             want = fact_number(fact, item)
@@ -295,15 +311,13 @@ def can_change(challenge: Challenge, latest: Row, judgement: Row | None) -> bool
     """Whether a team may replace its latest answer (while the round runs). Never while it's
     still being checked; then per the challenge's `lock_mode`. Every attempt stays stored."""
     result = decide(challenge, latest, judgement)[0]
+    if challenge.lock_mode == "never":
+        return True  # the latest counts, so a newer answer may replace one being checked
     if result == "checking":
-        return False
-    match challenge.lock_mode:
-        case "never":
-            return True
-        case "when_correct":
-            return result != "correct"
-        case "on_submit":
-            return result == "retake"
+        return False  # the lock depends on this verdict
+    if challenge.lock_mode == "when_correct":
+        return result != "correct"
+    return result == "retake"  # on_submit: only an unreadable photo can be taken again
 
 
 def guess_points(challenge: GuessChallenge, distances: Sequence[float | None]) -> list[int]:

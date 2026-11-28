@@ -91,6 +91,15 @@ def test_numbers(text: str, expected: list[float]) -> None:
         (BILLY, "measure", "80x28x202 cm", True),
         (BILLY, "design", "black", False),
         (MEATBALLS, "design", "x", None),
+        # Hedged, or more numbers than the fact has: not a match (the model judges those).
+        (BILLY, "price", "£55 or £60", False),
+        (BILLY, "price", "maybe £55", False),
+        (BILLY, "price", "£55?", False),
+        (BILLY, "quantity", "122 in stock, for sure", True),
+        (BILLY, "aisle", "aisle 7 or 8", False),
+        (BILLY, "aisle", "7, 8", False),
+        (MALM, "aisle_bin", "aisle 51, bin 16 or something else", False),
+        (MALM, "aisle_bin", "51/16/17", False),
     ],
 )
 def test_fact_matches(

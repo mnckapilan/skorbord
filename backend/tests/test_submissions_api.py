@@ -162,8 +162,8 @@ def test_closest_guess_wins(client: TestClient) -> None:
 def test_answers_can_be_changed_and_every_attempt_is_kept(client: TestClient) -> None:
     w = started(client)
     first = w.submit(w.ann, QUIZ, "wrong").json()
-    # Still being checked: it can't be changed yet (that's a moment; then it can).
-    assert (first["result"], first["can_change"], first["attempts"]) == ("checking", False, 1)
+    # Still being checked, and a question never locks: it can be changed straight away.
+    assert (first["result"], first["can_change"], first["attempts"]) == ("checking", True, 1)
     (mine,) = client.get("/api/me/submissions", headers=bearer(w.ann)).json()
     assert mine["can_change"] is True
     second = w.submit(w.bob, QUIZ, "7").json()  # any teammate can change it

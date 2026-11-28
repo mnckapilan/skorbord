@@ -60,6 +60,7 @@ from skorbord.models import (
     Me,
     MySubmission,
     Recap,
+    RequestId,
     ReviewBody,
     Session,
     SubmitBody,
@@ -178,14 +179,26 @@ async def join(
     if team is None:
         raise _not_found("Invite link")
     game_id = team["game_id"]
+    if body.request_id is not None:
+        # The same phone sending the same join again (its reply got lost): same player.
+        earlier = repo.get_player_by_request(conn, game_id, body.request_id)
+        if earlier is not None and earlier["team_id"] == team["id"]:
+            return _session(earlier)
     if views.load_clock(conn, content, game_id, now).phase == "finished":
         raise _conflict("This game is already over.")
     if repo.player_name_taken(conn, game_id, body.name):
         raise _conflict("That name is already taken in this game. Pick another.")
-    player = repo.insert_player(conn, game_id, team["id"], body.name, now)
+    player = repo.insert_player(conn, game_id, team["id"], body.name, now, body.request_id)
     broker.publish()
+    return _session(player)
+
+
+def _session(player: sqlite3.Row) -> Session:
     return Session(
-        token=player["token"], player_id=player["id"], game_id=game_id, team_id=team["id"]
+        token=player["token"],
+        player_id=player["id"],
+        game_id=player["game_id"],
+        team_id=player["team_id"],
     )
 
 
@@ -234,13 +247,24 @@ def _open_challenge(
     if latest is not None and not scoring.can_change(
         challenge, latest, repo.get_judgement(conn, latest["id"])
     ):
-        raise _conflict(_locked_reason(challenge, latest, repo.get_judgement(conn, latest["id"])))
+        judgement = repo.get_judgement(conn, latest["id"])
+        raise _conflict(_locked_reason(conn, player, challenge, latest, judgement))
     return challenge
 
 
-def _locked_reason(challenge: Challenge, latest: sqlite3.Row, judgement: sqlite3.Row | None) -> str:
+def _locked_reason(
+    conn: sqlite3.Connection,
+    player: sqlite3.Row,
+    challenge: Challenge,
+    latest: sqlite3.Row,
+    judgement: sqlite3.Row | None,
+) -> str:
     if scoring.decide(challenge, latest, judgement)[0] == "checking":
-        return "Your last answer is still being checked. Try again in a moment."
+        if latest["player_id"] == player["id"]:
+            return "Your last answer is still being checked. Try again in a moment."
+        sender = repo.get_player(conn, player["game_id"], latest["player_id"])
+        who = sender["name"] if sender is not None else "A teammate"
+        return f"{who} just sent an answer and it's being checked. Have a look in a moment."
     return "Your team's answer is locked."
 
 
@@ -285,6 +309,9 @@ async def submit(
     now: Now,
     background: BackgroundTasks,
 ) -> MySubmission:
+    earlier = repo.get_submission_by_request(conn, player["id"], body.request_id)
+    if earlier is not None:  # a resend after a lost reply: it's already stored
+        return _sent(conn, content, catalogues, earlier, now)
     challenge = _open_challenge(conn, content, player, body.challenge_id, now)
     if takes_photo(challenge):
         raise _conflict("This challenge takes a photo.")
@@ -293,11 +320,28 @@ async def submit(
     if isinstance(challenge, GuessChallenge) and scoring.first_number(body.answer) is None:
         raise HTTPException(status_code=422, detail="Enter a number.")
     row = repo.insert_submission(
-        conn, player["game_id"], player["id"], player["team_id"], challenge.id, body.answer, now
+        conn,
+        player["game_id"],
+        player["id"],
+        player["team_id"],
+        challenge.id,
+        body.answer,
+        now,
+        request_id=body.request_id,
     )
     _start_judging(conn, content, judge, broker, settings, catalogues, background, row, now)
     broker.publish()
-    clock = views.load_clock(conn, content, player["game_id"], now)
+    return _sent(conn, content, catalogues, row, now)
+
+
+def _sent(
+    conn: sqlite3.Connection,
+    content: Content,
+    catalogues: CatalogueStore,
+    row: sqlite3.Row,
+    now: datetime,
+) -> MySubmission:
+    clock = views.load_clock(conn, content, row["game_id"], now)
     return views.my_submission(conn, content, row, catalogues.current, clock)
 
 
@@ -314,6 +358,7 @@ async def submit_photo(
     catalogues: CatalogueStoreDep,
     now: Now,
     background: BackgroundTasks,
+    request_id: Annotated[RequestId | None, Form()] = None,
 ) -> MySubmission:
     """Upload a photo answer (multipart, one `photo` part per photo the challenge asks for, in
     order). `now` is when the request arrived, so an upload that started before the deadline
@@ -330,6 +375,9 @@ async def submit_photo(
             raise HTTPException(status_code=415, detail="That doesn't look like a photo.")
         files.append((data, ext))
     # No awaits from here on: the checks and the insert can't interleave with another upload.
+    earlier = repo.get_submission_by_request(conn, player["id"], request_id)
+    if earlier is not None:  # a resend after a lost reply: it's already stored
+        return _sent(conn, content, catalogues, earlier, now)
     challenge = _open_challenge(conn, content, player, challenge_id, now)
     if not takes_photo(challenge):
         raise _conflict("This challenge doesn't take a photo.")
@@ -348,11 +396,11 @@ async def submit_photo(
         now,
         names[0],
         names[1:],
+        request_id,
     )
     _start_judging(conn, content, judge, broker, settings, catalogues, background, row, now)
     broker.publish()
-    clock = views.load_clock(conn, content, player["game_id"], now)
-    return views.my_submission(conn, content, row, catalogues.current, clock)
+    return _sent(conn, content, catalogues, row, now)
 
 
 @router.get("/me/hints")
