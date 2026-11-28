@@ -3,7 +3,7 @@ import { ChallengeCard } from '@/components/ChallengeCard'
 import { Countdown } from '@/components/Countdown'
 import { ErrorScreen } from '@/components/ErrorScreen'
 import { Screen } from '@/components/Screen'
-import { isOpen, roundStatus, teamProgress } from '@/lib/challenges'
+import { numberedChallenges, roundStatus, teamProgress } from '@/lib/challenges'
 import { useGameData } from '@/lib/useGameData'
 
 export function Round() {
@@ -21,6 +21,8 @@ export function Round() {
   }
 
   const progress = mine && submissions.data ? teamProgress(round, submissions.data) : null
+  const ordered = numberedChallenges(round, submissions.data)
+  const mineFor = (id: string) => submissions.data?.find((s) => s.challenge_id === id)
   return (
     <Screen
       title={round.title}
@@ -44,14 +46,15 @@ export function Round() {
         </p>
       )}
       <ul className="space-y-4">
-        {round.challenges.map((c) => (
+        {ordered.map(({ c, number }) => (
           <li key={c.id}>
             <ChallengeCard
+              number={number}
               gameId={gameId}
               round={round}
               challenge={c}
-              submission={submissions.data?.find((s) => s.challenge_id === c.id)}
-              open={isOpen(game.data, round, c)}
+              submission={mineFor(c.id)}
+              live={roundStatus(game.data, round.id) === 'live'}
               teams={game.data.teams}
               answers={answers.get(c.id) ?? []}
               myTeamId={mine?.teamId ?? null}

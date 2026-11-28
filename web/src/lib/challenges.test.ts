@@ -1,10 +1,11 @@
 import { expect, it } from 'vitest'
-import type { GameView, PublicChallenge } from './api'
+import type { GameView, MySubmission, PublicChallenge } from './api'
 import {
   answeredCount,
   answersByChallenge,
   isOpen,
   isPlayable,
+  numberedChallenges,
   roundStatus,
   teamProgress,
 } from './challenges'
@@ -71,4 +72,13 @@ it('sums team progress and groups answers', () => {
   expect(answeredCount(rounds[0]!, answers, 't1')).toBe(1)
   expect(answeredCount(rounds[0]!, answers, 't2')).toBe(0)
   expect(answersByChallenge(undefined).size).toBe(0)
+})
+
+it('numbers challenges by place in the round and sinks answered ones to the bottom', () => {
+  const round = { ...rounds[0]!, challenges: [ch('x1'), ch('x2'), ch('x3'), ch('x4')] }
+  const sub = (challenge_id: string) => ({ challenge_id }) as MySubmission
+  const order = (subs: MySubmission[] = []) =>
+    numberedChallenges(round, subs).map(({ c, number }) => `${number}:${c.id}`)
+  expect(order()).toEqual(['1:x1', '2:x2', '3:x3', '4:x4'])
+  expect(order([sub('x3'), sub('x1')])).toEqual(['2:x2', '4:x4', '1:x1', '3:x3'])
 })
