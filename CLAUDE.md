@@ -24,6 +24,9 @@ Progress and what's next: `docs/ROADMAP.md` (update it when a milestone lands).
 4. **The server is the only authority** on time (deadlines, who was first), scoring and what each
    viewer may see. Answers, invite codes, admin tokens and player tokens must never reach public
    endpoints: `Content.public()` strips answers and tests prove it. Keep it that way for every new endpoint.
+   The one exception is the results (`GET /api/games/{id}/recap`, `views.recap`): once a round
+   is over it reveals that round's answers, solutions, hints and every team's entries; a round
+   still running or not started is never in it.
 5. **Live updates = ping + refetch.** Mutations call `broker.publish()`. Clients get an SSE
    `changed` event and TanStack Query refetches (`web/src/lib/live.ts`). Don't push data over SSE.
 6. **No real logins.** A team's invite link (`/join/<invite_code>`) plus a name gives a random
@@ -37,7 +40,8 @@ Progress and what's next: `docs/ROADMAP.md` (update it when a milestone lands).
    swapped in one step, with its own format version instead of migrations. Content points at
    items by number (`ItemFact`, `ItemChallenge`, `PriceHuntChallenge`); judging consults the
    catalogue when an answer arrives and stores the verdict, so a new snapshot never changes a
-   decided answer. Catalogue lookups are host-only; never on public endpoints.
+   decided answer. Catalogue lookups are host-only; never on public endpoints (the results may
+   name the item behind a revealed answer, nothing more).
 
 ## Layout
 
@@ -131,8 +135,9 @@ Paseo users: `paseo.json` defines `api` and `web` services with per-worktree por
 - **Photos:** resized on the phone before upload (1600px long edge, JPEG quality 0.7,
   `lib/photo.ts`), sent as multipart to `POST /api/submissions/photo`, stored flat under
   `DATA_DIR/photos` with random names (`photos.py`) and served at `/photos/<name>`. The URL is
-  the capability: only your own team's submissions, the host's judging log and the
-  post-game gallery may return one. Never put a `photo_url` in a public model.
+  the capability: only your own team's submissions, the host's judging log, and the post-game
+  gallery and results (photos only once the game is `finished`) may return one. Never put a
+  `photo_url` in a public model.
 - **Vite 8** allows one dev server per checkout. Use a separate worktree for a parallel stack.
 - **npm 12** blocks install scripts. The Railway CLI needs
   `npm i -g @railway/cli --allow-scripts=@railway/cli`.

@@ -6,7 +6,8 @@ file is about product scope.
 
 _Last updated: 2026-11-28. M1–M3 and judging slice 1 are merged and live; judging slices 2
 (photo uploads + gallery) and 3 (photos judged by the LLM), real content, guesses, races, hints
-and multi-photo answers are built._
+and multi-photo answers are built; results (answers revealed after each round, end-of-game
+recap) and host point adjustments are built._
 
 ## How the game works today
 
@@ -41,9 +42,10 @@ and multi-photo answers are built._
 | Quiz facts (`ItemFact`) | Catalogue match → correct at once; otherwise the LLM judges with the catalogue's value as the expected answer and the item's record as context |
 | Item numbers (`item`) | Checked against `ItemCheck` by the catalogue, no model |
 | Price hunts | Photo of a price tag; the model reads it (re-reads with matching catalogue items as context if the number isn't found); the **catalogue price counts**, a tag that disagrees → host; a tag the model can't read (blurry, glare, cut off) → the team is asked to **retake** it (scores 0 until then; the host can still decide). Best team gets `points` (default 5), others `points` × best ÷ theirs, rounded, at least 1; ties share. Live on the board; teams may send a better tag any time, latest counts |
-| Photo points (for now) | `points` or 1, like a quiz answer, until `first_correct` scoring lands |
-| `first_correct` (planned) | Earliest *submission* (server time) that ends up correct gets `points_split[0]`, others `points_split[1]` |
+| Races (`first_correct`, `item` with `points_split`) | Earliest *submission* (server time) that ends up correct gets `points_split[0]`, others `points_split[1]` |
 | Visibility during the game | Players see their own team's answers and results; for other teams only *that* they got a challenge right (chips), never their answers, photos or the model's reasons |
+| Visibility after a round | Once a round is over (time's up or ended), everyone sees its answers (`solution`, quiz/guess answers, catalogue facts), hints and every team's typed answers, finds and points. Photos only once the whole game is over |
+| Host adjustments | The host gives or takes 1–50 points per entry with a reason; it counts at once, shows on the board (`+2 from the host`) and, with its reason, in the results. Can be undone |
 | Upcoming rounds | Name and length visible, challenges hidden until the round starts |
 
 ## Done
@@ -180,22 +182,39 @@ and multi-photo answers are built._
   wrong rows ("Game not found", 500s). Fixed (all DB access on the event loop) and guarded by
   `tests/test_db_threading.py`.
 
+### Results and host adjustments
+- **Results** (`/g/<id>/results`, `GET /api/games/{id}/recap`): every round that's over, in
+  game order. Each challenge card shows the answer (yellow strip, with the catalogue item
+  behind it) and who won a compared challenge; tap to open every team's entry: their answer,
+  the item they found, how far a guess was off, a hunt's saving, points, who sent it,
+  "Changed 2×", "Took the hint", and photos (full screen) once the game is over. "Show results
+  for" picks a team to highlight (your own by default) and shows its result and round total
+  on the closed cards. "Open all" / "Close all".
+- **Game over:** a podium (2nd, 1st, 3rd, ties at the same height, crown on the winner), "How
+  the points add up" (per round, hints, host, total), and awards worked out from the entries:
+  fastest finders (races), sharpest guessers, bargain hunters, most valuable player, never gave
+  up (most changed answers), hint lovers. Sticky "See all the photos" goes to the gallery.
+- **During a break** the results show the answers so far and the breakdown; the Play banner
+  links to them. A finished round's screen has "See the answers"; a finished challenge shows
+  its answer and every team instead of the plain "Other teams" list.
+- **Content:** optional private `solution` per challenge (shown as the answer; needed for
+  finds and hunts, quiz and guess answers show without it). The real content has solutions for
+  the palindrome, Z, cheapest lamp, biggest saving and cheapest Christmas item, checked against
+  the 2026-11-28 snapshot.
+- **Host adjustments** (`adjustments` table, migration 7; `POST/GET/DELETE
+  /api/games/{id}/adjustments`): the Admin **Points** section picks a team, Give / Take, an
+  amount (stepper, 1–50) and a reason; the list below undoes one. Totals stay derived.
+- Still to do: re-check the content's `solution` texts against the game-morning snapshot.
+
 ## Next
 
-### Number answers: `guess` and `best_by_deadline`
-- Number input (`inputMode="decimal"`), no LLM.
-- `guess`: closest to `answer` wins (decide: ties, and whether others get anything).
-- `best_by_deadline`: scored at the deadline; `rank` highest/lowest wins; with no `rank` the host
-  picks (`winner` status). Photo or number per the challenge's `kind`.
-- After this every challenge type is playable and the "Soon" stubs disappear.
-
-### Reveal and recap
-- When a round ends: reveal correct answers and winners for that round.
-- End-of-game screen: final standings, per-round breakdown, the photo gallery.
+### Number answers: `best_by_deadline`
+- `best_by_deadline` with a number: scored at the deadline; `rank` highest/lowest wins; with no
+  `rank` the host picks (`winner` status). Only the warm-up selfie uses it today (a photo that
+  counts on upload), so this matters only for new creative or measured challenges.
 
 ### Game-day hardening
 - PWA install, clear offline and upload errors.
-- Host point adjustment for mistakes.
 - Rehearsal: 12 fake players running a full game (a Playwright spec is the natural home).
 - Back up `/data` before the event.
 
