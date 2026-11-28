@@ -10,9 +10,7 @@ export function TeamDot({ color }: { color: string }) {
   )
 }
 
-const MARK = { correct: '✓', incorrect: '✗', pending: '…' }
-
-/** One small chip per other team that answered: colour dot, name and how it went. */
+/** One small chip per other team that has done it (answered correctly): colour dot and name. */
 export function TeamChips({
   teams,
   answers,
@@ -23,22 +21,19 @@ export function TeamChips({
   myTeamId: string | null
 }) {
   const chips = answers
-    .filter((a) => a.team_id !== myTeamId)
-    .flatMap((a) => {
-      const team = teams.find((t) => t.id === a.team_id)
-      return team ? [{ team, result: a.result }] : []
-    })
+    .filter((a) => a.team_id !== myTeamId && a.result === 'correct')
+    .flatMap((a) => teams.filter((t) => t.id === a.team_id))
   if (chips.length === 0) return null
   return (
-    <ul className="flex flex-wrap gap-1.5">
-      {chips.map(({ team, result }) => (
+    <ul className="flex flex-col items-end gap-1.5">
+      {chips.map((team) => (
         <li
           key={team.id}
-          aria-label={`${team.name}: ${result}`}
+          aria-label={`${team.name} did it`}
           className="flex items-center gap-1 rounded-base border-2 border-border bg-secondary-background px-1.5 text-xs"
         >
           <TeamDot color={team.color} />
-          {team.name} {MARK[result]}
+          {team.name}
         </li>
       ))}
     </ul>

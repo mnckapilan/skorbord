@@ -99,18 +99,16 @@ export function ChallengeCard({
             </span>
             <KindIcon kind={challenge.kind} />
           </div>
-          <div className="min-w-0 flex-1 space-y-3">
-            <div className="flex items-start justify-between gap-3">
-              <p className="line-clamp-3 text-lg leading-snug font-heading">
-                {challenge.prompt}
-              </p>
-              <PointsBadge
-                points={points}
-                double={round.double_points}
-                submission={submission}
-                live={live}
-              />
-            </div>
+          <p className="line-clamp-3 min-w-0 flex-1 text-lg leading-snug font-heading">
+            {challenge.prompt}
+          </p>
+          <div className="flex shrink-0 flex-col items-end gap-2">
+            <PointsBadge
+              points={points}
+              double={round.double_points}
+              submission={submission}
+              live={live}
+            />
             <TeamChips teams={teams} answers={answers} myTeamId={myTeamId} />
           </div>
         </CardContent>
