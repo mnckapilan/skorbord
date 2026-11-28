@@ -26,9 +26,31 @@ one, because production databases have already applied it.
 | `DATA_DIR`   | `./data`         | SQLite DB + photos (prod: Railway volume `/data`)  |
 | `STATIC_DIR` | `../web/dist`    | Built frontend, served with SPA fallback if present |
 | `ADMIN_KEY`  | `dev-admin-key`  | Logs a warning when left at the default            |
+| `OPENROUTER_API_KEY` | none     | LLM judge; without it non-exact answers go to the host |
+| `JUDGE_MODEL` | `deepseek/deepseek-v4.1-flash-1017` | OpenRouter model                    |
+| `JUDGE_TIMEOUT_SECONDS` | `15`  | Per judge call (one retry on network/5xx errors)   |
+
+`make dev-api` (repo root) loads these from the git-ignored `.env`. Tests never read it: they use
+a fake judge, and the OpenRouter client is tested with `httpx.MockTransport`.
 
 ## API
 
-- `GET /api/health`
-- `GET /api/game` (no team codes, no answers)
-- `GET /api/events` (SSE: `hello`, then `changed`)
+All under `/api`. Players authenticate with `Authorization: Bearer <player token>`, the host with
+`X-Admin-Token: <game admin token or ADMIN_KEY>`. Full schema: `/openapi.json`.
+
+Public / players:
+- `GET /health`, `GET /events` (SSE: `hello`, then `changed`)
+- `POST /games` (create; returns the admin token once), `GET /games/{id}` (rounds, teams, clock)
+- `GET /join/{invite_code}`, `POST /join/{invite_code}` (returns a player token)
+- `GET /me`, `GET /me/submissions` (your team's answers and results)
+- `POST /submissions` (one answer per team per challenge, while its round is playing)
+- `GET /games/{id}/leaderboard` (totals, and which teams answered each challenge; no answer text)
+
+Host (`/games/{id}/…`):
+- `GET /admin`; teams: `POST /teams`, `PATCH|DELETE /teams/{team_id}`,
+  `POST /teams/{team_id}/rotate-invite`; `DELETE /players/{player_id}`
+- Clock: `POST /rounds/next`, `POST /rounds/end`, `POST /rounds/extend`
+- Judging: `GET /judging`, `POST /submissions/{submission_id}/review`
+  (`approved` / `rejected` / `clear`)
+
+Public responses never include answers, `criteria`, invite codes or tokens; tests enforce it.
