@@ -37,8 +37,19 @@ function adminTokens(): Record<string, string> {
     : {}
 }
 
+/** Server tokens are URL-safe base64; anything else (e.g. a mangled link) can't be valid. */
+export const isTokenShaped = (token: string) => /^[A-Za-z0-9_-]{1,128}$/.test(token)
+
 export function getAdminToken(gameId: string): string | null {
-  return adminTokens()[gameId] ?? null
+  const token = adminTokens()[gameId]
+  return token && isTokenShaped(token) ? token : null
+}
+
+export function forgetAdminToken(gameId: string) {
+  const rest = Object.fromEntries(
+    Object.entries(adminTokens()).filter(([id]) => id !== gameId),
+  )
+  localStorage.setItem(ADMIN_KEY, JSON.stringify(rest))
 }
 
 export function setAdminToken(gameId: string, token: string) {

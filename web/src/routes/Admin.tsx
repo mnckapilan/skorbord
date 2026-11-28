@@ -7,13 +7,23 @@ import { ErrorScreen } from '@/components/ErrorScreen'
 import { Screen } from '@/components/Screen'
 import { Button } from '@/components/ui/button'
 import { adminQuery, gameQuery } from '@/lib/queries'
-import { getAdminToken, setAdminToken } from '@/lib/session'
+import { ApiError } from '@/lib/api'
+import {
+  forgetAdminToken,
+  getAdminToken,
+  isTokenShaped,
+  setAdminToken,
+} from '@/lib/session'
 import { copyLink } from '@/lib/share'
 
 /** `#token=...` in the URL hash lets the host open admin on another device. */
 function hashToken(hash: string): string | null {
-  return new URLSearchParams(hash.replace(/^#/, '')).get('token')
+  const token = new URLSearchParams(hash.replace(/^#/, '')).get('token')
+  return token && isTokenShaped(token) ? token : null
 }
+
+const NOT_ADMIN =
+  "This phone doesn't hold a valid admin link for this game. Ask the host for one."
 
 export function Admin() {
   const { gameId = '' } = useParams()
@@ -23,23 +33,19 @@ export function Admin() {
   const token = fromHash ?? getAdminToken(gameId)
 
   useEffect(() => {
-    if (fromHash) {
-      setAdminToken(gameId, fromHash)
-      void navigate(pathname, { replace: true })
-    }
-  }, [fromHash, gameId, pathname, navigate])
+    if (fromHash) setAdminToken(gameId, fromHash)
+    if (hash) void navigate(pathname, { replace: true }) // never leave a token in the URL bar
+  }, [fromHash, hash, gameId, pathname, navigate])
 
   const admin = useQuery({ ...adminQuery(gameId, token ?? ''), enabled: token !== null })
   const game = useQuery(gameQuery(gameId))
+  const rejected = admin.error instanceof ApiError && admin.error.status === 403
 
-  if (token === null) {
-    return (
-      <ErrorScreen
-        title="Admin"
-        message="This phone doesn't hold the admin link for this game."
-      />
-    )
-  }
+  useEffect(() => {
+    if (rejected) forgetAdminToken(gameId)
+  }, [rejected, gameId])
+
+  if (token === null || rejected) return <ErrorScreen title="Admin" message={NOT_ADMIN} />
   const error = admin.error ?? game.error
   if (error) return <ErrorScreen title="Admin" message={error.message} />
   if (!admin.data || !game.data) return <Screen title="Admin" />
