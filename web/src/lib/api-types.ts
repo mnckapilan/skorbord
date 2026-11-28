@@ -321,8 +321,8 @@ export interface components {
         ChallengeResult: {
             /** Challenge Id */
             challenge_id: string;
-            /** Scored Team Ids */
-            scored_team_ids: string[];
+            /** Answers */
+            answers: components["schemas"]["TeamAnswer"][];
         };
         /** Clock */
         Clock: {
@@ -471,6 +471,11 @@ export interface components {
              * @enum {string}
              */
             type: "guess" | "first_correct" | "best_by_deadline" | "quiz";
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "text" | "number" | "photo";
             /** Prompt */
             prompt: string;
             /** Points */
@@ -513,6 +518,21 @@ export interface components {
             challenge_id: string;
             /** Answer */
             answer: string;
+        };
+        /**
+         * TeamAnswer
+         * @description That a team answered a challenge and how it went; never the answer text.
+         */
+        TeamAnswer: {
+            /** Team Id */
+            team_id: string;
+            /**
+             * Result
+             * @enum {string}
+             */
+            result: "correct" | "incorrect" | "pending";
+            /** Points */
+            points: number;
         };
         /** TeamScore */
         TeamScore: {
