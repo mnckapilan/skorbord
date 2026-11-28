@@ -9,7 +9,7 @@ from pydantic import BaseModel
 from sse_starlette import EventSourceResponse, ServerSentEvent
 
 from skorbord import clock as rounds
-from skorbord import repo, views
+from skorbord import repo, scoring, views
 from skorbord.auth import AdminGame, Player
 from skorbord.deps import BrokerDep, ContentDep, Db, Now
 from skorbord.events import Broker
@@ -24,8 +24,11 @@ from skorbord.models import (
     GameView,
     JoinBody,
     JoinInfo,
+    Leaderboard,
     Me,
+    MySubmission,
     Session,
+    SubmitBody,
     UpdateTeamBody,
 )
 
@@ -145,6 +148,42 @@ async def me(player: Player) -> Me:
         game_id=player["game_id"],
         team_id=player["team_id"],
     )
+
+
+@router.get("/me/submissions")
+async def my_submissions(player: Player, conn: Db, content: ContentDep) -> list[MySubmission]:
+    rows = repo.list_team_submissions(conn, player["game_id"], player["team_id"])
+    return [views.my_submission(content, r) for r in rows]
+
+
+@router.post("/submissions", status_code=201)
+async def submit(
+    body: SubmitBody, player: Player, conn: Db, content: ContentDep, broker: BrokerDep, now: Now
+) -> MySubmission:
+    challenge = content.challenge(body.challenge_id)
+    if challenge is None:
+        raise _not_found("Challenge")
+    game_id, team_id = player["game_id"], player["team_id"]
+    clock = views.load_clock(conn, content, game_id, now)
+    rnd = scoring.round_of(content, challenge.id)
+    if clock.phase != "playing" or rnd is None or rnd.id != clock.round_id:
+        raise _conflict("This challenge isn't open.")
+    if challenge.type != "quiz":
+        raise _conflict("This challenge type isn't playable yet.")
+    if repo.get_team_submission(conn, game_id, team_id, challenge.id) is not None:
+        raise _conflict("Your team already answered this.")
+    row = repo.insert_submission(
+        conn, game_id, player["id"], team_id, challenge.id, body.answer, now
+    )
+    broker.publish()
+    return views.my_submission(content, row)
+
+
+@router.get("/games/{game_id}/leaderboard")
+async def get_leaderboard(game_id: str, conn: Db, content: ContentDep) -> Leaderboard:
+    if repo.get_game(conn, game_id) is None:
+        raise _not_found("Game")
+    return views.leaderboard(conn, content, game_id)
 
 
 # --- admin: view and teams ---------------------------------------------------

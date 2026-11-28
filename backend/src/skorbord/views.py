@@ -3,9 +3,18 @@
 import sqlite3
 from datetime import datetime
 
-from skorbord import repo
-from skorbord.clock import derive_clock
-from skorbord.models import AdminTeam, Clock, GameView, PlayerView, TeamSummary, TeamView
+from skorbord import repo, scoring
+from skorbord.clock import derive_clock, from_iso
+from skorbord.models import (
+    AdminTeam,
+    Clock,
+    GameView,
+    Leaderboard,
+    MySubmission,
+    PlayerView,
+    TeamSummary,
+    TeamView,
+)
 from skorbord.schema import Content
 
 
@@ -56,4 +65,24 @@ def game_view(
             for t in repo.list_teams(conn, game["id"])
         ],
         clock=load_clock(conn, content, game["id"], now),
+    )
+
+
+def my_submission(content: Content, row: sqlite3.Row) -> MySubmission:
+    result, points = scoring.submission_points(content, row)
+    return MySubmission(
+        id=row["id"],
+        challenge_id=row["challenge_id"],
+        answer=row["answer"],
+        player_id=row["player_id"],
+        player_name=row["player_name"],
+        result=result,
+        points=points,
+        created_at=from_iso(row["created_at"]),
+    )
+
+
+def leaderboard(conn: sqlite3.Connection, content: Content, game_id: str) -> Leaderboard:
+    return scoring.leaderboard(
+        content, repo.list_teams(conn, game_id), repo.list_submissions(conn, game_id)
     )

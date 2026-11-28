@@ -107,6 +107,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/me/submissions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** My Submissions */
+        get: operations["my_submissions_api_me_submissions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/submissions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Submit */
+        post: operations["submit_api_submissions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/games/{game_id}/leaderboard": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Leaderboard */
+        get: operations["get_leaderboard_api_games__game_id__leaderboard_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/games/{game_id}/admin": {
         parameters: {
             query?: never;
@@ -266,6 +317,13 @@ export interface components {
             /** Teams */
             teams: components["schemas"]["AdminTeam"][];
         };
+        /** ChallengeResult */
+        ChallengeResult: {
+            /** Challenge Id */
+            challenge_id: string;
+            /** Scored Team Ids */
+            scored_team_ids: string[];
+        };
         /** Clock */
         Clock: {
             /**
@@ -354,6 +412,13 @@ export interface components {
              */
             phase: "lobby" | "playing" | "break" | "finished";
         };
+        /** Leaderboard */
+        Leaderboard: {
+            /** Teams */
+            teams: components["schemas"]["TeamScore"][];
+            /** Challenges */
+            challenges: components["schemas"]["ChallengeResult"][];
+        };
         /** Me */
         Me: {
             /** Player Id */
@@ -364,6 +429,31 @@ export interface components {
             game_id: string;
             /** Team Id */
             team_id: string;
+        };
+        /** MySubmission */
+        MySubmission: {
+            /** Id */
+            id: string;
+            /** Challenge Id */
+            challenge_id: string;
+            /** Answer */
+            answer: string;
+            /** Player Id */
+            player_id: string;
+            /** Player Name */
+            player_name: string;
+            /**
+             * Result
+             * @enum {string}
+             */
+            result: "correct" | "incorrect" | "pending";
+            /** Points */
+            points: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
         };
         /** PlayerView */
         PlayerView: {
@@ -416,6 +506,26 @@ export interface components {
             game_id: string;
             /** Team Id */
             team_id: string;
+        };
+        /** SubmitBody */
+        SubmitBody: {
+            /** Challenge Id */
+            challenge_id: string;
+            /** Answer */
+            answer: string;
+        };
+        /** TeamScore */
+        TeamScore: {
+            /** Team Id */
+            team_id: string;
+            /** Name */
+            name: string;
+            /** Color */
+            color: string;
+            /** Points */
+            points: number;
+            /** Rank */
+            rank: number;
         };
         /** TeamSummary */
         TeamSummary: {
@@ -652,6 +762,103 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Me"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    my_submissions_api_me_submissions_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MySubmission"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    submit_api_submissions_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SubmitBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MySubmission"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_leaderboard_api_games__game_id__leaderboard_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                game_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Leaderboard"];
                 };
             };
             /** @description Validation Error */

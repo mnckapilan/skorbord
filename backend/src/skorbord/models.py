@@ -43,6 +43,11 @@ class ExtendBody(_Model):
     minutes: int = Field(ge=1, le=30)
 
 
+class SubmitBody(_Model):
+    challenge_id: str
+    answer: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
+
+
 # --- responses ---------------------------------------------------------------
 
 
@@ -111,3 +116,35 @@ class AdminTeam(TeamSummary):
 
 class AdminView(_Model):
     teams: list[AdminTeam]
+
+
+Result = Literal["correct", "incorrect", "pending"]
+
+
+class MySubmission(_Model):
+    id: str
+    challenge_id: str
+    answer: str
+    player_id: str
+    player_name: str
+    result: Result
+    points: int
+    created_at: datetime
+
+
+class TeamScore(_Model):
+    team_id: str
+    name: str
+    color: str
+    points: int
+    rank: int
+
+
+class ChallengeResult(_Model):
+    challenge_id: str
+    scored_team_ids: list[str]
+
+
+class Leaderboard(_Model):
+    teams: list[TeamScore]
+    challenges: list[ChallengeResult]
