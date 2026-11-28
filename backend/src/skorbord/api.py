@@ -416,6 +416,18 @@ async def admin_view(game: AdminGame, conn: Db) -> AdminView:
     return AdminView(teams=views.admin_teams(conn, game["id"]))
 
 
+@router.delete("/games/{game_id}", status_code=204)
+async def delete_game(
+    game: AdminGame, conn: Db, settings: SettingsDep, broker: BrokerDep
+) -> Response:
+    """Delete the game for good: teams, players, answers, verdicts, hints, adjustments and
+    photos. The game's host (or the ADMIN_KEY) only."""
+    names = repo.delete_game(conn, game["id"])
+    photos.delete(settings.photos_dir, names)
+    broker.publish()
+    return Response(status_code=204)
+
+
 def _team_or_404(conn: sqlite3.Connection, game_id: str, team_id: str) -> sqlite3.Row:
     team = repo.get_team(conn, game_id, team_id)
     if team is None:

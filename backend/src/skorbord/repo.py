@@ -34,6 +34,30 @@ def get_game(conn: sqlite3.Connection, game_id: str) -> sqlite3.Row | None:
     return row
 
 
+def delete_game(conn: sqlite3.Connection, game_id: str) -> list[str]:
+    """Delete a game and everything that happened in it, in one transaction. Returns the names
+    of its photo files, for the caller to remove from disk."""
+    in_game = "SELECT id FROM submissions WHERE game_id = ?"
+    rows = conn.execute(
+        "SELECT photo_path FROM submissions WHERE game_id = ? AND photo_path IS NOT NULL"
+        f" UNION ALL SELECT photo_path FROM submission_photos WHERE submission_id IN ({in_game})",
+        (game_id, game_id),
+    )
+    names = [r["photo_path"] for r in rows]
+    conn.execute("BEGIN")
+    try:
+        for table in ("judgements", "submission_photos"):
+            conn.execute(f"DELETE FROM {table} WHERE submission_id IN ({in_game})", (game_id,))
+        for table in ("hints", "adjustments", "submissions", "game_state", "players", "teams"):
+            conn.execute(f"DELETE FROM {table} WHERE game_id = ?", (game_id,))
+        conn.execute("DELETE FROM games WHERE id = ?", (game_id,))
+        conn.execute("COMMIT")
+    except BaseException:
+        conn.execute("ROLLBACK")
+        raise
+    return names
+
+
 # --- game state (round facts) ------------------------------------------------
 
 

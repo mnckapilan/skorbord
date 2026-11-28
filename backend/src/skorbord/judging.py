@@ -362,6 +362,8 @@ async def judge_submission(
     except Exception:  # never leave an answer stuck on "checking": send it to the host
         logger.exception("judging submission %s failed", submission_id)
         judged = Judged("error", "Judge crashed", judge.model)
+    if repo.get_submission(conn, row["game_id"], submission_id) is None:
+        return  # deleted (with its game) while the model was judging it
     _record(conn, submission_id, judged, now)
     broker.publish()
 

@@ -54,3 +54,11 @@ def path_for(photos_dir: Path, name: str) -> Path | None:
         return None
     path = photos_dir / name
     return path if path.is_file() else None
+
+
+def delete(photos_dir: Path, names: list[str]) -> None:
+    """Remove stored photos (names we never created, or already gone, are skipped)."""
+    for name in names:
+        path = path_for(photos_dir, name)
+        if path is not None:
+            path.unlink(missing_ok=True)
