@@ -140,9 +140,17 @@ class TeamScore(_Model):
     rank: int
 
 
+class TeamAnswer(_Model):
+    """That a team answered a challenge and how it went; never the answer text."""
+
+    team_id: str
+    result: Result
+    points: int
+
+
 class ChallengeResult(_Model):
     challenge_id: str
-    scored_team_ids: list[str]
+    answers: list[TeamAnswer]  # in submission order
 
 
 class Leaderboard(_Model):

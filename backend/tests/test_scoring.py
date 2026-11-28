@@ -105,17 +105,20 @@ def test_leaderboard_totals_ties_and_scored_teams() -> None:
         ("a", 1, 3),
         ("b", 0, 4),
     ]
-    assert {c.challenge_id: c.scored_team_ids for c in board.challenges} == {
-        "q": ["a"],
-        "g": [],
-        "five": ["c", "d"],
+    assert {
+        c.challenge_id: [(a.team_id, a.result, a.points) for a in c.answers]
+        for c in board.challenges
+    } == {
+        "q": [("a", "correct", 1), ("b", "incorrect", 0)],
+        "g": [("a", "pending", 0)],
+        "five": [("c", "correct", 10), ("d", "correct", 10)],
     }
 
 
 def test_leaderboard_empty() -> None:
     board = leaderboard(CONTENT, [], [])
     assert board.teams == []
-    assert [c.scored_team_ids for c in board.challenges] == [[], [], []]
+    assert [c.answers for c in board.challenges] == [[], [], []]
 
 
 def test_leaderboard_ties_keep_creation_order() -> None:

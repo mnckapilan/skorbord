@@ -38,6 +38,10 @@ class _Identified(_Frozen):
 # --- content (private) -------------------------------------------------------
 
 
+# What a team hands in: typed text, a number, or a photo (shown as an icon in the app).
+Kind = Literal["text", "number", "photo"]
+
+
 class _ChallengeBase(_Identified):
     prompt: str = Field(min_length=1)
     points: int | None = Field(default=None, ge=0)
@@ -45,22 +49,26 @@ class _ChallengeBase(_Identified):
 
 class GuessChallenge(_ChallengeBase):
     type: Literal["guess"] = "guess"
+    kind: Literal["number"] = "number"
     answer: float
 
 
 class FirstCorrectChallenge(_ChallengeBase):
     type: Literal["first_correct"] = "first_correct"
+    kind: Kind = "photo"
     # (points for the first correct team, points for the others)
     points_split: tuple[int, int] = (3, 1)
 
 
 class BestByDeadlineChallenge(_ChallengeBase):
     type: Literal["best_by_deadline"] = "best_by_deadline"
+    kind: Kind = "photo"
     rank: Literal["lowest", "highest"] | None = None  # None: admin judges
 
 
 class QuizChallenge(_ChallengeBase):
     type: Literal["quiz"] = "quiz"
+    kind: Literal["text"] = "text"
     answer: str = Field(min_length=1)
     accepted: tuple[str, ...] = ()
 
@@ -124,6 +132,7 @@ def _unique(values: list[str], what: str) -> None:
 class PublicChallenge(_Frozen):
     id: str
     type: Literal["guess", "first_correct", "best_by_deadline", "quiz"]
+    kind: Kind
     prompt: str
     points: int | None = None
     points_split: tuple[int, int] | None = None
@@ -144,7 +153,7 @@ class PublicContent(_Frozen):
 
 
 def _public_challenge(c: Challenge) -> PublicChallenge:
-    base = PublicChallenge(id=c.id, type=c.type, prompt=c.prompt, points=c.points)
+    base = PublicChallenge(id=c.id, type=c.type, kind=c.kind, prompt=c.prompt, points=c.points)
     match c:
         case FirstCorrectChallenge():
             return base.model_copy(update={"points_split": c.points_split})

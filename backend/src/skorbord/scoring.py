@@ -4,7 +4,7 @@ import re
 from collections.abc import Sequence
 from typing import Any, Protocol
 
-from skorbord.models import ChallengeResult, Leaderboard, Result, TeamScore
+from skorbord.models import ChallengeResult, Leaderboard, Result, TeamAnswer, TeamScore
 from skorbord.schema import Challenge, Content, QuizChallenge, Round
 
 DEFAULT_POINTS = 1
@@ -67,12 +67,15 @@ def submission_points(content: Content, submission: Row) -> tuple[Result, int]:
 
 def leaderboard(content: Content, teams: Sequence[Row], submissions: Sequence[Row]) -> Leaderboard:
     totals = {t["id"]: 0 for t in teams}
-    scored: dict[str, list[str]] = {c.id: [] for c in content.challenges()}
+    answers: dict[str, list[TeamAnswer]] = {c.id: [] for c in content.challenges()}
     for s in submissions:
-        _, points = submission_points(content, s)
-        if points > 0 and s["team_id"] in totals and s["challenge_id"] in scored:
-            totals[s["team_id"]] += points
-            scored[s["challenge_id"]].append(s["team_id"])
+        if s["team_id"] not in totals or s["challenge_id"] not in answers:
+            continue
+        result, points = submission_points(content, s)
+        totals[s["team_id"]] += points
+        answers[s["challenge_id"]].append(
+            TeamAnswer(team_id=s["team_id"], result=result, points=points)
+        )
     ordered = sorted(teams, key=lambda t: -totals[t["id"]])  # stable: creation order on ties
     scores = [
         TeamScore(
@@ -87,6 +90,7 @@ def leaderboard(content: Content, teams: Sequence[Row], submissions: Sequence[Ro
     return Leaderboard(
         teams=scores,
         challenges=[
-            ChallengeResult(challenge_id=cid, scored_team_ids=ids) for cid, ids in scored.items()
+            ChallengeResult(challenge_id=cid, answers=team_answers)
+            for cid, team_answers in answers.items()
         ],
     )

@@ -29,6 +29,18 @@ def test_sample_game_is_valid_and_covers_all_types() -> None:
     assert types == {"guess", "first_correct", "best_by_deadline", "quiz"}
 
 
+def test_kinds() -> None:
+    assert QuizChallenge(id="a", prompt="p", answer="x").kind == "text"
+    assert GuessChallenge(id="a", prompt="p", answer=1).kind == "number"
+    assert FirstCorrectChallenge(id="a", prompt="p").kind == "photo"
+    assert BestByDeadlineChallenge(id="a", prompt="p", kind="number").kind == "number"
+    with pytest.raises(ValidationError):
+        QuizChallenge(id="a", prompt="p", answer="x", kind="photo")  # type: ignore[arg-type]
+    kinds = {c.id: c.kind for r in CONTENT.public().rounds for c in r.challenges}
+    assert kinds["warmup-photo-1"] == "photo"
+    assert kinds["scavenger-tower"] == "number"
+
+
 def test_defaults() -> None:
     assert FirstCorrectChallenge(id="a", prompt="p").points_split == (3, 1)
     assert BestByDeadlineChallenge(id="a", prompt="p").rank is None
