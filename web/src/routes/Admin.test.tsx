@@ -346,7 +346,13 @@ it('judging log: every photo of an answer, and the number a guess or saving coun
           photo_urls: ['/photos/tag.jpg', '/photos/sit.jpg'],
           value: 400,
         }),
-        judged('g', { challenge_id: 'q1', answer: '20000', value: 21254 }),
+        judged('g', {
+          challenge_id: 'q1',
+          answer: '20000',
+          value: 21254,
+          decided_by: 'auto',
+          verdict: null,
+        }),
       ],
     }),
   )
@@ -359,6 +365,11 @@ it('judging log: every photo of an answer, and the number a guess or saving coun
   expect(screen.getByText('Photo 2: Sitting on it')).toBeInTheDocument()
   expect(screen.getByText('Saving: £400.00')).toBeInTheDocument()
   expect(screen.getByText('Answer: 21254')).toBeInTheDocument()
+  const guess = screen.getByText('20000').closest('li')!
+  expect(within(guess).getByText('In the running')).toBeInTheDocument()
+  expect(within(guess).getByText('Decided by: Closest guess scores')).toBeInTheDocument()
+  expect(within(guess).queryByRole('button', { name: 'Approve' })).toBeNull()
+  expect(within(guess).getByRole('button', { name: 'Reject' })).toBeInTheDocument()
 })
 
 it('judging log: photos show the picture and can be rejected', async () => {

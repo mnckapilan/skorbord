@@ -54,7 +54,14 @@ function JudgeRow({
   const challenge = round?.challenges.find((c) => c.id === entry.challenge_id)
   const number = round && challenge ? round.challenges.indexOf(challenge) + 1 : null
   const byHost = entry.decided_by === 'host'
-  const decidedBy = entry.decided_by ? DECIDED_BY[entry.decided_by] : 'Waiting'
+  // Every guess is in the running; how close it is decides the points, not a verdict.
+  const guess = challenge?.type === 'guess'
+  const decidedBy =
+    guess && entry.decided_by === 'auto'
+      ? 'Closest guess scores'
+      : entry.decided_by
+        ? DECIDED_BY[entry.decided_by]
+        : 'Waiting'
 
   return (
     <Card>
@@ -97,7 +104,7 @@ function JudgeRow({
         ) : (
           <div className="flex items-start justify-between gap-3">
             <p className="min-w-0 text-xl font-heading break-words">{entry.answer}</p>
-            <ResultBadge result={entry.result} />
+            <ResultBadge result={entry.result} guess={guess} />
           </div>
         )}
         <p className="text-sm">Answered by {entry.player_name}</p>
@@ -125,15 +132,18 @@ function JudgeRow({
         )}
         <p className="text-sm">Decided by: {decidedBy}</p>
         <div className="flex gap-2">
-          <Button
-            className="flex-1 px-3"
-            variant={byHost && entry.result === 'correct' ? 'default' : 'neutral'}
-            aria-pressed={byHost && entry.result === 'correct'}
-            disabled={decide.isPending}
-            onClick={() => decide.mutate('approved')}
-          >
-            Approve
-          </Button>
+          {/* A guess already counts: the host can only take it out of the running. */}
+          {(!guess || (byHost && entry.result === 'correct')) && (
+            <Button
+              className="flex-1 px-3"
+              variant={byHost && entry.result === 'correct' ? 'default' : 'neutral'}
+              aria-pressed={byHost && entry.result === 'correct'}
+              disabled={decide.isPending}
+              onClick={() => decide.mutate('approved')}
+            >
+              Approve
+            </Button>
+          )}
           <Button
             className="flex-1 px-3"
             variant={byHost && entry.result === 'incorrect' ? 'default' : 'neutral'}
@@ -160,8 +170,15 @@ function JudgeRow({
 }
 
 /** How the answer counts right now, at a glance. */
-function ResultBadge({ result }: { result: JudgedAnswer['result'] }) {
-  if (result === 'correct') return <Badge className="shrink-0">✓ Counts</Badge>
+function ResultBadge({
+  result,
+  guess = false,
+}: {
+  result: JudgedAnswer['result']
+  guess?: boolean
+}) {
+  if (result === 'correct')
+    return <Badge className="shrink-0">{guess ? 'In the running' : '✓ Counts'}</Badge>
   if (result === 'incorrect')
     return (
       <Badge variant="neutral" className="shrink-0">
