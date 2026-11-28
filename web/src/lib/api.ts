@@ -13,6 +13,10 @@ export type AdminTeam = Schemas['AdminTeam']
 export type PlayerView = Schemas['PlayerView']
 export type CreatedGame = Schemas['CreatedGame']
 export type Health = Schemas['Health']
+export type PublicChallenge = Schemas['PublicChallenge']
+export type MySubmission = Schemas['MySubmission']
+export type TeamScore = Schemas['TeamScore']
+export type Leaderboard = Schemas['Leaderboard']
 
 export class ApiError extends Error {
   readonly status: number
@@ -111,3 +115,14 @@ export const endRound = (gameId: string, token: string) =>
   postJSON<Clock>(`${g(gameId)}/rounds/end`, undefined, admin(token))
 export const extendRound = (gameId: string, token: string, minutes: number) =>
   postJSON<Clock>(`${g(gameId)}/rounds/extend`, { minutes }, admin(token))
+
+export const submitAnswer = (token: string, challengeId: string, answer: string) =>
+  postJSON<MySubmission>(
+    '/api/submissions',
+    { challenge_id: challengeId, answer },
+    player(token),
+  )
+export const fetchMySubmissions = (token: string) =>
+  getJSON<MySubmission[]>('/api/me/submissions', player(token))
+export const fetchLeaderboard = (gameId: string) =>
+  getJSON<Leaderboard>(`${g(gameId)}/leaderboard`)

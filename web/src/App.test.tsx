@@ -158,10 +158,15 @@ it('Board lists teams and Team shows your roster', async () => {
   setSession(session)
   mockApi({
     'GET /api/games/g1': () => gameView(),
+    'GET /api/games/g1/leaderboard': () => ({
+      teams: [{ team_id: 't1', name: 'Red', color: '#ff0000', points: 4, rank: 1 }],
+      challenges: [],
+    }),
     'GET /api/me': () => ({ player_id: 'p1', name: 'Ann', game_id: 'g1', team_id: 't1' }),
   })
   renderApp(<App />, '/g/g1/board')
-  expect(await screen.findByText('1 player')).toBeInTheDocument()
+  expect(await screen.findByText('Red (you)')).toBeInTheDocument()
+  expect(screen.getByText('Ann')).toBeInTheDocument()
   await userEvent.click(screen.getByRole('link', { name: 'Team' }))
   expect(await screen.findByText('Playing as Ann')).toBeInTheDocument()
   await waitFor(() =>
