@@ -1,30 +1,64 @@
 """HTTP API (mounted at /api)."""
 
+import sqlite3
 from collections.abc import AsyncIterator
+from itertools import cycle, islice
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import BaseModel
 from sse_starlette import EventSourceResponse, ServerSentEvent
 
+from skorbord import clock as rounds
+from skorbord import repo, views
+from skorbord.auth import AdminGame, Player
+from skorbord.deps import BrokerDep, ContentDep, Db, Now
 from skorbord.events import Broker
-from skorbord.schema import Game, PublicGame
+from skorbord.models import (
+    AdminTeam,
+    AdminView,
+    Clock,
+    CreatedGame,
+    CreateGameBody,
+    CreateTeamBody,
+    ExtendBody,
+    GameView,
+    JoinBody,
+    JoinInfo,
+    Me,
+    Session,
+    UpdateTeamBody,
+)
 
 router = APIRouter(prefix="/api")
+
+# Neobrutalism-friendly team colours, cycled by team count.
+PALETTE = (
+    "#ff6b6b",
+    "#4dabf7",
+    "#69db7c",
+    "#ffd43b",
+    "#da77f2",
+    "#ff922b",
+    "#38d9a9",
+    "#f783ac",
+)
 
 
 class Health(BaseModel):
     status: str = "ok"
 
 
+def _conflict(detail: str) -> HTTPException:
+    return HTTPException(status_code=409, detail=detail)
+
+
+def _not_found(what: str) -> HTTPException:
+    return HTTPException(status_code=404, detail=f"{what} not found.")
+
+
 @router.get("/health")
 async def health() -> Health:
     return Health()
-
-
-@router.get("/game")
-async def get_game(request: Request) -> PublicGame:
-    game: Game = request.app.state.game
-    return game.public()
 
 
 @router.get("/events", response_class=EventSourceResponse, response_model=None)
@@ -42,3 +76,195 @@ async def events(request: Request) -> EventSourceResponse:
             broker.unsubscribe(queue)
 
     return EventSourceResponse(stream(), ping=15)
+
+
+# --- public ------------------------------------------------------------------
+
+
+@router.post("/games", status_code=201)
+async def create_game(
+    body: CreateGameBody, conn: Db, content: ContentDep, broker: BrokerDep, now: Now
+) -> CreatedGame:
+    game_id, admin_token = repo.create_game(conn, body.title or content.title, now)
+    broker.publish()
+    return CreatedGame(game_id=game_id, admin_token=admin_token)
+
+
+@router.get("/games/{game_id}")
+async def get_game(game_id: str, conn: Db, content: ContentDep, now: Now) -> GameView:
+    game = repo.get_game(conn, game_id)
+    if game is None:
+        raise _not_found("Game")
+    return views.game_view(conn, content, game, now)
+
+
+@router.get("/join/{invite_code}")
+async def join_info(invite_code: str, conn: Db, content: ContentDep, now: Now) -> JoinInfo:
+    team = repo.get_team_by_invite(conn, invite_code)
+    if team is None:
+        raise _not_found("Invite link")
+    game = repo.get_game(conn, team["game_id"])
+    assert game is not None
+    return JoinInfo(
+        game_id=game["id"],
+        game_title=game["title"],
+        team=views.team_summary(team),
+        phase=views.load_clock(conn, content, game["id"], now).phase,
+    )
+
+
+@router.post("/join/{invite_code}", status_code=201)
+async def join(
+    invite_code: str,
+    body: JoinBody,
+    conn: Db,
+    content: ContentDep,
+    broker: BrokerDep,
+    now: Now,
+) -> Session:
+    team = repo.get_team_by_invite(conn, invite_code)
+    if team is None:
+        raise _not_found("Invite link")
+    game_id = team["game_id"]
+    if views.load_clock(conn, content, game_id, now).phase == "finished":
+        raise _conflict("This game is already over.")
+    if repo.player_name_taken(conn, game_id, body.name):
+        raise _conflict("That name is already taken in this game. Pick another.")
+    player = repo.insert_player(conn, game_id, team["id"], body.name, now)
+    broker.publish()
+    return Session(
+        token=player["token"], player_id=player["id"], game_id=game_id, team_id=team["id"]
+    )
+
+
+@router.get("/me")
+async def me(player: Player) -> Me:
+    return Me(
+        player_id=player["id"],
+        name=player["name"],
+        game_id=player["game_id"],
+        team_id=player["team_id"],
+    )
+
+
+# --- admin: view and teams ---------------------------------------------------
+
+
+@router.get("/games/{game_id}/admin")
+async def admin_view(game: AdminGame, conn: Db) -> AdminView:
+    return AdminView(teams=views.admin_teams(conn, game["id"]))
+
+
+def _team_or_404(conn: sqlite3.Connection, game_id: str, team_id: str) -> sqlite3.Row:
+    team = repo.get_team(conn, game_id, team_id)
+    if team is None:
+        raise _not_found("Team")
+    return team
+
+
+def _check_team_name(
+    conn: sqlite3.Connection, game_id: str, name: str, except_team_id: str | None = None
+) -> None:
+    if repo.team_name_taken(conn, game_id, name, except_team_id):
+        raise _conflict("Another team already has that name.")
+
+
+@router.post("/games/{game_id}/teams", status_code=201)
+async def create_team(
+    body: CreateTeamBody, game: AdminGame, conn: Db, broker: BrokerDep, now: Now
+) -> AdminTeam:
+    _check_team_name(conn, game["id"], body.name)
+    color = body.color or next(islice(cycle(PALETTE), len(repo.list_teams(conn, game["id"])), None))
+    team = repo.insert_team(conn, game["id"], body.name, color, now)
+    broker.publish()
+    return views.admin_team(conn, team)
+
+
+@router.patch("/games/{game_id}/teams/{team_id}")
+async def update_team(
+    team_id: str, body: UpdateTeamBody, game: AdminGame, conn: Db, broker: BrokerDep
+) -> AdminTeam:
+    team = _team_or_404(conn, game["id"], team_id)
+    name = body.name or team["name"]
+    _check_team_name(conn, game["id"], name, team_id)
+    repo.update_team(conn, team_id, name, body.color or team["color"])
+    broker.publish()
+    return views.admin_team(conn, _team_or_404(conn, game["id"], team_id))
+
+
+@router.delete("/games/{game_id}/teams/{team_id}", status_code=204)
+async def delete_team(team_id: str, game: AdminGame, conn: Db, broker: BrokerDep) -> Response:
+    _team_or_404(conn, game["id"], team_id)
+    if repo.count_team_players(conn, team_id):
+        raise _conflict("Remove the team's players first.")
+    repo.delete_team(conn, team_id)
+    broker.publish()
+    return Response(status_code=204)
+
+
+@router.post("/games/{game_id}/teams/{team_id}/rotate-invite")
+async def rotate_invite(team_id: str, game: AdminGame, conn: Db, broker: BrokerDep) -> AdminTeam:
+    _team_or_404(conn, game["id"], team_id)
+    repo.rotate_invite(conn, team_id)
+    broker.publish()
+    return views.admin_team(conn, _team_or_404(conn, game["id"], team_id))
+
+
+@router.delete("/games/{game_id}/players/{player_id}", status_code=204)
+async def kick_player(player_id: str, game: AdminGame, conn: Db, broker: BrokerDep) -> Response:
+    if repo.get_player(conn, game["id"], player_id) is None:
+        raise _not_found("Player")
+    if repo.count_player_submissions(conn, player_id):
+        raise _conflict("This player already has submissions and cannot be removed.")
+    repo.delete_player(conn, player_id)
+    broker.publish()
+    return Response(status_code=204)
+
+
+# --- admin: round clock ------------------------------------------------------
+
+
+@router.post("/games/{game_id}/rounds/next")
+async def start_next_round(
+    game: AdminGame, conn: Db, content: ContentDep, broker: BrokerDep, now: Now
+) -> Clock:
+    game_id = game["id"]
+    clock = views.load_clock(conn, content, game_id, now)
+    if clock.phase not in ("lobby", "break"):
+        raise _conflict("A round is already running or the game is over.")
+    if not repo.list_teams(conn, game_id):
+        raise _conflict("Create at least one team before starting.")
+    if clock.next_round_id is None:
+        raise _conflict("This game has no rounds.")
+    repo.set_state(conn, game_id, rounds.started_key(clock.next_round_id), rounds.to_iso(now))
+    broker.publish()
+    return views.load_clock(conn, content, game_id, now)
+
+
+def _require_playing(clock: Clock) -> str:
+    if clock.phase != "playing" or clock.round_id is None:
+        raise _conflict("No round is running.")
+    return clock.round_id
+
+
+@router.post("/games/{game_id}/rounds/end")
+async def end_round(
+    game: AdminGame, conn: Db, content: ContentDep, broker: BrokerDep, now: Now
+) -> Clock:
+    round_id = _require_playing(views.load_clock(conn, content, game["id"], now))
+    repo.set_state(conn, game["id"], rounds.ended_key(round_id), rounds.to_iso(now))
+    broker.publish()
+    return views.load_clock(conn, content, game["id"], now)
+
+
+@router.post("/games/{game_id}/rounds/extend")
+async def extend_round(
+    body: ExtendBody, game: AdminGame, conn: Db, content: ContentDep, broker: BrokerDep, now: Now
+) -> Clock:
+    game_id = game["id"]
+    round_id = _require_playing(views.load_clock(conn, content, game_id, now))
+    key = rounds.extra_key(round_id)
+    extra = int(repo.get_state(conn, game_id).get(key, "0")) + body.minutes
+    repo.set_state(conn, game_id, key, str(extra))
+    broker.publish()
+    return views.load_clock(conn, content, game_id, now)

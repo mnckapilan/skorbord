@@ -10,17 +10,23 @@ from fastapi.responses import FileResponse
 
 from skorbord import db
 from skorbord.api import router
+from skorbord.clock import ClockFn, utcnow
 from skorbord.events import Broker
-from skorbord.game import GAME
-from skorbord.schema import Game
+from skorbord.game import CONTENT
+from skorbord.schema import Content
 from skorbord.settings import Settings
 
 logger = logging.getLogger(__name__)
 
 
-def create_app(settings: Settings | None = None, game: Game | None = None) -> FastAPI:
+def create_app(
+    settings: Settings | None = None,
+    content: Content | None = None,
+    clock: ClockFn | None = None,
+) -> FastAPI:
+    """Build the app. `clock` returns the current aware UTC time (injectable for tests)."""
     settings = settings or Settings()
-    game_ = game or GAME
+    content_ = content or CONTENT
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -30,7 +36,7 @@ def create_app(settings: Settings | None = None, game: Game | None = None) -> Fa
         conn = db.connect(settings.db_path)
         db.migrate(conn)
         # Re-validate content at startup (models are frozen, but this catches bad construction).
-        app.state.game = Game.model_validate(game_.model_dump())
+        app.state.content = Content.model_validate(content_.model_dump())
         app.state.settings = settings
         app.state.db = conn
         app.state.broker = Broker()
@@ -40,6 +46,7 @@ def create_app(settings: Settings | None = None, game: Game | None = None) -> Fa
             conn.close()
 
     app = FastAPI(title="skorbord", lifespan=lifespan)
+    app.state.clock = clock or utcnow
     app.include_router(router)
     _mount_frontend(app, settings.static_dir)
     return app

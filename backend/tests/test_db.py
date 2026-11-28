@@ -24,13 +24,40 @@ def raw(tmp_path: Path) -> Iterator[sqlite3.Connection]:
     c.close()
 
 
+def add_game(c: sqlite3.Connection, id_: str = "g1") -> None:
+    c.execute(
+        "INSERT INTO games (id, title, admin_token, created_at) VALUES (?,?,?,?)",
+        (id_, "Game", f"admin-{id_}", NOW),
+    )
+
+
+def add_team(c: sqlite3.Connection, id_: str = "red", game: str = "g1", name: str = "Red") -> None:
+    c.execute(
+        "INSERT INTO teams (id, game_id, name, color, invite_code, created_at)"
+        " VALUES (?,?,?,?,?,?)",
+        (id_, game, name, "#ff0000", f"invite-{id_}", NOW),
+    )
+
+
 def add_player(
-    c: sqlite3.Connection, id_: str = "p1", name: str = "Ann", team: str = "red"
+    c: sqlite3.Connection,
+    id_: str = "p1",
+    name: str = "Ann",
+    team: str = "red",
+    game: str = "g1",
 ) -> None:
     c.execute(
-        "INSERT INTO players (id, name, team_id, token, created_at) VALUES (?,?,?,?,?)",
-        (id_, name, team, f"tok-{id_}", NOW),
+        "INSERT INTO players (id, game_id, team_id, name, token, created_at) VALUES (?,?,?,?,?,?)",
+        (id_, game, team, name, f"tok-{id_}", NOW),
     )
+
+
+@pytest.fixture
+def seeded(conn: sqlite3.Connection) -> sqlite3.Connection:
+    add_game(conn)
+    add_team(conn, "red", name="Red")
+    add_team(conn, "blue", name="Blue")
+    return conn
 
 
 def test_pragmas(conn: sqlite3.Connection) -> None:
@@ -63,62 +90,112 @@ def test_failed_migration_rolls_back(raw: sqlite3.Connection) -> None:
 
 def test_tables_exist(conn: sqlite3.Connection) -> None:
     tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
-    assert {"players", "submissions", "state"} <= tables
+    assert {"games", "teams", "players", "submissions", "game_state"} <= tables
+    assert "state" not in tables
 
 
-def test_player_name_unique_per_team_case_insensitive(conn: sqlite3.Connection) -> None:
-    add_player(conn, "p1", "Ann", "red")
-    with pytest.raises(sqlite3.IntegrityError):
-        add_player(conn, "p2", "ANN", "red")
-    add_player(conn, "p3", "Ann", "blue")  # same name, other team is fine
-
-
-def test_player_token_unique(conn: sqlite3.Connection) -> None:
-    add_player(conn, "p1", "Ann")
+def test_game_admin_token_unique(conn: sqlite3.Connection) -> None:
+    add_game(conn, "g1")
     with pytest.raises(sqlite3.IntegrityError):
         conn.execute(
-            "INSERT INTO players (id, name, team_id, token, created_at) VALUES (?,?,?,?,?)",
-            ("p2", "Bob", "red", "tok-p1", NOW),
+            "INSERT INTO games (id, title, admin_token, created_at) VALUES (?,?,?,?)",
+            ("g2", "Game", "admin-g1", NOW),
         )
+
+
+def test_team_requires_game(conn: sqlite3.Connection) -> None:
+    with pytest.raises(sqlite3.IntegrityError):
+        add_team(conn, "red", game="ghost")
+
+
+def test_team_name_unique_per_game_case_insensitive(seeded: sqlite3.Connection) -> None:
+    with pytest.raises(sqlite3.IntegrityError):
+        add_team(seeded, "red2", name="RED")
+    add_game(seeded, "g2")
+    add_team(seeded, "red3", game="g2", name="Red")  # other game is fine
+
+
+def test_team_invite_code_unique(seeded: sqlite3.Connection) -> None:
+    with pytest.raises(sqlite3.IntegrityError):
+        seeded.execute(
+            "INSERT INTO teams (id, game_id, name, color, invite_code, created_at)"
+            " VALUES (?,?,?,?,?,?)",
+            ("x", "g1", "Other", "#000000", "invite-red", NOW),
+        )
+
+
+def test_player_name_unique_per_game_case_insensitive(seeded: sqlite3.Connection) -> None:
+    add_player(seeded, "p1", "Ann", "red")
+    with pytest.raises(sqlite3.IntegrityError):
+        add_player(seeded, "p2", "ANN", "blue")  # same game, other team: still taken
+    add_game(seeded, "g2")
+    add_team(seeded, "red2", game="g2", name="Red")
+    add_player(seeded, "p3", "Ann", "red2", "g2")  # other game is fine
+
+
+def test_player_token_unique(seeded: sqlite3.Connection) -> None:
+    add_player(seeded, "p1", "Ann")
+    with pytest.raises(sqlite3.IntegrityError):
+        seeded.execute(
+            "INSERT INTO players (id, game_id, team_id, name, token, created_at)"
+            " VALUES (?,?,?,?,?,?)",
+            ("p2", "g1", "red", "Bob", "tok-p1", NOW),
+        )
+
+
+def test_player_requires_team(seeded: sqlite3.Connection) -> None:
+    with pytest.raises(sqlite3.IntegrityError):
+        add_player(seeded, team="ghost")
 
 
 def insert_submission(c: sqlite3.Connection, id_: str, player: str, status: str | None) -> None:
     if status is None:
         c.execute(
-            "INSERT INTO submissions (id, player_id, team_id, challenge_id, created_at)"
-            " VALUES (?,?,?,?,?)",
-            (id_, player, "red", "c1", NOW),
+            "INSERT INTO submissions (id, game_id, player_id, team_id, challenge_id, created_at)"
+            " VALUES (?,?,?,?,?,?)",
+            (id_, "g1", player, "red", "c1", NOW),
         )
     else:
         c.execute(
-            "INSERT INTO submissions (id, player_id, team_id, challenge_id, status, created_at)"
-            " VALUES (?,?,?,?,?,?)",
-            (id_, player, "red", "c1", status, NOW),
+            "INSERT INTO submissions"
+            " (id, game_id, player_id, team_id, challenge_id, status, created_at)"
+            " VALUES (?,?,?,?,?,?,?)",
+            (id_, "g1", player, "red", "c1", status, NOW),
         )
 
 
-def test_submission_defaults_and_status_check(conn: sqlite3.Connection) -> None:
-    add_player(conn)
-    insert_submission(conn, "s1", "p1", None)
-    assert conn.execute("SELECT status FROM submissions").fetchone()[0] == "pending"
+def test_submission_defaults_and_status_check(seeded: sqlite3.Connection) -> None:
+    add_player(seeded)
+    insert_submission(seeded, "s1", "p1", None)
+    assert seeded.execute("SELECT status FROM submissions").fetchone()[0] == "pending"
     for ok in ("approved", "rejected", "winner"):
-        insert_submission(conn, f"s-{ok}", "p1", ok)
+        insert_submission(seeded, f"s-{ok}", "p1", ok)
     with pytest.raises(sqlite3.IntegrityError):
-        insert_submission(conn, "bad", "p1", "nonsense")
+        insert_submission(seeded, "bad", "p1", "nonsense")
 
 
-def test_submission_requires_existing_player(conn: sqlite3.Connection) -> None:
+def test_submission_requires_existing_player(seeded: sqlite3.Connection) -> None:
     with pytest.raises(sqlite3.IntegrityError):
-        insert_submission(conn, "s1", "ghost", None)
+        insert_submission(seeded, "s1", "ghost", None)
 
 
 def test_submission_index_exists(conn: sqlite3.Connection) -> None:
     names = {r[1] for r in conn.execute("PRAGMA index_list(submissions)")}
-    assert "idx_submissions_challenge_created" in names
+    assert "idx_submissions_game_challenge_created" in names
 
 
-def test_state_kv(conn: sqlite3.Connection) -> None:
-    conn.execute("INSERT INTO state VALUES ('k', '{\"a\": 1}')")
-    assert conn.execute("SELECT value FROM state WHERE key='k'").fetchone()[0] == '{"a": 1}'
+def test_game_state_kv_is_per_game(seeded: sqlite3.Connection) -> None:
+    add_game(seeded, "g2")
+    seeded.execute("INSERT INTO game_state VALUES ('g1', 'k', '{\"a\": 1}')")
+    seeded.execute("INSERT INTO game_state VALUES ('g2', 'k', '{}')")
+    row = seeded.execute("SELECT value FROM game_state WHERE game_id='g1'").fetchone()
+    assert row[0] == '{"a": 1}'
     with pytest.raises(sqlite3.IntegrityError):
-        conn.execute("INSERT INTO state VALUES ('k', '{}')")
+        seeded.execute("INSERT INTO game_state VALUES ('g1', 'k', '{}')")
+
+
+def test_migration_2_upgrades_from_version_1(raw: sqlite3.Connection) -> None:
+    assert db.migrate(raw, db.MIGRATIONS[:1]) == 1
+    assert db.migrate(raw) == 2
+    tables = {r[0] for r in raw.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    assert "games" in tables

@@ -1,4 +1,7 @@
-"""Pydantic models for game content, plus the public (answer-free) view."""
+"""Pydantic models for game content, plus the public (answer-free) view.
+
+Teams are not content: they are created at runtime and live in the database.
+"""
 
 import re
 from typing import Annotated, Literal, Self
@@ -33,12 +36,6 @@ class _Identified(_Frozen):
 
 
 # --- content (private) -------------------------------------------------------
-
-
-class Team(_Identified):
-    name: str = Field(min_length=1)
-    code: str = Field(min_length=1, description="Join PIN. Never exposed publicly.")
-    color: HexColor
 
 
 class _ChallengeBase(_Identified):
@@ -81,17 +78,12 @@ class Round(_Identified):
     challenges: tuple[Challenge, ...]
 
 
-class Game(_Frozen):
+class Content(_Frozen):
     title: str = Field(min_length=1)
-    teams: tuple[Team, ...]
     rounds: tuple[Round, ...]
 
     @model_validator(mode="after")
     def _validate_unique(self) -> Self:
-        if not self.teams:
-            raise ValueError("a game needs at least one team")
-        _unique([t.id for t in self.teams], "team id")
-        _unique([t.code for t in self.teams], "team code")
         _unique([r.id for r in self.rounds], "round id")
         _unique([c.id for c in self.challenges()], "challenge id")
         return self
@@ -102,10 +94,9 @@ class Game(_Frozen):
     def challenge(self, challenge_id: str) -> Challenge | None:
         return next((c for c in self.challenges() if c.id == challenge_id), None)
 
-    def public(self) -> "PublicGame":
-        return PublicGame(
+    def public(self) -> "PublicContent":
+        return PublicContent(
             title=self.title,
-            teams=[PublicTeam(id=t.id, name=t.name, color=t.color) for t in self.teams],
             rounds=[
                 PublicRound(
                     id=r.id,
@@ -130,12 +121,6 @@ def _unique(values: list[str], what: str) -> None:
 # --- public view (no codes, no answers) --------------------------------------
 
 
-class PublicTeam(_Frozen):
-    id: str
-    name: str
-    color: str
-
-
 class PublicChallenge(_Frozen):
     id: str
     type: Literal["guess", "first_correct", "best_by_deadline", "quiz"]
@@ -153,9 +138,8 @@ class PublicRound(_Frozen):
     challenges: list[PublicChallenge]
 
 
-class PublicGame(_Frozen):
+class PublicContent(_Frozen):
     title: str
-    teams: list[PublicTeam]
     rounds: list[PublicRound]
 
 
