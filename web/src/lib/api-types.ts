@@ -612,6 +612,8 @@ export interface components {
             challenge_id: string;
             /** Photo */
             photo: string[];
+            /** Request Id */
+            request_id?: string | null;
         };
         /** CatalogueItem */
         CatalogueItem: {
@@ -815,6 +817,8 @@ export interface components {
         JoinBody: {
             /** Name */
             name: string;
+            /** Request Id */
+            request_id?: string | null;
         };
         /** JoinInfo */
         JoinInfo: {
@@ -1108,6 +1112,8 @@ export interface components {
             challenge_id: string;
             /** Answer */
             answer: string;
+            /** Request Id */
+            request_id?: string | null;
         };
         /**
          * TakenHint

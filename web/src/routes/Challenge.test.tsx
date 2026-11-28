@@ -1,4 +1,4 @@
-import { act, fireEvent, screen, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from '@/App'
@@ -107,7 +107,11 @@ it('submits an answer and shows the result', async () => {
   expect(screen.getByText('Locked')).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'Save answer' })).not.toBeInTheDocument()
   const post = calls.find((c) => c.method === 'POST')!
-  expect(post.body).toEqual({ challenge_id: 'q1', answer: 'Aisle 7' })
+  expect(post.body).toEqual({
+    challenge_id: 'q1',
+    answer: 'Aisle 7',
+    request_id: expect.any(String) as unknown,
+  })
   expect(post.headers.get('Authorization')).toBe('Bearer ptok')
   expect(await screen.findByText('Answer saved')).toBeInTheDocument()
 })
@@ -538,9 +542,13 @@ it('saves a guess, hides the result till the end, and lets you change it', async
   expect(await screen.findByText('15')).toBeInTheDocument()
   expect(screen.getByText('Changed 1×')).toBeInTheDocument()
   expect(calls.filter((c) => c.method === 'POST').map((c) => c.body)).toEqual([
-    { challenge_id: 'c4', answer: '12' },
-    { challenge_id: 'c4', answer: '15' },
+    { challenge_id: 'c4', answer: '12', request_id: expect.any(String) as unknown },
+    { challenge_id: 'c4', answer: '15', request_id: expect.any(String) as unknown },
   ])
+  const [a, b] = calls
+    .filter((c) => c.method === 'POST')
+    .map((c) => c.body as { request_id: string })
+  expect(a?.request_id).not.toBe(b?.request_id) // a new answer is a new send
 })
 
 it('can keep the current answer instead of changing it', async () => {
@@ -727,7 +735,11 @@ it('item challenges ask for the item number from the price tag', async () => {
   await userEvent.type(input, '002.638.50')
   await userEvent.click(screen.getByRole('button', { name: 'Save answer' }))
   const post = calls.find((c) => c.method === 'POST')
-  expect(post?.body).toEqual({ challenge_id: 'i1', answer: '002.638.50' })
+  expect(post?.body).toEqual({
+    challenge_id: 'i1',
+    answer: '002.638.50',
+    request_id: expect.any(String) as unknown,
+  })
 })
 
 describe('price hunts', () => {
@@ -816,4 +828,33 @@ describe('price hunts', () => {
     expect(screen.getByText('Changed 2×')).toBeInTheDocument()
     expect(screen.getByText('New photo')).toBeInTheDocument()
   })
+})
+
+it('a resend of the same answer carries the same request id; a new answer a new one', async () => {
+  setSession(session)
+  let tries = 0
+  const calls = mockApi({
+    'GET /api/games/g1': () => game(),
+    'GET /api/me/submissions': () => [],
+    'POST /api/submissions': () => {
+      tries += 1
+      return jsonResponse({ detail: 'Something broke.' }, { status: 500 })
+    },
+  })
+  renderApp(<App />, '/g/g1/c/q1')
+  const input = await screen.findByLabelText('Your answer')
+  await userEvent.type(input, 'Aisle 7')
+  const button = screen.getByRole('button', { name: 'Save answer' })
+  await userEvent.click(button)
+  await screen.findByText('Something broke.')
+  await userEvent.click(button)
+  await waitFor(() => expect(tries).toBe(2))
+  await userEvent.type(input, '!')
+  await userEvent.click(button)
+  await waitFor(() => expect(tries).toBe(3))
+  const ids = calls
+    .filter((c) => c.method === 'POST')
+    .map((c) => (c.body as { request_id: string }).request_id)
+  expect(ids[0]).toBe(ids[1])
+  expect(ids[2]).not.toBe(ids[0])
 })

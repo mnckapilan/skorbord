@@ -9,6 +9,7 @@ import { Card, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { joinGame } from '@/lib/api'
 import { joinInfoQuery } from '@/lib/queries'
+import { useRequestIds } from '@/lib/requestId'
 import { getSession, setSession } from '@/lib/session'
 
 export function Join() {
@@ -16,9 +17,13 @@ export function Join() {
   const navigate = useNavigate()
   const info = useQuery(joinInfoQuery(invite))
   const [name, setName] = useState('')
+  // Tapping Join again after a lost reply is the same join, not a second player.
+  const ids = useRequestIds<string>()
   const join = useMutation({
-    mutationFn: () => joinGame(invite, name.trim()),
+    mutationFn: (v: { name: string; requestId: string }) =>
+      joinGame(invite, v.name, v.requestId),
     onSuccess: (s) => {
+      ids.done()
       setSession({
         token: s.token,
         gameId: s.game_id,
@@ -39,7 +44,8 @@ export function Join() {
 
   const submit = (e: SubmitEvent<HTMLFormElement>) => {
     e.preventDefault()
-    join.mutate()
+    const trimmed = name.trim()
+    join.mutate({ name: trimmed, requestId: ids.for(trimmed) })
   }
 
   return (

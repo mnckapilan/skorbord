@@ -71,7 +71,8 @@ export const NET = {
 /**
  * What to tell a player whose send failed. A request can reach the server even when its
  * response never arrives, so after a network failure we can't say it didn't send: refetching
- * shows what the server has, and sending again is safe (the latest answer counts).
+ * shows what the server has, and sending again is safe (a resend carries the same request id,
+ * so the server returns what it stored instead of a duplicate).
  */
 export function sendError(error: Error, what: string): string {
   if (!(error instanceof NetworkError)) return error.message
@@ -154,8 +155,11 @@ export const createGame = (title: string | null) =>
 export const fetchGame = (gameId: string) => getJSON<GameView>(g(gameId))
 export const fetchJoinInfo = (code: string) =>
   getJSON<JoinInfo>(`/api/join/${encodeURIComponent(code)}`)
-export const joinGame = (code: string, name: string) =>
-  postJSON<Session>(`/api/join/${encodeURIComponent(code)}`, { name })
+export const joinGame = (code: string, name: string, requestId?: string) =>
+  postJSON<Session>(`/api/join/${encodeURIComponent(code)}`, {
+    name,
+    request_id: requestId,
+  })
 export const fetchMe = (token: string) => getJSON<Me>('/api/me', player(token))
 
 export const fetchAdmin = (gameId: string, token: string) =>
@@ -186,10 +190,15 @@ export const endRound = (gameId: string, token: string) =>
 export const extendRound = (gameId: string, token: string, minutes: number) =>
   postJSON<Clock>(`${g(gameId)}/rounds/extend`, { minutes }, admin(token))
 
-export const submitAnswer = (token: string, challengeId: string, answer: string) =>
+export const submitAnswer = (
+  token: string,
+  challengeId: string,
+  answer: string,
+  requestId?: string,
+) =>
   postJSON<MySubmission>(
     '/api/submissions',
-    { challenge_id: challengeId, answer },
+    { challenge_id: challengeId, answer, request_id: requestId },
     player(token),
   )
 export const fetchMySubmissions = (token: string) =>
@@ -247,10 +256,12 @@ export function uploadPhoto(
   challengeId: string,
   photos: Blob[],
   onProgress: (fraction: number) => void = () => {},
+  requestId?: string,
 ): Promise<MySubmission> {
   const url = '/api/submissions/photo'
   const form = new FormData()
   form.append('challenge_id', challengeId)
+  if (requestId) form.append('request_id', requestId)
   photos.forEach((photo, i) => form.append('photo', photo, `photo-${i + 1}.jpg`))
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest()

@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { toast } from '@/components/ui/toast'
 import { SendStatus } from '@/components/SendStatus'
 import { type Clock, uploadPhoto } from '@/lib/api'
+import { sameItems, useRequestIds } from '@/lib/requestId'
 import { resizePhoto } from '@/lib/photo'
 
 type Picked = { blob: Blob; url: string }
@@ -71,12 +72,15 @@ export function PhotoAnswer({
   const [progress, setProgress] = useState(0)
   const several = labels.length > 1
 
+  // The same photos sent again after a failure are a resend: they can't be stored twice.
+  const ids = useRequestIds<Blob[]>(sameItems)
   const upload = useMutation({
     mutationFn: (photos: Blob[]) => {
       setProgress(0)
-      return uploadPhoto(token, challengeId, photos, setProgress)
+      return uploadPhoto(token, challengeId, photos, setProgress, ids.for(photos))
     },
     onSuccess: () => {
+      ids.done()
       onSent?.()
       toast.add({ title: several ? 'Photos sent' : 'Photo sent', type: 'success' })
     },

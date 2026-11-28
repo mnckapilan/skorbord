@@ -29,6 +29,7 @@ import {
   takesPhoto,
   takesTag,
 } from '@/lib/challenges'
+import { useRequestIds } from '@/lib/requestId'
 import { useGameData } from '@/lib/useGameData'
 
 export function Challenge() {
@@ -37,9 +38,13 @@ export function Challenge() {
   const { mine, game, submissions, answers } = useGameData(gameId)
   const [answer, setAnswer] = useState('')
   const [editing, setEditing] = useState(false)
+  // Sending the same answer again after a failure is a resend: it can't be stored twice.
+  const ids = useRequestIds<string>()
   const submit = useMutation({
-    mutationFn: (text: string) => submitAnswer(mine?.token ?? '', challengeId, text),
+    mutationFn: (v: { text: string; requestId: string }) =>
+      submitAnswer(mine?.token ?? '', challengeId, v.text, v.requestId),
     onSuccess: () => {
+      ids.done()
       setEditing(false)
       toast.add({ title: 'Answer saved', type: 'success' })
     },
@@ -89,7 +94,9 @@ export function Challenge() {
 
   const onSubmit = (e: SubmitEvent<HTMLFormElement>) => {
     e.preventDefault()
-    if (answer.trim() !== '' && !submit.isPending) submit.mutate(answer.trim())
+    const text = answer.trim()
+    if (text !== '' && !submit.isPending)
+      submit.mutate({ text, requestId: ids.for(text) })
   }
   const startEditing = () => {
     setAnswer(photo ? '' : (answered?.answer ?? ''))

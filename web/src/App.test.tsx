@@ -90,7 +90,10 @@ it('join flow: stores the session and lands on the game', async () => {
   expect(
     await screen.findByRole('heading', { name: 'Store Showdown' }),
   ).toBeInTheDocument()
-  expect(calls.find((c) => c.method === 'POST')!.body).toEqual({ name: 'Ann' })
+  expect(calls.find((c) => c.method === 'POST')!.body).toEqual({
+    name: 'Ann',
+    request_id: expect.stringMatching(/^[0-9a-f]{32}$/) as unknown,
+  })
   expect(getSession()).toEqual(session)
 })
 
