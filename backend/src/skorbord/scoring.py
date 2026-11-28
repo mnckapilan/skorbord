@@ -1,10 +1,17 @@
 """Pure scoring logic. Correctness and points are derived from content + stored submissions."""
 
 import re
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from typing import Any, Protocol
 
-from skorbord.models import ChallengeResult, Leaderboard, Result, TeamAnswer, TeamScore
+from skorbord.models import (
+    ChallengeResult,
+    DecidedBy,
+    Leaderboard,
+    Result,
+    TeamAnswer,
+    TeamScore,
+)
 from skorbord.schema import Challenge, Content, QuizChallenge, Round
 
 DEFAULT_POINTS = 1
@@ -23,27 +30,49 @@ def normalize(text: str) -> str:
     return " ".join(_NON_WORD.sub(" ", text.casefold()).split())
 
 
-def is_correct(challenge: Challenge, submission: Row) -> bool | None:
-    """True/False once decided, None when the challenge type is not auto-scored."""
+def is_exact(challenge: QuizChallenge, answer: str | None) -> bool:
+    """Whether the answer equals the expected one (or an alternate) after normalizing."""
+    return normalize(answer or "") in {
+        normalize(a) for a in (challenge.answer, *challenge.accepted)
+    }
+
+
+def needs_model(challenge: Challenge, answer: str | None) -> bool:
+    """Whether this answer must be judged by the model (quiz, llm judge, not an exact match)."""
+    return isinstance(challenge, QuizChallenge) and (
+        challenge.judge == "llm" and not is_exact(challenge, answer)
+    )
+
+
+def decide(
+    challenge: Challenge, submission: Row, judgement: Row | None
+) -> tuple[Result, DecidedBy | None]:
+    """Result and who decided it. Host > exact match > model verdict; else checking/review."""
     if not isinstance(challenge, QuizChallenge):
-        return None
+        return "pending", None
     status = submission["status"]
     if status == "approved":
-        return True
+        return "correct", "host"
     if status == "rejected":
-        return False
-    given = normalize(submission["answer"] or "")
-    return given in {normalize(a) for a in (challenge.answer, *challenge.accepted)}
+        return "incorrect", "host"
+    if is_exact(challenge, submission["answer"]):
+        return "correct", "exact"
+    if challenge.judge == "exact":
+        return "incorrect", "exact"
+    if judgement is None:
+        return "checking", None
+    match judgement["verdict"]:
+        case "correct":
+            return "correct", "model"
+        case "incorrect":
+            return "incorrect", "model"
+        case _:
+            return "review", None
 
 
-def result_for(correct: bool | None) -> Result:
-    if correct is None:
-        return "pending"
-    return "correct" if correct else "incorrect"
-
-
-def points_for(rnd: Round, challenge: Challenge, correct: bool | None) -> int:
-    if not correct:
+def points_for(rnd: Round, challenge: Challenge, result: Result) -> int:
+    """Only a correct result scores; checking and review score nothing until decided."""
+    if result != "correct":
         return 0
     points = DEFAULT_POINTS if challenge.points is None else challenge.points
     return points * 2 if rnd.double_points else points
@@ -55,23 +84,30 @@ def round_of(content: Content, challenge_id: str) -> Round | None:
     )
 
 
-def submission_points(content: Content, submission: Row) -> tuple[Result, int]:
+def submission_points(
+    content: Content, submission: Row, judgement: Row | None = None
+) -> tuple[Result, int]:
     """Result and points for one stored submission (unknown challenges score nothing)."""
     rnd = round_of(content, submission["challenge_id"])
     challenge = content.challenge(submission["challenge_id"])
     if rnd is None or challenge is None:
         return "pending", 0
-    correct = is_correct(challenge, submission)
-    return result_for(correct), points_for(rnd, challenge, correct)
+    result, _ = decide(challenge, submission, judgement)
+    return result, points_for(rnd, challenge, result)
 
 
-def leaderboard(content: Content, teams: Sequence[Row], submissions: Sequence[Row]) -> Leaderboard:
+def leaderboard(
+    content: Content,
+    teams: Sequence[Row],
+    submissions: Sequence[Row],
+    judgements: Mapping[str, Row] | None = None,
+) -> Leaderboard:
     totals = {t["id"]: 0 for t in teams}
     answers: dict[str, list[TeamAnswer]] = {c.id: [] for c in content.challenges()}
     for s in submissions:
         if s["team_id"] not in totals or s["challenge_id"] not in answers:
             continue
-        result, points = submission_points(content, s)
+        result, points = submission_points(content, s, (judgements or {}).get(s["id"]))
         totals[s["team_id"]] += points
         answers[s["challenge_id"]].append(
             TeamAnswer(team_id=s["team_id"], result=result, points=points)

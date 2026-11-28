@@ -225,3 +225,66 @@ def list_team_submissions(
         " ORDER BY s.created_at, s.rowid",
         (game_id, team_id),
     ).fetchall()
+
+
+def get_submission(
+    conn: sqlite3.Connection, game_id: str, submission_id: str
+) -> sqlite3.Row | None:
+    row: sqlite3.Row | None = conn.execute(
+        f"{_SUBMISSION_WITH_NAME} WHERE s.game_id = ? AND s.id = ?", (game_id, submission_id)
+    ).fetchone()
+    return row
+
+
+def list_submissions_newest_first(conn: sqlite3.Connection, game_id: str) -> list[sqlite3.Row]:
+    return conn.execute(
+        f"{_SUBMISSION_WITH_NAME} WHERE s.game_id = ? ORDER BY s.created_at DESC, s.rowid DESC",
+        (game_id,),
+    ).fetchall()
+
+
+def set_submission_status(conn: sqlite3.Connection, submission_id: str, status: str) -> None:
+    conn.execute("UPDATE submissions SET status = ? WHERE id = ?", (status, submission_id))
+
+
+def list_unjudged_submissions(conn: sqlite3.Connection) -> list[sqlite3.Row]:
+    """Undecided submissions (any game) that have no judgement yet, oldest first."""
+    return conn.execute(
+        "SELECT s.* FROM submissions s LEFT JOIN judgements j ON j.submission_id = s.id"
+        " WHERE j.submission_id IS NULL AND s.status = 'pending' AND s.answer IS NOT NULL"
+        " ORDER BY s.created_at, s.rowid"
+    ).fetchall()
+
+
+# --- judgements --------------------------------------------------------------
+
+
+def insert_judgement(
+    conn: sqlite3.Connection,
+    submission_id: str,
+    verdict: str,
+    reason: str,
+    model: str,
+    now: datetime,
+) -> None:
+    conn.execute(
+        "INSERT OR IGNORE INTO judgements (submission_id, verdict, reason, model, created_at)"
+        " VALUES (?,?,?,?,?)",
+        (submission_id, verdict, reason, model, to_iso(now)),
+    )
+
+
+def get_judgement(conn: sqlite3.Connection, submission_id: str) -> sqlite3.Row | None:
+    row: sqlite3.Row | None = conn.execute(
+        "SELECT * FROM judgements WHERE submission_id = ?", (submission_id,)
+    ).fetchone()
+    return row
+
+
+def judgements_by_submission(conn: sqlite3.Connection, game_id: str) -> dict[str, sqlite3.Row]:
+    rows = conn.execute(
+        "SELECT j.* FROM judgements j JOIN submissions s ON s.id = j.submission_id"
+        " WHERE s.game_id = ?",
+        (game_id,),
+    )
+    return {r["submission_id"]: r for r in rows}

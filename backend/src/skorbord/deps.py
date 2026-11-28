@@ -7,6 +7,7 @@ from typing import Annotated
 from fastapi import Depends, Request
 
 from skorbord.events import Broker
+from skorbord.judge import Judge
 from skorbord.schema import Content
 from skorbord.settings import Settings
 
@@ -26,6 +27,11 @@ def get_broker(request: Request) -> Broker:
     return broker
 
 
+def get_judge(request: Request) -> Judge:
+    judge: Judge = request.app.state.judge
+    return judge
+
+
 def get_settings(request: Request) -> Settings:
     settings: Settings = request.app.state.settings
     return settings
@@ -39,5 +45,6 @@ def get_now(request: Request) -> datetime:
 Db = Annotated[sqlite3.Connection, Depends(get_db)]
 ContentDep = Annotated[Content, Depends(get_content)]
 BrokerDep = Annotated[Broker, Depends(get_broker)]
+JudgeDep = Annotated[Judge, Depends(get_judge)]
 SettingsDep = Annotated[Settings, Depends(get_settings)]
 Now = Annotated[datetime, Depends(get_now)]

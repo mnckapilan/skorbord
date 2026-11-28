@@ -122,3 +122,32 @@ def test_public_view_keeps_displayable_fields() -> None:
     assert by_id["scavenger-tower"].rank == "highest"
     assert by_id["finale-quiz-1"].points == 5
     assert pub.rounds[2].double_points is True
+
+
+def test_quiz_judge_defaults_and_validation() -> None:
+    quiz = QuizChallenge(id="a", prompt="p", answer="x")
+    assert (quiz.judge, quiz.criteria) == ("llm", None)
+    assert QuizChallenge(id="a", prompt="p", answer="x", judge="exact").judge == "exact"
+    with pytest.raises(ValidationError):
+        QuizChallenge(id="a", prompt="p", answer="x", judge="maybe")  # type: ignore[arg-type]
+
+
+def test_public_view_hides_judge_and_criteria() -> None:
+    secret = "SECRET-CRITERIA-TEXT"
+    content = Content(
+        title="T",
+        rounds=(
+            Round(
+                id="r",
+                title="R",
+                minutes=5,
+                challenges=(
+                    QuizChallenge(id="q", prompt="p", answer="x", criteria=secret, judge="exact"),
+                ),
+            ),
+        ),
+    )
+    text = content.public().model_dump_json()
+    assert secret not in text
+    keys = set(_all_strings(json.loads(text)))
+    assert not keys & {"criteria", "judge"}

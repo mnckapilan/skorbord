@@ -4,14 +4,14 @@ import sqlite3
 from collections.abc import AsyncIterator
 from itertools import cycle, islice
 
-from fastapi import APIRouter, HTTPException, Request, Response
+from fastapi import APIRouter, BackgroundTasks, HTTPException, Request, Response
 from pydantic import BaseModel
 from sse_starlette import EventSourceResponse, ServerSentEvent
 
 from skorbord import clock as rounds
-from skorbord import repo, scoring, views
+from skorbord import judging, repo, scoring, views
 from skorbord.auth import AdminGame, Player
-from skorbord.deps import BrokerDep, ContentDep, Db, Now
+from skorbord.deps import BrokerDep, ContentDep, Db, JudgeDep, Now
 from skorbord.events import Broker
 from skorbord.models import (
     AdminTeam,
@@ -24,9 +24,11 @@ from skorbord.models import (
     GameView,
     JoinBody,
     JoinInfo,
+    JudgedAnswer,
     Leaderboard,
     Me,
     MySubmission,
+    ReviewBody,
     Session,
     SubmitBody,
     UpdateTeamBody,
@@ -153,12 +155,19 @@ async def me(player: Player) -> Me:
 @router.get("/me/submissions")
 async def my_submissions(player: Player, conn: Db, content: ContentDep) -> list[MySubmission]:
     rows = repo.list_team_submissions(conn, player["game_id"], player["team_id"])
-    return [views.my_submission(content, r) for r in rows]
+    return [views.my_submission(conn, content, r) for r in rows]
 
 
 @router.post("/submissions", status_code=201)
 async def submit(
-    body: SubmitBody, player: Player, conn: Db, content: ContentDep, broker: BrokerDep, now: Now
+    body: SubmitBody,
+    player: Player,
+    conn: Db,
+    content: ContentDep,
+    broker: BrokerDep,
+    judge: JudgeDep,
+    now: Now,
+    background: BackgroundTasks,
 ) -> MySubmission:
     challenge = content.challenge(body.challenge_id)
     if challenge is None:
@@ -175,8 +184,10 @@ async def submit(
     row = repo.insert_submission(
         conn, game_id, player["id"], team_id, challenge.id, body.answer, now
     )
+    if scoring.needs_model(challenge, body.answer):
+        background.add_task(judging.judge_submission, conn, judge, broker, content, row["id"], now)
     broker.publish()
-    return views.my_submission(content, row)
+    return views.my_submission(conn, content, row)
 
 
 @router.get("/games/{game_id}/leaderboard")
@@ -258,6 +269,39 @@ async def kick_player(player_id: str, game: AdminGame, conn: Db, broker: BrokerD
     repo.delete_player(conn, player_id)
     broker.publish()
     return Response(status_code=204)
+
+
+# --- admin: judging ------------------------------------------------------------
+
+
+@router.get("/games/{game_id}/judging")
+async def judging_log(game: AdminGame, conn: Db, content: ContentDep) -> list[JudgedAnswer]:
+    return views.judging_log(conn, content, game["id"])
+
+
+_REVIEW_STATUS = {"approved": "approved", "rejected": "rejected", "clear": "pending"}
+
+
+@router.post("/games/{game_id}/submissions/{submission_id}/review")
+async def review_submission(
+    submission_id: str,
+    body: ReviewBody,
+    game: AdminGame,
+    conn: Db,
+    content: ContentDep,
+    broker: BrokerDep,
+) -> JudgedAnswer:
+    row = repo.get_submission(conn, game["id"], submission_id)
+    entry = views.judged_answer(content, row, None) if row is not None else None
+    if row is None or entry is None:
+        raise _not_found("Submission")
+    repo.set_submission_status(conn, submission_id, _REVIEW_STATUS[body.decision])
+    broker.publish()
+    updated = repo.get_submission(conn, game["id"], submission_id)
+    assert updated is not None
+    result = views.judged_answer(content, updated, repo.get_judgement(conn, submission_id))
+    assert result is not None
+    return result
 
 
 # --- admin: round clock ------------------------------------------------------

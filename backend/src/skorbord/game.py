@@ -8,6 +8,12 @@ How to edit:
     to submit a correct answer gets `points_split[0]`, others `points_split[1]`),
     `best_by_deadline` (best submission at the deadline; `rank` "lowest"/"highest" or None
     for admin judging), `quiz` (text `answer`, plus optional `accepted` alternates).
+  * Quiz answers: an exact (normalized) match with `answer`/`accepted` counts instantly.
+    Anything else is judged by an LLM when `judge="llm"` (the default), so fuzzy answers count
+    ("the 7th aisle" = "aisle 7"); `judge="exact"` never calls the model, so only exact
+    matches score. `criteria` (optional, private) is extra guidance for the judge, e.g.
+    "any answer naming aisle 7 counts; the aisle number matters". Both stay out of the
+    public view, like the answer.
   * `kind` is what teams hand in: "text", "number" or "photo" (the app shows an icon).
     quiz is always text and guess always a number; first_correct and best_by_deadline default
     to "photo" (best_by_deadline can be "number", e.g. a measured height).

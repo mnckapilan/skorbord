@@ -19,6 +19,11 @@ class Settings(BaseSettings):
     data_dir: Path = Path("data")
     static_dir: Path = _BACKEND_DIR.parent / "web" / "dist"
     admin_key: SecretStr = SecretStr(DEFAULT_ADMIN_KEY)
+    # Text answers are judged by an LLM via OpenRouter. Without a key every non-exact answer
+    # goes to the host. Never log or return the key.
+    openrouter_api_key: SecretStr | None = None
+    judge_model: str = "deepseek/deepseek-v4.1-flash-1017"
+    judge_timeout_seconds: float = 15
 
     @property
     def db_path(self) -> Path:

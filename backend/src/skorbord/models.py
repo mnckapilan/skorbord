@@ -7,6 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from skorbord.schema import HexColor, PublicRound
 
+ReviewDecision = Literal["approved", "rejected", "clear"]
 Phase = Literal["lobby", "playing", "break", "finished"]
 
 GameTitle = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=60)]
@@ -46,6 +47,10 @@ class ExtendBody(_Model):
 class SubmitBody(_Model):
     challenge_id: str
     answer: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
+
+
+class ReviewBody(_Model):
+    decision: ReviewDecision
 
 
 # --- responses ---------------------------------------------------------------
@@ -118,7 +123,10 @@ class AdminView(_Model):
     teams: list[AdminTeam]
 
 
-Result = Literal["correct", "incorrect", "pending"]
+# "checking": the model is still judging; "review": the host has to decide.
+Result = Literal["correct", "incorrect", "checking", "review", "pending"]
+Verdict = Literal["correct", "incorrect", "unsure", "error"]
+DecidedBy = Literal["host", "model", "exact"]
 
 
 class MySubmission(_Model):
@@ -156,3 +164,18 @@ class ChallengeResult(_Model):
 class Leaderboard(_Model):
     teams: list[TeamScore]
     challenges: list[ChallengeResult]
+
+
+class JudgedAnswer(_Model):
+    """One text answer in the host's judging log (admin only: includes the answer text)."""
+
+    submission_id: str
+    challenge_id: str
+    team_id: str
+    player_name: str
+    answer: str
+    result: Result
+    verdict: Verdict | None
+    reason: str | None
+    decided_by: DecidedBy | None
+    created_at: datetime
