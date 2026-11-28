@@ -1,8 +1,12 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState, type SubmitEvent } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { useParams } from 'react-router-dom'
 import { ChallengeBadge } from '@/components/ChallengeCard'
+import { ChallengeStub } from '@/components/ChallengeStub'
+import { Countdown } from '@/components/Countdown'
 import { ErrorScreen } from '@/components/ErrorScreen'
+import { KindIcon } from '@/components/KindIcon'
+import { OtherTeams } from '@/components/OtherTeams'
 import { Screen } from '@/components/Screen'
 import { StickyBar } from '@/components/StickyBar'
 import { Button } from '@/components/ui/button'
@@ -10,20 +14,13 @@ import { Card, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { toast } from '@/components/ui/toast'
 import { submitAnswer } from '@/lib/api'
-import { isOpen, pointsFor } from '@/lib/challenges'
-import { gameQuery, mySubmissionsQuery } from '@/lib/queries'
-import { getSession } from '@/lib/session'
+import { isOpen, isPlayable, pointsFor, roundStatus } from '@/lib/challenges'
+import { useGameData } from '@/lib/useGameData'
 
 export function Challenge() {
   const { gameId = '', challengeId = '' } = useParams()
   const queryClient = useQueryClient()
-  const session = getSession()
-  const mine = session?.gameId === gameId ? session : null
-  const game = useQuery(gameQuery(gameId))
-  const submissions = useQuery({
-    ...mySubmissionsQuery(mine?.token ?? ''),
-    enabled: mine !== null,
-  })
+  const { mine, game, submissions, answers } = useGameData(gameId)
   const [answer, setAnswer] = useState('')
   const submit = useMutation({
     mutationFn: (text: string) => submitAnswer(mine?.token ?? '', challengeId, text),
@@ -54,13 +51,26 @@ export function Challenge() {
   }
 
   return (
-    <Screen title={round.title}>
-      <Link to={`/g/${gameId}`} className="inline-block py-3 underline">
-        ← Back to challenges
-      </Link>
+    <Screen
+      title="Challenge"
+      back={{ to: `/g/${gameId}/r/${round.id}`, label: round.title }}
+      aside={
+        roundStatus(game.data, round.id) === 'live' && (
+          <Countdown
+            key={game.data.clock.deadline}
+            clock={game.data.clock}
+            gameId={gameId}
+            className="text-2xl"
+          />
+        )
+      }
+    >
       <Card>
         <CardContent className="space-y-3">
-          <p className="text-xl font-heading">{challenge.prompt}</p>
+          <p className="flex items-start gap-2 text-xl font-heading">
+            <KindIcon kind={challenge.kind} className="mt-1 size-6 shrink-0" />
+            {challenge.prompt}
+          </p>
           <div className="flex items-center gap-3">
             <span>
               {points} {points === 1 ? 'pt' : 'pts'}
@@ -89,8 +99,8 @@ export function Challenge() {
             </p>
           </CardContent>
         </Card>
-      ) : challenge.type !== 'quiz' ? (
-        <p>Coming soon.</p>
+      ) : !isPlayable(challenge) ? (
+        <ChallengeStub kind={challenge.kind} />
       ) : !open ? (
         <p>This challenge isn&apos;t open.</p>
       ) : mine === null ? (
@@ -113,6 +123,12 @@ export function Challenge() {
           </form>
         )
       )}
+
+      <OtherTeams
+        teams={game.data.teams}
+        answers={answers.get(challenge.id) ?? []}
+        myTeamId={mine?.teamId ?? null}
+      />
 
       {canAnswer && (
         <StickyBar aboveTabs>

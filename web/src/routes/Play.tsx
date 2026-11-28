@@ -1,60 +1,90 @@
-import { useQuery } from '@tanstack/react-query'
-import { useParams } from 'react-router-dom'
-import { ChallengeCard } from '@/components/ChallengeCard'
+import { Link, useParams } from 'react-router-dom'
 import { ErrorScreen } from '@/components/ErrorScreen'
-import { RoundList } from '@/components/RoundList'
+import { RoundCard } from '@/components/RoundCard'
+import { RoundRow } from '@/components/RoundRow'
 import { Screen } from '@/components/Screen'
-import { StatusCard } from '@/components/StatusCard'
-import { isOpen, shownRound } from '@/lib/challenges'
-import { gameQuery, mySubmissionsQuery } from '@/lib/queries'
-import { getSession } from '@/lib/session'
+import { StickyBar } from '@/components/StickyBar'
+import { Card, CardContent } from '@/components/ui/card'
+import { buttonVariants } from '@/components/ui/button'
+import { roundStatus, teamProgress } from '@/lib/challenges'
+import { useGameData } from '@/lib/useGameData'
 
 export function Play() {
   const { gameId = '' } = useParams()
-  const { data, error, isPending, refetch } = useQuery(gameQuery(gameId))
-  const session = getSession()
-  const mine = session?.gameId === gameId ? session : null
-  const submissions = useQuery({
-    ...mySubmissionsQuery(mine?.token ?? ''),
-    enabled: mine !== null,
-  })
+  const { mine, game, submissions, answers } = useGameData(gameId)
 
-  if (isPending) return <Screen title="Loading…" />
-  if (error) {
+  if (game.isPending) return <Screen title="Loading…" />
+  if (game.error) {
     return (
       <ErrorScreen
         title="Couldn't load the game"
-        message={error.message}
-        onRetry={() => void refetch()}
+        message={game.error.message}
+        onRetry={() => void game.refetch()}
       />
     )
   }
 
-  const round = shownRound(data)
+  const { clock, rounds } = game.data
+  const live = rounds.find((r) => roundStatus(game.data, r.id) === 'live')
+  const next = rounds.find((r) => r.id === clock.next_round_id)
+  const progress = (round: (typeof rounds)[number]) =>
+    mine && submissions.data ? teamProgress(round, submissions.data) : null
+
   return (
-    <Screen title={data.title}>
-      <StatusCard game={data} />
-      {round && (
-        <section className="space-y-4" aria-labelledby="challenges-heading">
-          <h2 id="challenges-heading" className="text-2xl">
-            {round.title}
-          </h2>
-          <ul className="space-y-4">
-            {round.challenges.map((c) => (
-              <li key={c.id}>
-                <ChallengeCard
+    <Screen title={game.data.title}>
+      {clock.phase === 'lobby' && <Banner>Waiting for the host to start</Banner>}
+      {clock.phase === 'break' && next && <Banner>Break. Next up: {next.title}</Banner>}
+      {clock.phase === 'finished' && (
+        <Banner>
+          Game over.{' '}
+          <Link to={`/g/${gameId}/board`} className="underline">
+            See the board
+          </Link>
+        </Banner>
+      )}
+      <ul className="space-y-4">
+        {rounds.map((round) => {
+          const status = roundStatus(game.data, round.id)
+          return (
+            <li key={round.id}>
+              {status === 'live' ? (
+                <RoundCard
+                  game={game.data}
+                  round={round}
+                  progress={progress(round)}
+                  answers={answers}
+                />
+              ) : (
+                <RoundRow
                   gameId={gameId}
                   round={round}
-                  challenge={c}
-                  submission={submissions.data?.find((s) => s.challenge_id === c.id)}
-                  open={isOpen(data, round, c)}
+                  done={status === 'done'}
+                  upNext={round.id === clock.next_round_id}
+                  progress={progress(round)}
                 />
-              </li>
-            ))}
-          </ul>
-        </section>
+              )}
+            </li>
+          )
+        })}
+      </ul>
+      {live && (
+        <StickyBar aboveTabs>
+          <Link
+            to={`/g/${gameId}/r/${live.id}`}
+            className={buttonVariants({ size: 'xl', className: 'w-full' })}
+          >
+            Open {live.title}
+          </Link>
+        </StickyBar>
       )}
-      <RoundList rounds={data.rounds} currentId={data.clock.round_id} />
     </Screen>
+  )
+}
+
+function Banner({ children }: { children: React.ReactNode }) {
+  return (
+    <Card className="bg-secondary-background">
+      <CardContent className="font-heading">{children}</CardContent>
+    </Card>
   )
 }

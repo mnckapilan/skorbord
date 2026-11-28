@@ -17,6 +17,7 @@ export type PublicChallenge = Schemas['PublicChallenge']
 export type MySubmission = Schemas['MySubmission']
 export type TeamScore = Schemas['TeamScore']
 export type Leaderboard = Schemas['Leaderboard']
+export type TeamAnswer = Schemas['TeamAnswer']
 
 export class ApiError extends Error {
   readonly status: number

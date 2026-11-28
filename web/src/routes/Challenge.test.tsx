@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react'
+import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import App from '@/App'
@@ -17,6 +17,7 @@ const playing = {
 const quiz = (id: string, over: Record<string, unknown> = {}) => ({
   id,
   type: 'quiz',
+  kind: 'text',
   prompt: `Question ${id}`,
   ...over,
 })
@@ -30,10 +31,17 @@ const rounds = [
       quiz('q1'),
       quiz('q2'),
       quiz('q3', { points: 3 }),
-      { id: 'c4', type: 'guess', prompt: 'Guess the price' },
+      { id: 'c4', type: 'guess', kind: 'number', prompt: 'Guess the price' },
+      { id: 'c5', type: 'first_correct', kind: 'photo', prompt: 'Snap a hat' },
     ],
   },
   { id: 'r2', title: 'Finale', minutes: 20, double_points: false, challenges: [] },
+]
+const teams3 = [
+  { id: 't1', name: 'Red', color: '#f00', players: [] },
+  { id: 't2', name: 'Blue', color: '#00f', players: [] },
+  { id: 't3', name: 'Green', color: '#0f0', players: [] },
+  { id: 't4', name: 'Pink', color: '#f0f', players: [] },
 ]
 const sub = (challenge_id: string, result: string, points: number, answer = 'x') => ({
   id: `s-${challenge_id}`,
@@ -50,55 +58,7 @@ beforeEach(() => localStorage.clear())
 afterEach(() => vi.restoreAllMocks())
 
 const game = (clock: Record<string, unknown> = playing) =>
-  gameView({ rounds, clock: { ...gameView().clock, ...clock } })
-
-it('lists the round challenges with points and your team status', async () => {
-  setSession(session)
-  mockApi({
-    'GET /api/games/g1': () => game(),
-    'GET /api/me/submissions': () => [sub('q1', 'correct', 2), sub('q2', 'incorrect', 0)],
-  })
-  renderApp(<App />, '/g/g1')
-  await screen.findByText('Question q1')
-  const items = screen.getAllByRole('listitem')
-  const card = (text: string) => items.find((li) => within(li).queryByText(text))!
-  await waitFor(() =>
-    expect(within(card('Question q1')).getByText('✓ +2')).toBeInTheDocument(),
-  )
-  expect(within(card('Question q1')).getByText(/2 pts · x2/)).toBeInTheDocument()
-  expect(within(card('Question q2')).getByText('✗')).toBeInTheDocument()
-  expect(within(card('Question q3')).getByText('Open')).toBeInTheDocument()
-  expect(within(card('Question q3')).getByText(/6 pts/)).toBeInTheDocument()
-  expect(within(card('Guess the price')).getByText('Coming soon')).toBeInTheDocument()
-  expect(screen.getByRole('link', { name: /Question q3/ })).toHaveAttribute(
-    'href',
-    '/g/g1/c/q3',
-  )
-})
-
-it('shows the last started round, closed, during a break', async () => {
-  mockApi({
-    'GET /api/games/g1': () =>
-      game({ phase: 'break', round_id: null, next_round_id: 'r2' }),
-  })
-  renderApp(<App />, '/g/g1')
-  expect(await screen.findByText('Question q1')).toBeInTheDocument()
-  expect(screen.getAllByText('Closed')).toHaveLength(3)
-})
-
-it('shows no challenges in the lobby', async () => {
-  mockApi({ 'GET /api/games/g1': () => game({ phase: 'lobby' }) })
-  renderApp(<App />, '/g/g1')
-  await screen.findByText('Waiting for the host to start')
-  expect(screen.queryByText('Question q1')).not.toBeInTheDocument()
-})
-
-it('is read-only without a session: no submissions fetched', async () => {
-  const calls = mockApi({ 'GET /api/games/g1': () => game() })
-  renderApp(<App />, '/g/g1')
-  expect(await screen.findAllByText('Open')).toHaveLength(3)
-  expect(calls.some((c) => c.url === '/api/me/submissions')).toBe(false)
-})
+  gameView({ rounds, teams: teams3, clock: { ...gameView().clock, ...clock } })
 
 it('submits an answer and shows the result', async () => {
   setSession(session)
@@ -156,7 +116,7 @@ it('is read-only for non-players', async () => {
   expect(screen.queryByRole('button', { name: 'Submit answer' })).not.toBeInTheDocument()
 })
 
-it('says when a challenge is closed, coming soon or missing', async () => {
+it('says when a challenge is closed or missing', async () => {
   setSession(session)
   mockApi({
     'GET /api/games/g1': () => game({ phase: 'break', round_id: null }),
@@ -165,11 +125,69 @@ it('says when a challenge is closed, coming soon or missing', async () => {
   const { unmount } = renderApp(<App />, '/g/g1/c/q1')
   expect(await screen.findByText("This challenge isn't open.")).toBeInTheDocument()
   unmount()
-  vi.restoreAllMocks()
-  mockApi({ 'GET /api/games/g1': () => game(), 'GET /api/me/submissions': () => [] })
-  const second = renderApp(<App />, '/g/g1/c/c4')
-  expect(await screen.findByText('Coming soon.')).toBeInTheDocument()
-  second.unmount()
   renderApp(<App />, '/g/g1/c/nope')
   expect(await screen.findByRole('alert')).toHaveTextContent('no such challenge')
+})
+
+it('links back to the round, shows the countdown and what other teams did', async () => {
+  setSession(session)
+  mockApi({
+    'GET /api/games/g1': () => game(),
+    'GET /api/games/g1/leaderboard': () => ({
+      teams: [],
+      challenges: [
+        {
+          challenge_id: 'q1',
+          answers: [
+            { team_id: 't2', result: 'correct', points: 2 },
+            { team_id: 't3', result: 'incorrect', points: 0 },
+          ],
+        },
+      ],
+    }),
+    'GET /api/me/submissions': () => [],
+  })
+  renderApp(<App />, '/g/g1/c/q1')
+  expect(await screen.findByRole('link', { name: '← Warm-up' })).toHaveAttribute(
+    'href',
+    '/g/g1/r/r1',
+  )
+  expect(screen.getByRole('timer')).toBeInTheDocument()
+  expect(screen.getByRole('img', { name: 'Text answer' })).toBeInTheDocument()
+  const others = screen.getByRole('region', { name: 'Other teams' })
+  expect(within(others).getByText('✓ correct')).toBeInTheDocument()
+  expect(within(others).getByText('✗ wrong')).toBeInTheDocument()
+  expect(within(others).queryByText('Red')).not.toBeInTheDocument()
+  expect(within(others).getAllByText('Not yet')).toHaveLength(1)
+})
+
+it('shows a disabled photo stub', async () => {
+  setSession(session)
+  mockApi({ 'GET /api/games/g1': () => game(), 'GET /api/me/submissions': () => [] })
+  renderApp(<App />, '/g/g1/c/c5')
+  expect(await screen.findByText('Photo uploads are coming soon')).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Take photo' })).toBeDisabled()
+  expect(screen.getByRole('img', { name: 'Photo challenge' })).toBeInTheDocument()
+})
+
+it('shows a disabled number stub', async () => {
+  mockApi({ 'GET /api/games/g1': () => game() })
+  renderApp(<App />, '/g/g1/c/c4')
+  expect(await screen.findByText('Number answers are coming soon.')).toBeInTheDocument()
+  expect(screen.getByLabelText('Your answer')).toBeDisabled()
+  expect(screen.getByLabelText('Your answer')).toHaveAttribute('inputmode', 'decimal')
+  expect(screen.getByRole('button', { name: 'Submit answer' })).toBeDisabled()
+})
+
+it('shows a text stub for a non-quiz text challenge', async () => {
+  const text = { id: 'c6', type: 'guess', kind: 'text', prompt: 'Name it' }
+  mockApi({
+    'GET /api/games/g1': () =>
+      gameView({
+        rounds: [{ ...rounds[0]!, challenges: [text] }],
+        clock: playing,
+      }),
+  })
+  renderApp(<App />, '/g/g1/c/c6')
+  expect(await screen.findByText('Text answers are coming soon.')).toBeInTheDocument()
 })

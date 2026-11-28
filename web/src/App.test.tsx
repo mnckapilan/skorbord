@@ -131,7 +131,6 @@ it('Play shows phases', async () => {
   mockApi({ 'GET /api/games/g1': () => gameView() })
   renderApp(<App />, '/g/g1')
   expect(await screen.findByText('Waiting for the host to start')).toBeInTheDocument()
-  expect(screen.getByText('Double points')).toBeInTheDocument()
 })
 
 it('Play shows break and error states', async () => {
@@ -145,7 +144,7 @@ it('Play shows break and error states', async () => {
   }
   mockApi({ 'GET /api/games/g1': () => gameView({ clock }) })
   renderApp(<App />, '/g/g1')
-  expect(await screen.findByText('Next up: Finale')).toBeInTheDocument()
+  expect(await screen.findByText('Break. Next up: Finale')).toBeInTheDocument()
 })
 
 it('Play shows an error state', async () => {
@@ -233,4 +232,12 @@ it('TabBar adds Admin when you hold this game admin token', async () => {
   renderApp(<App />, '/g/g1')
   await screen.findByRole('heading', { name: 'Store Showdown' })
   expect(tabNames()).toEqual(['Play', 'Board', 'Admin'])
+})
+
+it('keeps the Play tab lit on round and challenge screens', async () => {
+  vi.spyOn(globalThis, 'fetch').mockResolvedValue(jsonResponse(gameView()))
+  renderApp(<App />, '/g/g1/r/r1')
+  const play = await screen.findByRole('link', { name: 'Play' })
+  expect(play).toHaveClass('bg-main')
+  expect(screen.getByRole('link', { name: 'Board' })).not.toHaveClass('bg-main')
 })
