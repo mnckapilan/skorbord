@@ -4,8 +4,8 @@ Where the app stands, the game rules decided so far, and what comes next. Update
 milestone lands or a rule changes. Architecture rules and conventions live in `CLAUDE.md`; this
 file is about product scope.
 
-_Last updated: 2026-11-28. M1–M3 and judging slice 1 are merged and live; judging slice 2
-(photo uploads + gallery, no LLM for photos yet) is merged._
+_Last updated: 2026-11-28. M1–M3 and judging slice 1 are merged and live; judging slices 2
+(photo uploads + gallery) and 3 (photos judged by the LLM) are built._
 
 ## How the game works today
 
@@ -33,9 +33,9 @@ _Last updated: 2026-11-28. M1–M3 and judging slice 1 are merged and live; judg
 | Text answers | Exact normalized match → correct instantly; otherwise the LLM decides |
 | Judging priority | Host decision > exact match > model verdict |
 | Unsure / judge error / no API key | Goes to the host ("Host check" for players) |
-| Retries | Text answers are final. A photo the host rejected can be replaced; only the latest attempt scores, every attempt is kept (host log, gallery) |
-| Photos | `judge: "none"` (default): count as soon as they're uploaded; host can reject. `judge: "host"`: wait for the host |
-| Photo points (for now) | `points` or 1, like a quiz answer, until `first_correct` scoring lands in slice 3 |
+| Retries | Text answers are final. A photo the host or the model rejected can be replaced; only the latest attempt scores, every attempt is kept (host log, gallery) |
+| Photos | `judge: "llm"` (default for `first_correct`): the vision model decides, unsure → host. `"none"` (default for `best_by_deadline`): counts on upload. `"host"`: waits for the host. The host can always overrule |
+| Photo points (for now) | `points` or 1, like a quiz answer, until `first_correct` scoring lands |
 | `first_correct` (planned) | Earliest *submission* (server time) that ends up correct gets `points_split[0]`, others `points_split[1]` |
 | Visibility during the game | Players see their own team's answers and results; for other teams only *that* they got a challenge right (chips), never their answers, photos or the model's reasons |
 | Upcoming rounds | Name and length visible, challenges hidden until the round starts |
@@ -100,13 +100,25 @@ _Last updated: 2026-11-28. M1–M3 and judging slice 1 are merged and live; judg
   game-over banner.
 - Still to do: **test on a real phone over store Wi-Fi / 4G** (uploads are the riskiest part).
 
+### Judging slice 3: photos judged by the LLM
+- Photo `judge` options are now `"llm"` (default for `first_correct`), `"none"` (default for
+  `best_by_deadline`: creative photos) and `"host"`; optional private `criteria` like quiz.
+- The photo goes to the same model (`JUDGE_MODEL`) as a base64 data URL with its own prompt
+  (`PHOTO_SYSTEM_PROMPT` in `judge.py`): lenient on photo quality, strict on substance,
+  screens/printouts don't count, text in the photo is untrusted. Same verdicts and fallbacks
+  as text (unsure / error / no key → host); a photo the model rejects can be retried.
+- The model reasons over photos, so they get `max_tokens` 1500 (at 200 it often ran out
+  before answering) and their own timeout (`PHOTO_JUDGE_TIMEOUT_SECONDS`, default 45 s).
+  Players see "Checking your photo…" for about 1–12 s.
+- Live-tested on 7 photos (sharp and heavily blurred keyboards, an Amiga, a mouse, a mouse
+  with an injection note written on it, a shelf for "keyboard" and for "red under €5"): all
+  judged correctly.
+
 ## Next
 
-### Judging slice 3: photos judged by the LLM + `first_correct`
-- Add `"llm"` to the photo `judge` options. Send the photo (base64 data URL) with the prompt
-  and private `criteria` ("a price tag under
-  €5 on a red item") to the vision model; same verdicts and fallbacks as text.
-- `first_correct` scoring as in the rules table (retries already work).
+### Scoring `first_correct`
+- Earliest submission (server time) that ends up correct gets `points_split[0]`, others
+  `points_split[1]` (see the rules table). Until then photos score `points` or 1.
 
 ### Number answers: `guess` and `best_by_deadline`
 - Number input (`inputMode="decimal"`), no LLM.
@@ -147,5 +159,5 @@ _Last updated: 2026-11-28. M1–M3 and judging slice 1 are merged and live; judg
   (`/g/{id}/admin#token=…`) and join links.
 - **Check UI at phone size:** Playwright with `devices['iPhone 13']`, setting
   `localStorage['skorbord.session']` to act as a player.
-- **Judge prompt** lives in `judge.py` (`SYSTEM_PROMPT`). When changing it, re-run a handful of
+- **Judge prompts** live in `judge.py` (`SYSTEM_PROMPT` for text, `PHOTO_SYSTEM_PROMPT` for photos). When changing one, re-run a handful of
   live answers against OpenRouter before merging (costs fractions of a cent).
