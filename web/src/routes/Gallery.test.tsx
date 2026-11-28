@@ -81,7 +81,10 @@ it('shows every photo by challenge once the game is over', async () => {
   expect(within(section).getByRole('img', { name: 'From a team' })).toBeInTheDocument()
   expect(within(section).getAllByText("Didn't count")).toHaveLength(1)
   expect(screen.getByRole('heading', { name: 'old' })).toBeInTheDocument()
-  expect(screen.getByRole('link', { name: '← Play' })).toHaveAttribute('href', '/g/g1')
+  expect(screen.getByRole('link', { name: 'Back to Play' })).toHaveAttribute(
+    'href',
+    '/g/g1',
+  )
 })
 
 it('says when there were no photos', async () => {

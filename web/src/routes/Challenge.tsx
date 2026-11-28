@@ -3,7 +3,6 @@ import { useState, type SubmitEvent } from 'react'
 import { useParams } from 'react-router-dom'
 import { ChallengeBadge } from '@/components/ChallengeCard'
 import { ChallengeStub } from '@/components/ChallengeStub'
-import { Countdown } from '@/components/Countdown'
 import { ErrorScreen } from '@/components/ErrorScreen'
 import { KindIcon } from '@/components/KindIcon'
 import { OtherTeams } from '@/components/OtherTeams'
@@ -15,7 +14,7 @@ import { Card, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { toast } from '@/components/ui/toast'
 import { submitAnswer } from '@/lib/api'
-import { isOpen, isPlayable, pointsFor, roundStatus, takesPhoto } from '@/lib/challenges'
+import { isOpen, isPlayable, pointsFor, takesPhoto } from '@/lib/challenges'
 import { useGameData } from '@/lib/useGameData'
 
 export function Challenge() {
@@ -63,20 +62,7 @@ export function Challenge() {
   }
 
   return (
-    <Screen
-      title={`Challenge ${round.challenges.indexOf(challenge) + 1}`}
-      back={{ to: `/g/${gameId}/r/${round.id}`, label: round.title }}
-      aside={
-        roundStatus(game.data, round.id) === 'live' && (
-          <Countdown
-            key={game.data.clock.deadline}
-            clock={game.data.clock}
-            gameId={gameId}
-            className="text-2xl"
-          />
-        )
-      }
-    >
+    <Screen title={`Challenge ${round.challenges.indexOf(challenge) + 1}`}>
       <Card>
         <CardContent className="space-y-3">
           <p className="flex items-start gap-2 text-xl font-heading">

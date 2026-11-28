@@ -241,3 +241,10 @@ it('keeps the Play tab lit on round and challenge screens', async () => {
   expect(play).toHaveClass('bg-main')
   expect(screen.getByRole('link', { name: 'Board' })).not.toHaveClass('bg-main')
 })
+
+it('top bar: hidden on Play until a round is live', async () => {
+  mockApi({ 'GET /api/games/g1': () => gameView() })
+  renderApp(<App />, '/g/g1')
+  await screen.findByRole('heading', { name: 'Store Showdown' })
+  expect(screen.queryByRole('banner')).not.toBeInTheDocument()
+})

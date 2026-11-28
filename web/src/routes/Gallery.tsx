@@ -13,20 +13,19 @@ export function Gallery() {
   const game = useQuery(gameQuery(gameId))
   const finished = game.data?.clock.phase === 'finished'
   const gallery = useQuery({ ...galleryQuery(gameId), enabled: finished })
-  const back = { to: `/g/${gameId}`, label: 'Play' }
 
   if (game.isPending) return <Screen title="Loading…" />
   if (game.error) return <ErrorScreen title="Gallery" message={game.error.message} />
   if (!finished) {
     return (
-      <Screen title="Gallery" back={back}>
+      <Screen title="Gallery">
         <p>The gallery opens when the game is over.</p>
       </Screen>
     )
   }
   if (gallery.error)
     return <ErrorScreen title="Gallery" message={gallery.error.message} />
-  if (!gallery.data) return <Screen title="Gallery" back={back} />
+  if (!gallery.data) return <Screen title="Gallery" />
 
   const challenges = game.data.rounds.flatMap((round) =>
     round.challenges.map((c, i) => ({ round, challenge: c, number: i + 1 })),
@@ -34,7 +33,7 @@ export function Gallery() {
   const teams = new Map(game.data.teams.map((t) => [t.id, t]))
 
   return (
-    <Screen title="Gallery" back={back}>
+    <Screen title="Gallery">
       {gallery.data.challenges.length === 0 && <p>No photos this game.</p>}
       {gallery.data.challenges.map(({ challenge_id, photos }) => {
         const where = challenges.find((x) => x.challenge.id === challenge_id)
