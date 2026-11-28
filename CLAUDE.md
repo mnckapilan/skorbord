@@ -122,9 +122,17 @@ Paseo users: `paseo.json` defines `api` and `web` services with per-worktree por
   timeouts. On WebKit, `page.route` can't see requests that go through the service worker,
   so such specs set `test.use({ serviceWorkers: 'block' })`.
 
-**Mobile-only UI (neobrutalism):**
+**Mobile-only UI (neobrutalism, IKEA colours):**
 - Tap targets at least 56px (`Button` default is `h-14`).
-- One primary action per screen, in a bottom sticky bar.
+- Real sends (an answer, a photo, the host's clock) go in the bottom `StickyBar`, one per
+  screen. Navigation ("Open round", "See the results") stays in the page, never in the bar.
+- The `TabBar` shows only on top-level screens (Play, Team, Board, Admin). Screens with a back
+  button (round, challenge, results, gallery) hide it; the top bar carries your team's score.
+- Colours: `brand` (IKEA blue) for chrome, `main` (yellow) for actions and your team,
+  `urgent` (red) for the last minute. Team colours (`PALETTE` in `api.py`) avoid blue and yellow.
+- Motion: `motion/react` with `m.*` components (`LazyMotion` strict, in `MotionRoot`). Big
+  moments only (verdicts, score changes, round start/end, podium), never blocking a tap, and
+  `reducedMotion="user"`. Moments fire on changes seen live, not on page load (`useChange`).
 - No hover-only states.
 - Inputs at least 16px (stops iOS zoom); `inputMode="decimal"` for prices.
 - Respect `env(safe-area-inset-bottom)`.

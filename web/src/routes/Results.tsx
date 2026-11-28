@@ -8,7 +8,6 @@ import { Breakdown } from '@/components/recap/Breakdown'
 import { ChallengeReveal } from '@/components/recap/ChallengeReveal'
 import { Podium } from '@/components/recap/Podium'
 import { Screen } from '@/components/Screen'
-import { StickyBar } from '@/components/StickyBar'
 import { TeamDot } from '@/components/TeamChips'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { recapQuery } from '@/lib/queries'
@@ -59,6 +58,18 @@ export function Results() {
       aside={!finished && <span className="font-heading">So far</span>}
     >
       {finished && <Podium teams={board.data.teams} myTeamId={mine?.teamId ?? null} />}
+      {finished && (
+        <Link
+          to={`/g/${gameId}/gallery`}
+          className={buttonVariants({
+            size: 'xl',
+            variant: 'neutral',
+            className: 'w-full',
+          })}
+        >
+          <Images aria-hidden="true" /> See all the photos
+        </Link>
+      )}
       {revealed.length === 0 ? (
         <p>The answers show up here when a round ends.</p>
       ) : (
@@ -157,16 +168,6 @@ export function Results() {
             })}
           </section>
         </>
-      )}
-      {finished && (
-        <StickyBar aboveTabs>
-          <Link
-            to={`/g/${gameId}/gallery`}
-            className={buttonVariants({ size: 'xl', className: 'w-full' })}
-          >
-            <Images aria-hidden="true" /> See all the photos
-          </Link>
-        </StickyBar>
       )}
     </Screen>
   )

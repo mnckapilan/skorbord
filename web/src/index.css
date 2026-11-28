@@ -26,9 +26,10 @@
   --font-weight-heading: 700;
   --shadow-shadow: var(--shadow);
   --font-sans: 'Space Grotesk Variable', ui-sans-serif, system-ui, sans-serif;
-  --color-team-red: #ff4d50;
-  --color-team-blue: #5294ff;
-  --color-team-green: #05e17a;
+  /* IKEA-ish brand: store blue chrome, yellow actions, red for the last minute */
+  --color-brand: var(--brand);
+  --color-brand-foreground: var(--brand-foreground);
+  --color-urgent: var(--urgent);
   --animate-marquee: marquee 5s linear infinite;
   --animate-marquee2: marquee2 5s linear infinite;
   --color-chart-active-dot: var(--chart-active-dot);
@@ -52,9 +53,12 @@
 }
 
 :root {
-  --background: #fef2e8;
+  --background: #f5f5f5;
   --secondary-background: oklch(100% 0 0);
-  --main: #ffdc58;
+  --main: #ffdb00;
+  --brand: #0058a3;
+  --brand-foreground: oklch(100% 0 0);
+  --urgent: #cc0008;
   --ring: oklch(0% 0 0);
   --foreground: oklch(0% 0 0);
   --main-foreground: oklch(0% 0 0);
@@ -113,8 +117,6 @@ body,
     font-size: 18px;
     background: var(--background);
     overscroll-behavior-y: none;
-    /* room for the fixed 64px tab bar + home indicator */
-    padding-bottom: calc(64px + env(safe-area-inset-bottom));
   }
   /* >=16px avoids iOS focus-zoom */
   input,

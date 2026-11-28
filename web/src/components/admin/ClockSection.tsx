@@ -49,7 +49,7 @@ export function ClockSection({
         )}
       </Card>
       {(clock.phase === 'lobby' || clock.phase === 'break') && (
-        <StickyBar aboveTabs>
+        <StickyBar>
           {!hasTeams && <p className="text-center text-sm">Add a team to start.</p>}
           <Button
             size="xl"
@@ -62,7 +62,7 @@ export function ClockSection({
         </StickyBar>
       )}
       {clock.phase === 'playing' && (
-        <StickyBar aboveTabs>
+        <StickyBar>
           <Button
             size="xl"
             className="w-full"

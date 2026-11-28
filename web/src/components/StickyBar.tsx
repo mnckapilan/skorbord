@@ -1,14 +1,13 @@
-import type { ReactNode } from 'react'
+import { use, type ReactNode } from 'react'
+import { ShowsTabs } from '@/lib/gameBar'
 import { cn } from '@/lib/utils'
 
-/** Bottom bar holding the screen's one primary action. `aboveTabs` leaves room for the TabBar. */
-export function StickyBar({
-  children,
-  aboveTabs = false,
-}: {
-  children: ReactNode
-  aboveTabs?: boolean
-}) {
+/**
+ * Bottom bar holding the screen's one real send (an answer, a photo, the host's clock). Links
+ * don't go here. It sits above the TabBar on the few screens that show both.
+ */
+export function StickyBar({ children }: { children: ReactNode }) {
+  const aboveTabs = use(ShowsTabs)
   return (
     <div
       className={cn(

@@ -2,7 +2,6 @@ import { Link, useParams } from 'react-router-dom'
 import { ChallengeCard } from '@/components/ChallengeCard'
 import { ErrorScreen } from '@/components/ErrorScreen'
 import { Screen } from '@/components/Screen'
-import { StickyBar } from '@/components/StickyBar'
 import { buttonVariants } from '@/components/ui/button'
 import { numberedChallenges, roundStatus, teamProgress } from '@/lib/challenges'
 import { useGameData } from '@/lib/useGameData'
@@ -34,6 +33,14 @@ export function Round() {
           Your team: {progress.done} of {progress.total} done
         </p>
       )}
+      {status === 'done' && (
+        <Link
+          to={`/g/${gameId}/results#round-${round.id}`}
+          className={buttonVariants({ size: 'xl', className: 'w-full' })}
+        >
+          See the answers
+        </Link>
+      )}
       <ul className="space-y-4">
         {ordered.map(({ c, number }) => (
           <li key={c.id}>
@@ -51,16 +58,6 @@ export function Round() {
           </li>
         ))}
       </ul>
-      {status === 'done' && (
-        <StickyBar aboveTabs>
-          <Link
-            to={`/g/${gameId}/results#round-${round.id}`}
-            className={buttonVariants({ size: 'xl', className: 'w-full' })}
-          >
-            See the answers
-          </Link>
-        </StickyBar>
-      )}
     </Screen>
   )
 }

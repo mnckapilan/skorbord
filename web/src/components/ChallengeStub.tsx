@@ -15,7 +15,7 @@ export function ChallengeStub({ kind }: { kind: PublicChallenge['kind'] }) {
         <Input id="answer" disabled inputMode={kind === 'number' ? 'decimal' : 'text'} />
         <p className="text-sm">{label} answers are coming soon.</p>
       </div>
-      <StickyBar aboveTabs>
+      <StickyBar>
         <Button size="xl" className="w-full" disabled>
           Submit answer
         </Button>

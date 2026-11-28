@@ -87,8 +87,10 @@ it('join flow: stores the session and lands on the game', async () => {
   expect(join).toBeDisabled()
   await userEvent.type(screen.getByLabelText('Your name'), ' Ann ')
   await userEvent.click(join)
+  // A welcome card in the team's colour, then the game.
+  expect(await screen.findByText('Welcome to Red')).toBeInTheDocument()
   expect(
-    await screen.findByRole('heading', { name: 'Store Showdown' }),
+    await screen.findByRole('heading', { name: 'Store Showdown' }, { timeout: 3000 }),
   ).toBeInTheDocument()
   expect(calls.find((c) => c.method === 'POST')!.body).toEqual({
     name: 'Ann',
@@ -237,12 +239,22 @@ it('TabBar adds Admin when you hold this game admin token', async () => {
   expect(tabNames()).toEqual(['Play', 'Board', 'Admin'])
 })
 
-it('keeps the Play tab lit on round and challenge screens', async () => {
-  vi.spyOn(globalThis, 'fetch').mockResolvedValue(jsonResponse(gameView()))
+it('hides the tabs inside a round and shows your score in the top bar instead', async () => {
+  setSession(session)
+  mockApi({
+    'GET /api/games/g1': () => gameView(),
+    'GET /api/games/g1/leaderboard': () => ({
+      teams: [{ team_id: 't1', name: 'Red', color: '#ff0000', points: 7, rank: 2 }],
+      challenges: [],
+    }),
+    'GET /api/me/submissions': () => [],
+  })
   renderApp(<App />, '/g/g1/r/r1')
-  const play = await screen.findByRole('link', { name: 'Play' })
-  expect(play).toHaveClass('bg-main')
-  expect(screen.getByRole('link', { name: 'Board' })).not.toHaveClass('bg-main')
+  const score = await screen.findByRole('link', {
+    name: 'Board: your team is 2nd with 7 points',
+  })
+  expect(score).toHaveAttribute('href', '/g/g1/board')
+  expect(nav()).not.toBeInTheDocument()
 })
 
 it('top bar: hidden on Play until a round is live', async () => {

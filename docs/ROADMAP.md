@@ -250,6 +250,19 @@ order._
 - `game.py` rebalanced: wild guesses and rare finds are worth more (Z names 50 / 30 / 20,
   KALLAX aisle 30), easy ones less (soft toy 20, MALM packages 20 / 10).
 
+### Frontend overhaul: IKEA colours, less chrome, motion
+- Bottom bars: tabs only on top-level screens; inside a round, challenge or the results the top
+  bar has a back button and your team's rank and points (taps to the Board). Navigation links
+  left the sticky bar; it holds only real sends.
+- IKEA colours: blue top and tab bars, yellow actions, red last-minute timer, shelf-tag
+  `PriceTag` for points, answers and hints. Team palette without blue or yellow.
+- Motion (`motion`): verdict stamp + confetti + buzz on a correct answer, shake on a wrong one,
+  Allen-key spinner while judging, Polaroid drop for sent photos, hint tag flip, board rows
+  reorder with count-up points, "+N" and rank arrows, full-screen "GO!" / "Time's up"
+  moments, podium rising 3rd → 2nd → 1st with confetti, team-colour welcome on joining.
+- Not done: a "First!" badge for the first team to solve (needs the server to say who was
+  first on a public endpoint).
+
 ## Next
 
 ### Number answers: `best_by_deadline`
