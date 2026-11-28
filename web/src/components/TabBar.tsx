@@ -1,10 +1,13 @@
-import { NavLink } from 'react-router-dom'
+import { NavLink, useLocation } from 'react-router-dom'
 import { getAdminToken, getSession } from '@/lib/session'
 import { cn } from '@/lib/utils'
 
 /** Tabs for one game. Team only for its players, Admin only for whoever holds its admin token. */
 export function TabBar({ gameId }: { gameId: string }) {
   const base = `/g/${gameId}`
+  const { pathname } = useLocation()
+  // Rounds and challenges live under Play, so keep that tab lit while drilling in.
+  const inPlay = pathname === base || /^\/g\/[^/]+\/(r|c)\//.test(pathname)
   const tabs = [
     { to: base, label: 'Play', end: true },
     ...(getSession()?.gameId === gameId
@@ -29,7 +32,7 @@ export function TabBar({ gameId }: { gameId: string }) {
               className={({ isActive }) =>
                 cn(
                   'flex h-full items-center justify-center border-border text-lg font-heading',
-                  isActive ? 'bg-main' : 'active:bg-main/50',
+                  (tab.to === base ? inPlay : isActive) ? 'bg-main' : 'active:bg-main/50',
                 )
               }
             >

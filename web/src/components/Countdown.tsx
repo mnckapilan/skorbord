@@ -3,8 +3,17 @@ import { useState } from 'react'
 import type { Clock } from '@/lib/api'
 import { formatClock, useCountdown } from '@/lib/countdown'
 import { gameQuery } from '@/lib/queries'
+import { cn } from '@/lib/utils'
 
-export function Countdown({ clock, gameId }: { clock: Clock; gameId: string }) {
+export function Countdown({
+  clock,
+  gameId,
+  className,
+}: {
+  clock: Clock
+  gameId: string
+  className?: string
+}) {
   const queryClient = useQueryClient()
   // When this clock arrived; a cached clock shown later must not regain the elapsed time.
   const [mountedAt] = useState(() => Date.now())
@@ -15,7 +24,11 @@ export function Countdown({ clock, gameId }: { clock: Clock; gameId: string }) {
   })
   if (seconds === null) return null
   return (
-    <p role="timer" aria-label="Time left" className="text-6xl font-heading tabular-nums">
+    <p
+      role="timer"
+      aria-label="Time left"
+      className={cn('text-6xl font-heading tabular-nums', className)}
+    >
       {formatClock(seconds)}
     </p>
   )
