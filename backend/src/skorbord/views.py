@@ -13,6 +13,9 @@ from skorbord.models import (
     AdminTeam,
     CatalogueItem,
     Clock,
+    Feed,
+    FeedEvent,
+    FeedKind,
     Gallery,
     GalleryChallenge,
     GalleryPhoto,
@@ -40,6 +43,7 @@ from skorbord.schema import (
     PriceHuntChallenge,
     QuizChallenge,
     Round,
+    race_split,
     takes_photo,
 )
 
@@ -210,6 +214,70 @@ def leaderboard(
         repo.list_adjustments(conn, game_id),
         game_facts(conn, game_id),
     )
+
+
+FEED_LIMIT = 50
+
+
+def _feed_kind(challenge: Challenge) -> FeedKind:
+    if isinstance(challenge, PriceHuntChallenge | GuessChallenge):
+        return "ranked"
+    places = race_split(challenge)
+    # A "race" where every place scores the same is just a challenge.
+    return "race" if places is not None and min(places) != max(places) else "correct"
+
+
+def feed(conn: sqlite3.Connection, content: Content, game_id: str) -> Feed:
+    """What everyone may see happen, newest first: teams scoring on challenges whose results
+    show at once (latest entry per team; races and ranked ones with the place it holds now)
+    and host points. Results revealed at the end of a round never appear, not even once it's
+    over (the results cover those). An event keeps its id while it stands, so a better price
+    tag is a new event but a place changing under it isn't."""
+    latest = scoring.latest_only(repo.list_submissions(conn, game_id))
+    judgements = repo.judgements_by_submission(conn, game_id)
+    scores = scoring.score_submissions(content, latest, judgements, game_facts(conn, game_id))
+    scored: list[tuple[sqlite3.Row, Challenge, int]] = []
+    for s in latest:
+        challenge = content.challenge(s["challenge_id"])
+        result, points = scores[s["id"]]
+        shown = challenge is not None and challenge.reveal_mode == "now"
+        if shown and challenge is not None and result == "correct" and points > 0:
+            scored.append((s, challenge, points))
+    rivals: dict[str, list[int]] = {}
+    for _, challenge, points in scored:
+        rivals.setdefault(challenge.id, []).append(points)
+    events: list[FeedEvent] = []
+    for s, challenge, points in scored:
+        kind = _feed_kind(challenge)
+        judgement = judgements.get(s["id"])
+        at = from_iso(s["created_at"])
+        if judgement is not None:
+            at = max(at, from_iso(judgement["created_at"]))
+        place = None if kind == "correct" else 1 + sum(p > points for p in rivals[challenge.id])
+        events.append(
+            FeedEvent(
+                id=f"{challenge.id}.{s['team_id']}.{s['created_at']}",
+                kind=kind,
+                team_id=s["team_id"],
+                challenge_id=challenge.id,
+                points=points,
+                place=place,
+                at=at,
+            )
+        )
+    events += [
+        FeedEvent(
+            id=f"host.{a['id']}",
+            kind="host",
+            team_id=a["team_id"],
+            points=a["points"],
+            reason=a["reason"],
+            at=from_iso(a["created_at"]),
+        )
+        for a in repo.list_adjustments(conn, game_id)
+    ]
+    events.sort(key=lambda e: e.at, reverse=True)
+    return Feed(events=events[:FEED_LIMIT])
 
 
 def adjustment(row: sqlite3.Row) -> Adjustment:

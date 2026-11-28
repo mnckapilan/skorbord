@@ -10,6 +10,7 @@ import { InGameBar, ShowsTabs } from '@/lib/gameBar'
 import { useLiveDown } from '@/lib/live'
 import { gameQuery, leaderboardQuery } from '@/lib/queries'
 import { getSession } from '@/lib/session'
+import { useGameToasts } from '@/lib/useGameToasts'
 
 /**
  * Everything under /g/:gameId: the top bar (when it has something to show), the screen, and the
@@ -24,6 +25,8 @@ export function GameLayout() {
   const clock = game.data?.clock.phase === 'playing' ? game.data.clock : null
   const liveDown = useLiveDown()
   const score = useMyScore(gameId, back !== null)
+  const session = getSession()
+  useGameToasts(gameId, session?.gameId === gameId ? session.teamId : null)
   const bar = back !== null || clock !== null || liveDown
   const tabs = back === null
   const [moment, setMoment] = useClockMoments(game.data)

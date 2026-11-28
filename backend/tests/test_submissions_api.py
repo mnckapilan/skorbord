@@ -266,10 +266,13 @@ def test_leaderboard_is_public_and_has_no_answers(client: TestClient) -> None:
     w.submit(w.cat, QUIZ, "seven")
     text = client.get(f"{w.game.path}/leaderboard").text.casefold()
     game_text = client.get(w.game.path).text.casefold()
+    feed = client.get(f"{w.game.path}/feed")
+    assert feed.json()["events"] != []  # the correct answer is in it, its text isn't
     secrets = ["my private guess zzz", "seven", "aisle 7", "1998"]
-    for blob in (text, game_text):
+    for blob in (text, game_text, feed.text.casefold()):
         for secret in secrets:
             assert secret not in blob
     keys = _keys(client.get(f"{w.game.path}/leaderboard").json())
     assert "answer" not in keys  # teams that answered are listed, the answer text never is
+    assert {"answer", "photo_url", "token"}.isdisjoint(_keys(feed.json()))
     assert "accepted" not in game_text

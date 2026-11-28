@@ -8,7 +8,7 @@ _Last updated: 2026-11-28. M1–M3 and judging slice 1 are merged and live; judg
 (photo uploads + gallery) and 3 (photos judged by the LLM), real content, guesses, races, hints
 and multi-photo answers are built; results (answers revealed after each round, end-of-game
 recap) and host point adjustments are built; points are in tens and races rank by finishing
-order._
+order; notifications (live feed + toasts) are built._
 
 ## How the game works today
 
@@ -260,8 +260,28 @@ order._
   Allen-key spinner while judging, Polaroid drop for sent photos, hint tag flip, board rows
   reorder with count-up points, "+N" and rank arrows, full-screen "GO!" / "Time's up"
   moments, podium rising 3rd → 2nd → 1st with confetti, team-colour welcome on joining.
-- Not done: a "First!" badge for the first team to solve (needs the server to say who was
-  first on a public endpoint).
+- Not done: a "First!" badge for the first team to solve. The feed now says it on a public
+  endpoint (`race` events with `place` 1).
+
+### Notifications
+- **Feed** (`GET /api/games/{id}/feed`, `views.feed`, public): what everyone may see happen,
+  newest first, last 50. Built on each request from the board's scoring, with nothing stored:
+  scores on challenges whose results show at once (`correct`), race places (`race`), the
+  current place on hunts and reveal-now guesses (`ranked`), and host points with their reason
+  (`host`). Results revealed at the end of a round never appear, not even once it's over (the
+  results cover those); never an answer, photo, price or found item. An event keeps its id
+  while it stands, so a better tag is news but a place shifting under it isn't.
+- **Toasts** (`useGameToasts`, mounted in `GameLayout`): the live ping refetches the feed and
+  the board; ids the phone hasn't seen become toasts ("Blue got #2 first", "You lead #8",
+  "+20 pts from the host for Red"), more than 3 at once (back from the background) become one
+  "N new updates", and a new sole leader gets "Red takes the lead". Nothing on first load.
+- **Board** lists the latest 15 under the teams.
+- Fixed on the way: a ping that landed while a screen was still loading was lost (TanStack
+  Query joins a query's first fetch instead of restarting it), so a phone could sit on
+  "Waiting for the host" until the next ping. `resync` in `lib/live.ts` fetches those again;
+  the browser test caught it about 1 run in 10.
+- Not done: Web Push to locked phones (iOS needs an installed PWA, plus keys and
+  subscriptions), round-ending warnings, hints taken.
 
 ## Next
 

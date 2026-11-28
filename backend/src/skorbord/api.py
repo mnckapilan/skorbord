@@ -50,6 +50,7 @@ from skorbord.models import (
     CreateGameBody,
     CreateTeamBody,
     ExtendBody,
+    Feed,
     Gallery,
     GameView,
     HintBody,
@@ -453,6 +454,16 @@ async def get_leaderboard(game_id: str, conn: Db, content: ContentDep, now: Now)
     if repo.get_game(conn, game_id) is None:
         raise _not_found("Game")
     return views.leaderboard(conn, content, game_id, now)
+
+
+@router.get("/games/{game_id}/feed")
+async def get_feed(game_id: str, conn: Db, content: ContentDep) -> Feed:
+    """What everyone may see happen, newest first, for notifications: scores on challenges
+    whose results show at once, places in races and hunts, host points. Nothing the board
+    hides."""
+    if repo.get_game(conn, game_id) is None:
+        raise _not_found("Game")
+    return views.feed(conn, content, game_id)
 
 
 # --- admin: view and teams ---------------------------------------------------

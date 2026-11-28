@@ -209,6 +209,32 @@ class Leaderboard(_Model):
     challenges: list[ChallengeResult]
 
 
+# What a feed event is: a team scored on a challenge ("correct"), placed in a race ("race"), or
+# holds a place on a price hunt or guess ("ranked"); or the host gave or took points ("host").
+FeedKind = Literal["correct", "race", "ranked", "host"]
+
+
+class FeedEvent(_Model):
+    """Something everyone may see happen, for notifications: only results that show at once
+    (never one revealed at the end of a round) and host points. Never an answer, a photo, a
+    price or the item a team found."""
+
+    # Stable while the event stands, so a phone can tell new events from ones it has shown.
+    id: str
+    kind: FeedKind
+    team_id: str
+    challenge_id: str | None = None  # None for host points
+    points: int
+    # Races and ranked challenges: the team's place now (1 = first or best; ties share).
+    place: int | None = None
+    reason: str | None = None  # host points: why
+    at: datetime
+
+
+class Feed(_Model):
+    events: list[FeedEvent]  # newest first
+
+
 class JudgedAnswer(_Model):
     """One answer or photo in the host's judging log (admin only: includes the answer)."""
 

@@ -6,16 +6,22 @@ import { ErrorScreen } from '@/components/ErrorScreen'
 import { CountUp } from '@/components/motion/CountUp'
 import { Screen } from '@/components/Screen'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { gameQuery, leaderboardQuery } from '@/lib/queries'
 import { useScoreChanges, type ScoreChange } from '@/lib/scoreChanges'
+import { TeamDot } from '@/components/TeamChips'
+import { describe } from '@/lib/feed'
+import { feedQuery, gameQuery, leaderboardQuery } from '@/lib/queries'
 import { getSession } from '@/lib/session'
 import { cn } from '@/lib/utils'
+
+/** How many feed events the board lists. */
+const LATEST = 15
 
 export function Board() {
   const { gameId = '' } = useParams()
   const game = useQuery(gameQuery(gameId))
   const board = useQuery(leaderboardQuery(gameId))
   const changes = useScoreChanges(board.data?.teams)
+  const feed = useQuery(feedQuery(gameId))
   const mySession = getSession()
   const myTeamId = mySession?.gameId === gameId ? mySession.teamId : null
 
@@ -82,6 +88,30 @@ export function Board() {
           )
         })}
       </ol>
+      {feed.data && feed.data.events.length > 0 && (
+        <section aria-labelledby="latest" className="mt-8 space-y-3">
+          <h2 id="latest" className="text-xl">
+            Latest
+          </h2>
+          <ul className="space-y-2">
+            {feed.data.events.slice(0, LATEST).map((event) => {
+              const line = describe(event, game.data, myTeamId)
+              return (
+                <li
+                  key={line.id}
+                  className="flex items-center gap-3 rounded-base border-3 border-border bg-secondary-background px-4 py-3"
+                >
+                  <TeamDot color={line.color} />
+                  <span className="min-w-0 flex-1">
+                    <span className="block font-heading">{line.title}</span>
+                    {line.detail && <span className="block text-sm">{line.detail}</span>}
+                  </span>
+                </li>
+              )
+            })}
+          </ul>
+        </section>
+      )}
     </Screen>
   )
 }
