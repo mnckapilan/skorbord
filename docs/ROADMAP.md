@@ -4,7 +4,7 @@ Where the app stands and what comes next. Update this when a milestone lands or 
 changes. Architecture rules and conventions live in `CLAUDE.md`; this file is about product
 scope.
 
-_Last updated: 2026-11-28 (M1–M3 merged)._
+_Last updated: 2026-11-28 (M1–M3 merged; LLM judging for text answers in progress)._
 
 ## How the game works today
 
@@ -44,9 +44,37 @@ _Last updated: 2026-11-28 (M1–M3 merged)._
 - **Board.** Ranked teams with shared ranks on ties; your team highlighted.
 - Photo and number challenges are **visible stubs** (disabled "Take photo" / number input).
 
+### Judging slice 1: text answers judged by an LLM
+- Quiz answers that aren't an exact match are judged by an LLM via OpenRouter
+  (`JUDGE_MODEL`, default `deepseek/deepseek-v4.1-flash-1017`) in the background: players see
+  "Checking…" for a second or two, then ✓/✗. Lenient on spelling and wording, strict on
+  substance; prompt injection is treated as wrong.
+- Per-challenge `judge: "llm" | "exact"` and optional private `criteria` in `game.py`.
+- Verdicts are stored once (`judgements` table). Priority: host decision > exact match > model.
+  `unsure` / errors / no API key -> "Host check".
+- Host screen **Judging** log: every text answer with the model's verdict and reason,
+  Approve / Reject / Clear. Reasons never reach players.
+- Config: `OPENROUTER_API_KEY` (local `.env`, Railway variable in production).
+
 ## Next
 
-### M4: host review queue and `first_correct`
+The plan changed from host review to **mostly automated judging** with the LLM:
+
+### Judging slice 2: photo uploads + end-of-game gallery
+- Resize on the phone (~1600px JPEG, quality 0.7), upload, store under `DATA_DIR/photos`,
+  serve at `/photos/*` (never runtime-cached by the service worker).
+- `judge: "none"` photos (selfies, creative shots) count as soon as they're uploaded; the host
+  can still reject.
+- Nobody sees other teams' photos during the game; a gallery opens for everyone when the game
+  is finished.
+
+### Judging slice 3: photos judged by the LLM
+- Vision model (DeepSeek V4.1 Flash takes images) checks photos against private `criteria`
+  ("a price tag under €5 on a red item"). Rejected photos can be retried; text stays final.
+- `first_correct`: the earliest submission (server time) that ends up correct gets
+  `points_split[0]`, others `points_split[1]`.
+
+### M4 (now folded into the judging slices): host review queue and `first_correct`
 - Host screen lists submissions; approve / reject (sets `approved` / `rejected`, which already
   overrides the quiz auto-check in scoring).
 - `first_correct`: the earliest submission (server time) that ends up approved gets
