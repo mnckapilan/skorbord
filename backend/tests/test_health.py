@@ -14,9 +14,9 @@ def test_openapi_available_and_typed(client: TestClient) -> None:
     r = client.get("/openapi.json")
     assert r.status_code == 200
     spec = r.json()
-    assert {"/api/health", "/api/game", "/api/events"} <= set(spec["paths"])
-    game_schema = spec["paths"]["/api/game"]["get"]["responses"]["200"]["content"]
-    assert "PublicGame" in game_schema["application/json"]["schema"]["$ref"]
+    assert {"/api/health", "/api/games/{game_id}", "/api/events"} <= set(spec["paths"])
+    game_schema = spec["paths"]["/api/games/{game_id}"]["get"]["responses"]["200"]["content"]
+    assert "GameView" in game_schema["application/json"]["schema"]["$ref"]
 
 
 def test_startup_creates_data_dir_and_db(client: TestClient, settings: Settings) -> None:

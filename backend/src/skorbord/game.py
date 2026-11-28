@@ -1,8 +1,8 @@
-"""THE game content file. Edit this to change teams, rounds and challenges.
+"""THE game content file. Edit this to change the rounds and challenges.
+
+Teams are not content: the host creates them at runtime in the app.
 
 How to edit:
-  * Teams: `id` is a stable slug (the DB references it, never rename mid-game), `code` is the
-    secret join PIN (must be unique, never sent to clients), `color` is a #rrggbb hex.
   * Rounds: ordered list; `minutes` is the round length, `double_points` doubles its scores.
   * Challenges: pick a type -- `guess` (closest number wins), `first_correct` (first team
     to submit a correct answer gets `points_split[0]`, others `points_split[1]`),
@@ -14,21 +14,15 @@ How to edit:
 
 from skorbord.schema import (
     BestByDeadlineChallenge,
+    Content,
     FirstCorrectChallenge,
-    Game,
     GuessChallenge,
     QuizChallenge,
     Round,
-    Team,
 )
 
-GAME = Game(
+CONTENT = Content(
     title="Store Showdown",
-    teams=(
-        Team(id="red", name="Red Rockets", code="1111", color="#e53935"),
-        Team(id="blue", name="Blue Bolts", code="2222", color="#1e88e5"),
-        Team(id="green", name="Green Giants", code="3333", color="#43a047"),
-    ),
     rounds=(
         Round(
             id="warmup",

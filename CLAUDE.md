@@ -6,31 +6,35 @@ and everyone follows a live leaderboard. Live at https://skorbord-production-384
 
 ## Architecture rules (don't break these)
 
-1. **Game content is code.** Teams, rounds, challenges and answers live in
-   `backend/src/skorbord/game.py`, validated by the Pydantic models in `schema.py` at startup.
-   The database never stores content, only stable string IDs. Never rename a challenge ID once
-   a game has started.
-2. **The DB stores only what happens during the game:** players, submissions, key/value `state`.
+1. **Game content is code; games are data.** Rounds, challenges and answers live in
+   `backend/src/skorbord/game.py` (`CONTENT`), validated by the Pydantic models in `schema.py` at
+   startup, and are shared by every game. Anyone can create a game at runtime (DB `games` table);
+   its teams and their invite links live in the DB. The DB never stores content, only stable
+   string IDs. Never rename a round or challenge ID once a game has started.
+2. **The DB stores only what happens during the game:** games, teams, players, submissions, per-game key/value `game_state`
+   (e.g. round start/end times; the round phase is derived, never stored).
    Schema changes are **new** entries appended to the migrations list in `db.py` (uses
    `PRAGMA user_version`). Never edit an existing migration.
 3. **Everything else is derived.** Scores, leaderboard, progress and recap are computed from
    content + DB on each request. Never store a score.
 4. **The server is the only authority** on time (deadlines, who was first), scoring and what each
-   viewer may see. Answers and team codes must never reach players: `Game.public()` strips
-   them and tests prove it. Keep it that way for every new endpoint.
+   viewer may see. Answers, invite codes, admin tokens and player tokens must never reach public
+   endpoints: `Content.public()` strips answers and tests prove it. Keep it that way for every new endpoint.
 5. **Live updates = ping + refetch.** Mutations call `broker.publish()`. Clients get an SSE
    `changed` event and TanStack Query refetches (`web/src/lib/live.ts`). Don't push data over SSE.
-6. **No real logins.** Name plus team code gives a random token kept on the phone. Admin is one
-   `ADMIN_KEY`.
+6. **No real logins.** A team's invite link (`/join/<invite_code>`) plus a name gives a random
+   player token kept on the phone (`Authorization: Bearer`). Creating a game returns a per-game
+   admin token (`X-Admin-Token`); `ADMIN_KEY` is also accepted as admin for any game (recovery).
 7. **One process, one disk.** Single uvicorn worker (the SSE broker is in-memory), SQLite plus
    photos on one Railway volume at `/data`. Never add replicas or workers.
 
 ## Layout
 
 ```
-backend/src/skorbord/   app.py (factory + lifespan), api.py (/api routes), schema.py (content
-                        models), game.py (content), db.py (sqlite + migrations), events.py
-                        (SSE broker), settings.py (env)
+backend/src/skorbord/   app.py (factory + lifespan), api.py (/api routes), models.py (API models),
+                        schema.py (content models), game.py (content), db.py (sqlite +
+                        migrations), repo.py (SQL), views.py (row -> model), clock.py (round
+                        clock), auth.py, deps.py, events.py (SSE broker), settings.py (env)
 backend/tests/          pytest; fixtures in conftest.py (tmp DATA_DIR, TestClient)
 web/src/                routes/ (screens), components/ (app components), components/ui/
                         (vendored shadcn + neobrutalism), lib/ (api, live updates, queries)

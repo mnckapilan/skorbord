@@ -33,6 +33,61 @@ MIGRATIONS: list[str] = [
         value TEXT NOT NULL  -- JSON
     );
     """,
+    # 2: game scope. Migration 1's tables were never written in production, so drop them.
+    """
+    DROP TABLE submissions;
+    DROP TABLE players;
+    DROP TABLE state;
+
+    CREATE TABLE games (
+        id TEXT PRIMARY KEY,
+        title TEXT NOT NULL,
+        admin_token TEXT NOT NULL UNIQUE,
+        created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE teams (
+        id TEXT PRIMARY KEY,
+        game_id TEXT NOT NULL REFERENCES games(id),
+        name TEXT NOT NULL,
+        color TEXT NOT NULL,
+        invite_code TEXT NOT NULL UNIQUE,
+        created_at TEXT NOT NULL,
+        UNIQUE (game_id, name COLLATE NOCASE)
+    );
+
+    CREATE TABLE players (
+        id TEXT PRIMARY KEY,
+        game_id TEXT NOT NULL REFERENCES games(id),
+        team_id TEXT NOT NULL REFERENCES teams(id),
+        name TEXT NOT NULL,
+        token TEXT NOT NULL UNIQUE,
+        created_at TEXT NOT NULL,
+        UNIQUE (game_id, name COLLATE NOCASE)
+    );
+
+    CREATE TABLE submissions (
+        id TEXT PRIMARY KEY,
+        game_id TEXT NOT NULL REFERENCES games(id),
+        player_id TEXT NOT NULL REFERENCES players(id),
+        team_id TEXT NOT NULL REFERENCES teams(id),
+        challenge_id TEXT NOT NULL,
+        answer TEXT,
+        photo_path TEXT,
+        status TEXT NOT NULL DEFAULT 'pending'
+            CHECK (status IN ('pending', 'approved', 'rejected', 'winner')),
+        created_at TEXT NOT NULL
+    );
+    CREATE INDEX idx_submissions_game_challenge_created
+        ON submissions (game_id, challenge_id, created_at);
+
+    CREATE TABLE game_state (
+        game_id TEXT NOT NULL REFERENCES games(id),
+        key TEXT NOT NULL,
+        value TEXT NOT NULL,  -- JSON
+        PRIMARY KEY (game_id, key)
+    );
+    """,
 ]
 
 

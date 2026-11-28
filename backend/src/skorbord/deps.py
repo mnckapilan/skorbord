@@ -1,0 +1,43 @@
+"""FastAPI dependencies exposing app state (db, content, broker, clock)."""
+
+import sqlite3
+from datetime import datetime
+from typing import Annotated
+
+from fastapi import Depends, Request
+
+from skorbord.events import Broker
+from skorbord.schema import Content
+from skorbord.settings import Settings
+
+
+def get_db(request: Request) -> sqlite3.Connection:
+    conn: sqlite3.Connection = request.app.state.db
+    return conn
+
+
+def get_content(request: Request) -> Content:
+    content: Content = request.app.state.content
+    return content
+
+
+def get_broker(request: Request) -> Broker:
+    broker: Broker = request.app.state.broker
+    return broker
+
+
+def get_settings(request: Request) -> Settings:
+    settings: Settings = request.app.state.settings
+    return settings
+
+
+def get_now(request: Request) -> datetime:
+    now: datetime = request.app.state.clock()
+    return now
+
+
+Db = Annotated[sqlite3.Connection, Depends(get_db)]
+ContentDep = Annotated[Content, Depends(get_content)]
+BrokerDep = Annotated[Broker, Depends(get_broker)]
+SettingsDep = Annotated[Settings, Depends(get_settings)]
+Now = Annotated[datetime, Depends(get_now)]
