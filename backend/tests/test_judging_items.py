@@ -200,7 +200,7 @@ def test_tag_price_disagreeing_with_the_catalogue_goes_to_the_host(
     ("tag", "result", "reason"),
     [
         (TagReading(status="not_a_tag", reason="A screen"), "incorrect", "A screen"),
-        (TagReading(status="unreadable", reason="Too blurry"), "review", "Too blurry"),
+        (TagReading(status="unreadable", reason="Too blurry"), "retake", "Too blurry"),
         (TagReading(status="error", reason="Judge timed out"), "review", "Judge timed out"),
         (reading("99999999", 1, name=None), "review", "Tag reads 99999999; not in the catalogue"),
         (reading(None, 1, name=None), "review", "Tag reads nothing legible; not in the catalogue"),
@@ -216,6 +216,36 @@ def test_price_hunt_outcomes(
     (entry,) = w.log()
     assert (entry["result"], entry["reason"]) == (result, reason)
     assert w.points()["Reds"] == 0
+
+
+def test_unreadable_tag_asks_the_team_to_retake_it(client: TestClient, judge: FakeJudge) -> None:
+    w = World(client)
+    judge.tags = [TagReading(status="unreadable", reason="Article number is blurred")]
+    w.photo("Reds", "hunt")
+    mine = w.mine("Reds")["hunt"]
+    assert (mine["result"], mine["points"]) == ("retake", 0)
+    (entry,) = w.log()
+    assert (entry["result"], entry["verdict"], entry["decided_by"]) == ("retake", "incorrect", None)
+    board = client.get(f"{w.game.path}/leaderboard").json()
+    assert [a["result"] for a in board["challenges"][0]["answers"]] == ["retake"]
+    # A sharper photo replaces it.
+    judge.tags = [reading(CANDLE, 0.5)]
+    w.photo("Reds", "hunt")
+    assert w.mine("Reds")["hunt"]["result"] == "correct"
+    assert w.points()["Reds"] == 5
+
+
+def test_host_can_still_decide_a_retake(client: TestClient, judge: FakeJudge) -> None:
+    w = World(client)
+    judge.tags = [TagReading(status="unreadable", reason="Glare")]
+    w.photo("Reds", "hunt")
+    (entry,) = w.log()
+    r = client.post(
+        f"{w.game.path}/submissions/{entry['submission_id']}/review",
+        json={"decision": "rejected"},
+        headers=w.game.admin,
+    )
+    assert (r.json()["result"], r.json()["decided_by"]) == ("incorrect", "host")
 
 
 def test_misread_number_is_resolved_with_catalogue_candidates(

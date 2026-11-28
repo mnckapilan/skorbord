@@ -104,6 +104,11 @@ MIGRATIONS: list[str] = [
     ALTER TABLE judgements ADD COLUMN item_no TEXT;
     ALTER TABLE judgements ADD COLUMN price_gbp REAL;
     """,
+    # 5: a photo the judge couldn't read (e.g. a blurry price tag): the team is asked to take it
+    # again instead of it going to the host.
+    """
+    ALTER TABLE judgements ADD COLUMN retake INTEGER NOT NULL DEFAULT 0;
+    """,
 ]
 
 

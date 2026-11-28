@@ -40,6 +40,7 @@ class Judged:
     model: str
     item_no: str | None = None
     price_gbp: float | None = None
+    retake: bool = False  # couldn't read the photo: ask the team to take it again
 
 
 def catalogue_model(catalogue: Catalogue | None) -> str:
@@ -158,7 +159,8 @@ async def _read_price_tag(
     if reading.status == "not_a_tag":
         return Judged("incorrect", reading.reason, model)
     if reading.status == "unreadable":
-        return Judged("unsure", reading.reason, model)
+        # Blurry or cut off: the team can fix that faster than the host can.
+        return Judged("incorrect", reading.reason, model, retake=True)
     item = catalogue.item(reading.item_no) if reading.item_no else None
     if item is None and reading.name:
         # Misread digits? Show the model the catalogue items with that name and let it pick.
@@ -226,6 +228,7 @@ def _record(conn: sqlite3.Connection, submission_id: str, judged: Judged, now: d
         now,
         judged.item_no,
         judged.price_gbp,
+        judged.retake,
     )
 
 

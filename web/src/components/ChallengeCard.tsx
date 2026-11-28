@@ -38,6 +38,8 @@ export function ChallengeBadge({
     if (submission.result === 'incorrect') return <Badge variant="neutral">✗</Badge>
     if (submission.result === 'checking') return <CheckingBadge />
     if (submission.result === 'review') return <Badge variant="neutral">Host check</Badge>
+    if (submission.result === 'retake')
+      return <Badge className="bg-red-300">Retake</Badge>
     return <Badge variant="neutral">Pending</Badge>
   }
   if (!isPlayable(challenge)) return <Badge variant="neutral">Soon</Badge>
@@ -60,6 +62,7 @@ function PointsBadge({
   if (submission?.result === 'incorrect') return <Badge variant="neutral">✗ 0</Badge>
   if (submission?.result === 'checking') return <CheckingBadge />
   if (submission?.result === 'review') return <Badge variant="neutral">Host check</Badge>
+  if (submission?.result === 'retake') return <Badge className="bg-red-300">Retake</Badge>
   return (
     <Badge
       variant="neutral"

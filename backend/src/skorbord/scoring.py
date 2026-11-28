@@ -78,6 +78,8 @@ def _model_result(judgement: Row | None) -> tuple[Result, DecidedBy | None]:
     match judgement["verdict"]:
         case "correct":
             return "correct", by
+        case "incorrect" if judgement["retake"]:
+            return "retake", None
         case "incorrect":
             return "incorrect", by
         case _:
@@ -229,12 +231,13 @@ def latest_only[R: Row](submissions: Sequence[R]) -> list[R]:
 
 
 def can_retry(challenge: Challenge, latest: Row, judgement: Row | None) -> bool:
-    """Text answers are final; a photo the host or the model rejected can be replaced. In a
-    price hunt a team may send a better tag at any time once the last one is judged."""
+    """Text answers are final; a photo the host or the model rejected, or that couldn't be
+    read, can be replaced. In a price hunt a team may send a better tag at any time once the
+    last one is judged."""
     result = decide(challenge, latest, judgement)[0]
     if isinstance(challenge, PriceHuntChallenge):
         return result != "checking"
-    return takes_photo(challenge) and result == "incorrect"
+    return takes_photo(challenge) and result in ("incorrect", "retake")
 
 
 def price_hunt_points(challenge: PriceHuntChallenge, prices: Sequence[float | None]) -> list[int]:

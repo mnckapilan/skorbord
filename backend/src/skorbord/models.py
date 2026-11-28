@@ -123,8 +123,9 @@ class AdminView(_Model):
     teams: list[AdminTeam]
 
 
-# "checking": the model is still judging; "review": the host has to decide.
-Result = Literal["correct", "incorrect", "checking", "review", "pending"]
+# "checking": the model is still judging; "review": the host has to decide; "retake": the photo
+# couldn't be read (e.g. a blurry price tag) and the team should take it again.
+Result = Literal["correct", "incorrect", "checking", "review", "retake", "pending"]
 Verdict = Literal["correct", "incorrect", "unsure", "error"]
 # "auto": a photo that counts as soon as it is uploaded. "catalogue": checked against the IKEA
 # catalogue without the model.

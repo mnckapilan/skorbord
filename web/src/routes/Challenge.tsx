@@ -47,12 +47,14 @@ export function Challenge() {
   const photo = takesPhoto(challenge)
   const hunt = challenge.type === 'price_hunt'
   const isItem = challenge.type === 'item'
-  // Mirrors the server: text answers are final; a photo the host rejected can be replaced (the
-  // old one is kept); in a price hunt a better tag can be sent once the last one is judged.
+  // Mirrors the server: text answers are final; a photo the host rejected or the judge couldn't
+  // read can be replaced (the old one is kept); in a price hunt a better tag can be sent once
+  // the last one is judged.
+  const retake = answered?.result === 'retake'
   const retry =
     photo &&
     answered !== undefined &&
-    (hunt ? answered.result !== 'checking' : answered.result === 'incorrect')
+    (hunt ? answered.result !== 'checking' : answered.result === 'incorrect' || retake)
   const canAnswer = mine !== null && open && submissions.isSuccess && (!answered || retry)
 
   const onSubmit = (e: SubmitEvent<HTMLFormElement>) => {
@@ -123,7 +125,9 @@ export function Challenge() {
                     ? `Checking your ${photo ? 'photo' : 'answer'}…`
                     : answered.result === 'review'
                       ? 'The host will check this one.'
-                      : 'waiting for a result'}
+                      : retake
+                        ? "We couldn't read it. Take it again so it's sharp and fills the frame."
+                        : 'waiting for a result'}
             </p>
           </CardContent>
         </Card>
@@ -146,7 +150,13 @@ export function Challenge() {
             )}
             {retry && (
               <p className="font-heading">
-                {hunt ? 'Found a better one? Send its tag:' : 'Try another photo:'}
+                {retake
+                  ? hunt
+                    ? 'Retake the tag: get close, avoid glare, and make sure the price and the article number are readable.'
+                    : 'Retake the photo:'
+                  : hunt
+                    ? 'Found a better one? Send its tag:'
+                    : 'Try another photo:'}
               </p>
             )}
             <PhotoAnswer token={mine.token} challengeId={challenge.id} />

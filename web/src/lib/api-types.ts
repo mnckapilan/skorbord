@@ -702,7 +702,7 @@ export interface components {
              * Result
              * @enum {string}
              */
-            result: "correct" | "incorrect" | "checking" | "review" | "pending";
+            result: "correct" | "incorrect" | "checking" | "review" | "retake" | "pending";
             /** Verdict */
             verdict: ("correct" | "incorrect" | "unsure" | "error") | null;
             /** Reason */
@@ -756,7 +756,7 @@ export interface components {
              * Result
              * @enum {string}
              */
-            result: "correct" | "incorrect" | "checking" | "review" | "pending";
+            result: "correct" | "incorrect" | "checking" | "review" | "retake" | "pending";
             /** Points */
             points: number;
             /** Found */
@@ -850,7 +850,7 @@ export interface components {
              * Result
              * @enum {string}
              */
-            result: "correct" | "incorrect" | "checking" | "review" | "pending";
+            result: "correct" | "incorrect" | "checking" | "review" | "retake" | "pending";
             /** Points */
             points: number;
         };

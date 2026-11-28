@@ -463,6 +463,20 @@ describe('price hunts', () => {
     expect(screen.getByRole('button', { name: 'Take photo' })).toBeEnabled()
   })
 
+  it('asks for a retake when the tag could not be read', async () => {
+    mockApi({
+      'GET /api/games/g1': huntGame,
+      'GET /api/me/submissions': () => [huntSub('retake', 0, null)],
+    })
+    renderApp(<App />, '/g/g1/c/h1')
+    expect(
+      await screen.findByText(/We couldn't read it\. Take it again so it's sharp/),
+    ).toBeInTheDocument()
+    expect(screen.getByText(/Retake the tag: get close, avoid glare/)).toBeInTheDocument()
+    expect(screen.getByText('Retake')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Take photo' })).toBeEnabled()
+  })
+
   it('waits while the tag is being read', async () => {
     mockApi({
       'GET /api/games/g1': huntGame,

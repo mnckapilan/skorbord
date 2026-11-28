@@ -210,9 +210,20 @@ def test_migration_3_adds_judgements(raw: sqlite3.Connection) -> None:
 
 def test_migration_4_adds_catalogue_columns_to_judgements(raw: sqlite3.Connection) -> None:
     assert db.migrate(raw, db.MIGRATIONS[:3]) == 3
-    assert db.migrate(raw) == 4
+    assert db.migrate(raw, db.MIGRATIONS[:4]) == 4
     columns = [r[1] for r in raw.execute("PRAGMA table_info(judgements)")]
     assert columns[-2:] == ["item_no", "price_gbp"]
+
+
+def test_migration_5_adds_retake_to_judgements(raw: sqlite3.Connection) -> None:
+    assert db.migrate(raw, db.MIGRATIONS[:4]) == 4
+    assert db.migrate(raw) == 5
+    columns = {r[1]: r for r in raw.execute("PRAGMA table_info(judgements)")}
+    assert (columns["retake"][2], columns["retake"][3], columns["retake"][4]) == (
+        "INTEGER",
+        1,
+        "0",
+    )
 
 
 def test_judgement_verdict_is_constrained(seeded: sqlite3.Connection) -> None:

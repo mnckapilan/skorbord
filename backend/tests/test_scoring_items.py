@@ -136,7 +136,7 @@ def test_check_item(cat: Catalogue, no: str, check: ItemCheck, expected: bool) -
 
 
 def judgement(verdict: str, model: str = "catalogue:2026-11-28", price: float | None = None) -> Any:
-    return {"verdict": verdict, "model": model, "price_gbp": price, "item_no": None}
+    return {"verdict": verdict, "model": model, "price_gbp": price, "item_no": None, "retake": 0}
 
 
 CHEAP = ItemChallenge(id="c", prompt="Something under £1", check=ItemCheck(max_price=1))

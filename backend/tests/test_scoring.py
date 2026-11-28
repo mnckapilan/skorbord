@@ -54,7 +54,7 @@ def test_normalize(raw: str, expected: str) -> None:
 
 
 def judgement(verdict: str) -> dict[str, Any]:
-    return {"verdict": verdict, "reason": "r", "model": "fake-model"}
+    return {"verdict": verdict, "reason": "r", "model": "fake-model", "retake": 0}
 
 
 @pytest.mark.parametrize("answer", ["aisle 7", "AISLE 7.", "7", "seven", " Seven "])

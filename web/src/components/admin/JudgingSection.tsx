@@ -147,6 +147,12 @@ function ResultBadge({ result }: { result: JudgedAnswer['result'] }) {
     )
   if (result === 'review')
     return <Badge className="shrink-0 bg-red-300">Check this</Badge>
+  if (result === 'retake')
+    return (
+      <Badge variant="neutral" className="shrink-0">
+        Retake asked
+      </Badge>
+    )
   return (
     <Badge variant="neutral" className="shrink-0">
       Checking…

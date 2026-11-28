@@ -400,7 +400,7 @@ async def test_tag_reading_retries_then_reports_failure() -> None:
 
 async def test_null_judge_cannot_read_tags() -> None:
     reading = await NullJudge().read_tag(**TAG)
-    assert reading == TagReading(status="unreadable", reason="No judge configured")
+    assert reading == TagReading(status="error", reason="No judge configured")
 
 
 def test_tag_prompt_covers_the_rules() -> None:

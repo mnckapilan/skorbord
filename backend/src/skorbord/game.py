@@ -29,7 +29,8 @@ How to edit:
       - `price_hunt`: teams photograph a price tag; the model reads it, the catalogue confirms
         the item and price, `rank` "lowest" (cheapest wins) or "highest". Points are relative
         to the best team (`points`, default 5, then points x best / theirs, at least 1) and
-        teams may send a better tag while the round runs.
+        teams may send a better tag while the round runs. A tag the model can't read asks
+        the team to retake it.
       Unknown items or no catalogue loaded: the host decides.
   * `kind` is what teams hand in: "text", "number" or "photo" (the app shows an icon).
     quiz is always text and guess always a number; first_correct and best_by_deadline default

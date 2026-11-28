@@ -38,7 +38,7 @@ _Last updated: 2026-11-28. M1–M3 and judging slice 1 are merged and live; judg
 | IKEA catalogue answers | Checked against the loaded snapshot when the answer arrives; the verdict (and the item/price it matched) is stored once, so a new snapshot never changes it. No catalogue or unknown item → host |
 | Quiz facts (`ItemFact`) | Catalogue match → correct at once; otherwise the LLM judges with the catalogue's value as the expected answer and the item's record as context |
 | Item numbers (`item`) | Checked against `ItemCheck` by the catalogue, no model |
-| Price hunts | Photo of a price tag; the model reads it (re-reads with matching catalogue items as context if the number isn't found); the **catalogue price counts**, a tag that disagrees → host. Best team gets `points` (default 5), others `points` × best ÷ theirs, rounded, at least 1; ties share. Live on the board; teams may send a better tag any time, latest counts |
+| Price hunts | Photo of a price tag; the model reads it (re-reads with matching catalogue items as context if the number isn't found); the **catalogue price counts**, a tag that disagrees → host; a tag the model can't read (blurry, glare, cut off) → the team is asked to **retake** it (scores 0 until then; the host can still decide). Best team gets `points` (default 5), others `points` × best ÷ theirs, rounded, at least 1; ties share. Live on the board; teams may send a better tag any time, latest counts |
 | Photo points (for now) | `points` or 1, like a quiz answer, until `first_correct` scoring lands |
 | `first_correct` (planned) | Earliest *submission* (server time) that ends up correct gets `points_split[0]`, others `points_split[1]` |
 | Visibility during the game | Players see their own team's answers and results; for other teams only *that* they got a challenge right (chips), never their answers, photos or the model's reasons |
@@ -126,8 +126,9 @@ _Last updated: 2026-11-28. M1–M3 and judging slice 1 are merged and live; judg
 - Content: `ItemFact` quiz answers, `item` challenges (`ItemCheck`), `price_hunt` photo
   challenges (`rank`, `check`, `judge` "llm"/"host"). Rules in the table above.
 - Judging: catalogue verdicts are recorded synchronously at submit (`judging.judge_now`, model
-  `catalogue:<snapshot date>`); judgements carry `item_no` and `price_gbp` (migration 4). The
-  tag reader is `Judge.read_tag` (`TAG_SYSTEM_PROMPT`).
+  `catalogue:<snapshot date>`); judgements carry `item_no` and `price_gbp` (migration 4) and a
+  `retake` flag for unreadable photos (migration 5, result `retake`). The tag reader is
+  `Judge.read_tag` (`TAG_SYSTEM_PROMPT`).
 - Host screen: judging log shows the catalogue item and the price that counts; catalogue
   section shows the loaded snapshot, items the content points at that it lacks, and an item
   lookup (number or name, accents optional).

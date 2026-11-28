@@ -221,7 +221,8 @@ class NullJudge:
         mime: str,
         candidates: list[TagCandidate] | None = None,
     ) -> TagReading:
-        return TagReading(status="unreadable", reason="No judge configured")
+        # "error", not "unreadable": retaking the photo wouldn't help, so the host decides.
+        return TagReading(status="error", reason="No judge configured")
 
 
 class _RetryError(Exception):

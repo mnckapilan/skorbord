@@ -280,12 +280,13 @@ def insert_judgement(
     now: datetime,
     item_no: str | None = None,
     price_gbp: float | None = None,
+    retake: bool = False,
 ) -> None:
     conn.execute(
         "INSERT OR IGNORE INTO judgements"
-        " (submission_id, verdict, reason, model, created_at, item_no, price_gbp)"
-        " VALUES (?,?,?,?,?,?,?)",
-        (submission_id, verdict, reason, model, to_iso(now), item_no, price_gbp),
+        " (submission_id, verdict, reason, model, created_at, item_no, price_gbp, retake)"
+        " VALUES (?,?,?,?,?,?,?,?)",
+        (submission_id, verdict, reason, model, to_iso(now), item_no, price_gbp, int(retake)),
     )
 
 

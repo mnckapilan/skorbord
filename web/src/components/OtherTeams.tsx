@@ -8,6 +8,7 @@ const STATUS = {
   pending: 'Answered',
   checking: 'Answered',
   review: 'Answered',
+  retake: 'Answered',
 }
 
 /** How every other team did on one challenge. */
