@@ -93,25 +93,6 @@ export function Home() {
               />
             ))}
           </div>
-
-          <dl className="mt-5 grid grid-cols-3 gap-2 text-center">
-            {[
-              ['3', 'teams'],
-              ['4', 'players'],
-              ['90', 'minutes'],
-            ].map(([n, label]) => (
-              <div
-                key={label}
-                className="rounded-base border-3 border-border bg-secondary-background py-2"
-              >
-                <dt className="sr-only">{label}</dt>
-                <dd>
-                  <span className="block text-2xl leading-none font-heading">{n}</span>
-                  <span className="text-xs tracking-wider uppercase">{label}</span>
-                </dd>
-              </div>
-            ))}
-          </dl>
         </m.div>
 
         <m.nav
