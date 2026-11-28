@@ -132,6 +132,19 @@ MIGRATIONS: list[str] = [
 
     ALTER TABLE judgements ADD COLUMN value REAL;
     """,
+    # 7: points the host gave or took for a reason (a mistake, a great photo). A decision that
+    # happened, like a verdict; totals stay derived.
+    """
+    CREATE TABLE adjustments (
+        id TEXT PRIMARY KEY,
+        game_id TEXT NOT NULL REFERENCES games(id),
+        team_id TEXT NOT NULL REFERENCES teams(id),
+        points INTEGER NOT NULL,
+        reason TEXT NOT NULL,
+        created_at TEXT NOT NULL
+    );
+    CREATE INDEX idx_adjustments_game ON adjustments (game_id);
+    """,
 ]
 
 

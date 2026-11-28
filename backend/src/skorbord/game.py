@@ -43,6 +43,10 @@ How to edit:
     and hunts), "when_correct" (default for item and first_correct: a find locks once it counts)
     or "on_submit" (one try). `reveal` says when teams see if they're right: "end" (default for
     quiz and guess, so answers can't be brute-forced) or "now" (default for the rest).
+  * Solutions: `solution="KIVIK"` (private) is what the results show as the answer once the
+    round is over. Quiz and guess answers show without it; finds and hunts need it (otherwise
+    the results show only what teams found). Facts that come from the catalogue can change
+    when it's refreshed: re-check them on game morning.
   * Hints: `hint="..."` (private) with `hint_cost` (default 1). A team that asks for it sees
     it and loses `hint_cost` points, whatever happens to their answer.
   * `kind` is what teams hand in: "text", "number" or "photo" (the app shows an icon).
@@ -127,6 +131,7 @@ CONTENT = Content(
                     "Find it and photograph its price tag.",
                     kind="photo",
                     check=ItemCheck(name_pattern=r"^KIVIK\b", in_stock=None),
+                    solution="KIVIK (the sofa range)",
                     points_split=(3, 1),
                     hint="You can sit on it!",
                 ),
@@ -136,6 +141,7 @@ CONTENT = Content(
                     "tag. There are only 2 in the store. Good luck.",
                     kind="photo",
                     check=ItemCheck(name_pattern="^Z"),
+                    solution="ZEBRASÄV pendant lamp or ZAMIOCULCAS potted plant",
                     points_split=(3, 1),
                     hint="One is a houseplant, the other hangs from the ceiling.",
                 ),
@@ -166,12 +172,14 @@ CONTENT = Content(
                     "price. The more money saved, the more points.",
                     rank="highest",
                     measure="saving",
+                    solution="SEGERÖN outdoor table and 6 chairs: £300 off",
                 ),
                 PriceHuntChallenge(
                     id="cheapest-lamp",
                     prompt='Photograph the price tag of the cheapest item with "lamp" in its '
                     "product type.",
                     check=ItemCheck(in_stock=None, type_contains="lamp"),
+                    solution="FÖRUT pendant/ceiling lamp hook, £0.75",
                 ),
                 ItemChallenge(
                     id="soft-toy",
@@ -210,6 +218,8 @@ CONTENT = Content(
                     prompt="Find the cheapest thing in the Christmas Shop. Photograph its price "
                     "tag, then your team in a festive pose with it.",
                     check=ItemCheck(in_stock=None, category="Christmas Shop"),
+                    solution="VINTERSAGA chocolate tablet, £1.95, if it's on sale here; else a "
+                    "VINTERFINT children's hat or SMÅLOM LED candle, £2.00",
                     photos=("Price tag", "Festive team photo"),
                     criteria="Photo 2 must show people with the item from photo 1.",
                 ),

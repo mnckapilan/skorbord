@@ -67,6 +67,10 @@ class _ChallengeBase(_Identified):
     # Private until a team asks for it; asking costs the team `hint_cost` points.
     hint: str | None = Field(default=None, min_length=1)
     hint_cost: int = Field(default=1, ge=0)
+    # Private until the round ends: the answer to show when it's revealed, e.g. "KIVIK" for
+    # "find the palindrome". Quiz and guess answers are shown without it (catalogue facts are
+    # looked up); for finds and hunts it's the only answer there is besides what teams found.
+    solution: str | None = Field(default=None, min_length=1, max_length=200)
     # Photo challenges: what each photo shows, in upload order, e.g. ("Price tag", "Team
     # selfie"). Empty means one photo. Price tags always come first.
     photos: tuple[Annotated[str, Field(min_length=1, max_length=40)], ...] = Field(

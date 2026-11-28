@@ -57,6 +57,18 @@ class ReviewBody(_Model):
     decision: ReviewDecision
 
 
+MAX_ADJUSTMENT = 50
+
+
+class AdjustBody(_Model):
+    """Points the host gives (positive) or takes (negative) from a team, with a reason everyone
+    sees in the results."""
+
+    team_id: str
+    points: int = Field(ge=-MAX_ADJUSTMENT, le=MAX_ADJUSTMENT)
+    reason: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
+
+
 # --- responses ---------------------------------------------------------------
 
 
@@ -170,6 +182,7 @@ class TeamScore(_Model):
     color: str
     points: int  # after hints
     hint_points: int = 0  # points lost to hints
+    adjust_points: int = 0  # points the host gave (or, negative, took)
     rank: int
 
 
@@ -233,6 +246,59 @@ class Gallery(_Model):
     """Every photo taken, rejected ones too, by challenge in game order. Only after the game."""
 
     challenges: list[GalleryChallenge]
+
+
+class Adjustment(_Model):
+    """Points the host gave or took, and why. Public: the reason shows in the results."""
+
+    id: str
+    team_id: str
+    points: int
+    reason: str
+    created_at: datetime
+
+
+# --- results (revealed when a round ends) ------------------------------------
+
+
+class RecapEntry(_Model):
+    """One team's answer to a challenge, revealed once its round is over."""
+
+    team_id: str
+    player_name: str
+    answer: str | None  # what they typed (None for a photo)
+    # Photos only once the game is over (like the gallery); until then this stays empty.
+    photo_urls: list[str] = []
+    # The catalogue item they found, for finds and hunts, e.g. "KIVIK Sofa · £550.00".
+    found: str | None = None
+    value: float | None = None  # a guess's number, a hunt's price (or saving)
+    off_by: float | None = None  # how far a guess was from the answer
+    result: Result
+    points: int
+    attempts: int = 1
+    hint: bool = False  # the team took this challenge's hint
+    created_at: datetime
+
+
+class RecapChallenge(_Model):
+    challenge_id: str
+    answer: str | None  # the right answer, e.g. "£0.25" (None: any find that passes counts)
+    answer_item: str | None = None  # the catalogue item behind it, e.g. "NOJIG Organiser · £0.25"
+    hint: str | None = None
+    entries: list[RecapEntry]  # most points first, then the earliest
+
+
+class RecapRound(_Model):
+    round_id: str
+    challenges: list[RecapChallenge]
+
+
+class Recap(_Model):
+    """Answers and every team's entries for the rounds that are over, in game order."""
+
+    rounds: list[RecapRound]
+    adjustments: list[Adjustment]
+    photos: bool  # whether photos are included (only once the game is over)
 
 
 # --- IKEA catalogue (admin only) ---------------------------------------------

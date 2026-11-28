@@ -110,6 +110,8 @@ def rotate_invite(conn: sqlite3.Connection, team_id: str) -> None:
 
 
 def delete_team(conn: sqlite3.Connection, team_id: str) -> None:
+    """Delete a team (callers check it has no players, so no submissions) and its adjustments."""
+    conn.execute("DELETE FROM adjustments WHERE team_id = ?", (team_id,))
     conn.execute("DELETE FROM teams WHERE id = ?", (team_id,))
 
 
@@ -262,6 +264,12 @@ def get_submission(
     return row
 
 
+def list_submissions_with_names(conn: sqlite3.Connection, game_id: str) -> list[sqlite3.Row]:
+    return conn.execute(
+        f"{_SUBMISSION_WITH_NAME} WHERE s.game_id = ? ORDER BY s.created_at, s.rowid", (game_id,)
+    ).fetchall()
+
+
 def list_submissions_newest_first(conn: sqlite3.Connection, game_id: str) -> list[sqlite3.Row]:
     return conn.execute(
         f"{_SUBMISSION_WITH_NAME} WHERE s.game_id = ? ORDER BY s.created_at DESC, s.rowid DESC",
@@ -379,3 +387,35 @@ def list_hints(conn: sqlite3.Connection, game_id: str) -> list[sqlite3.Row]:
         " WHERE h.game_id = ? ORDER BY h.created_at, h.rowid",
         (game_id,),
     ).fetchall()
+
+
+# --- host point adjustments --------------------------------------------------
+
+
+def insert_adjustment(
+    conn: sqlite3.Connection, game_id: str, team_id: str, points: int, reason: str, now: datetime
+) -> sqlite3.Row:
+    adjustment_id = new_id()
+    conn.execute(
+        "INSERT INTO adjustments (id, game_id, team_id, points, reason, created_at)"
+        " VALUES (?,?,?,?,?,?)",
+        (adjustment_id, game_id, team_id, points, reason, to_iso(now)),
+    )
+    row: sqlite3.Row = conn.execute(
+        "SELECT * FROM adjustments WHERE id = ?", (adjustment_id,)
+    ).fetchone()
+    return row
+
+
+def list_adjustments(conn: sqlite3.Connection, game_id: str) -> list[sqlite3.Row]:
+    return conn.execute(
+        "SELECT * FROM adjustments WHERE game_id = ? ORDER BY created_at, rowid", (game_id,)
+    ).fetchall()
+
+
+def delete_adjustment(conn: sqlite3.Connection, game_id: str, adjustment_id: str) -> bool:
+    """Delete one of the game's adjustments; False if there was no such adjustment."""
+    cur = conn.execute(
+        "DELETE FROM adjustments WHERE game_id = ? AND id = ?", (game_id, adjustment_id)
+    )
+    return cur.rowcount > 0

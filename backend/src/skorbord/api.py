@@ -39,6 +39,8 @@ from skorbord.deps import (
 from skorbord.events import Broker
 from skorbord.judge import Judge
 from skorbord.models import (
+    AdjustBody,
+    Adjustment,
     AdminTeam,
     AdminView,
     CatalogueItem,
@@ -57,6 +59,7 @@ from skorbord.models import (
     Leaderboard,
     Me,
     MySubmission,
+    Recap,
     ReviewBody,
     Session,
     SubmitBody,
@@ -386,6 +389,18 @@ async def get_gallery(game_id: str, conn: Db, content: ContentDep, now: Now) -> 
     return views.gallery(conn, content, game_id)
 
 
+@router.get("/games/{game_id}/recap")
+async def get_recap(
+    game_id: str, conn: Db, content: ContentDep, catalogue: CatalogueDep, now: Now
+) -> Recap:
+    """The answers and every team's entries, for the rounds that are over (photos once the
+    game is). A round still running, or not started, is never in it."""
+    if repo.get_game(conn, game_id) is None:
+        raise _not_found("Game")
+    clock = views.load_clock(conn, content, game_id, now)
+    return views.recap(conn, content, game_id, clock, catalogue)
+
+
 @router.get("/games/{game_id}/leaderboard")
 async def get_leaderboard(game_id: str, conn: Db, content: ContentDep, now: Now) -> Leaderboard:
     if repo.get_game(conn, game_id) is None:
@@ -503,6 +518,37 @@ async def review_submission(
     result = views.judged_answer(content, updated, judgement, catalogue, extra)
     assert result is not None
     return result
+
+
+# --- admin: point adjustments --------------------------------------------------
+
+
+@router.get("/games/{game_id}/adjustments")
+async def list_adjustments(game: AdminGame, conn: Db) -> list[Adjustment]:
+    return views.adjustments(conn, game["id"])
+
+
+@router.post("/games/{game_id}/adjustments", status_code=201)
+async def add_adjustment(
+    body: AdjustBody, game: AdminGame, conn: Db, broker: BrokerDep, now: Now
+) -> Adjustment:
+    """Give a team points (or take them, with negative points), any time, with a reason."""
+    if body.points == 0:
+        raise HTTPException(status_code=422, detail="Give or take at least 1 point.")
+    _team_or_404(conn, game["id"], body.team_id)
+    row = repo.insert_adjustment(conn, game["id"], body.team_id, body.points, body.reason, now)
+    broker.publish()
+    return views.adjustment(row)
+
+
+@router.delete("/games/{game_id}/adjustments/{adjustment_id}", status_code=204)
+async def delete_adjustment(
+    adjustment_id: str, game: AdminGame, conn: Db, broker: BrokerDep
+) -> Response:
+    if not repo.delete_adjustment(conn, game["id"], adjustment_id):
+        raise _not_found("Adjustment")
+    broker.publish()
+    return Response(status_code=204)
 
 
 # --- admin: round clock ------------------------------------------------------

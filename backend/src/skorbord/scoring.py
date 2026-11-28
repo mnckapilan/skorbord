@@ -152,6 +152,33 @@ def saving(item: CatalogueItem) -> float | None:
     return round(was - now, 2)
 
 
+def format_number(field: str | None, value: float) -> str:
+    """A revealed number: prices in pounds ("£0.25"), anything else as plainly as possible."""
+    return f"£{value:.2f}" if field == "price" else f"{value:g}"
+
+
+def fact_text(fact: ItemFact, item: CatalogueItem) -> str | None:
+    """How `fact` about `item` reads when it's revealed ("£55.00", "Aisle 7, bin 3"); None if
+    the catalogue doesn't have it."""
+    match fact.field:
+        case "price" | "quantity" | "packages":
+            value = fact_number(fact, item)
+            return None if value is None else format_number(fact.field, value)
+        case "aisle":
+            aisles = sorted({a for a, _ in aisle_bins(item)})
+            return ("Aisle " + " or ".join(map(str, aisles))) if aisles else None
+        case "aisle_bin":
+            pairs = sorted(set(aisle_bins(item)), key=lambda p: (p[0], p[1] or 0))
+            if not pairs:
+                return None
+            return " or ".join(
+                f"Aisle {a}, bin {b}" if b is not None else f"Aisle {a}" for a, b in pairs
+            )
+        case _:
+            text: str | None = getattr(item, fact.field)
+            return text
+
+
 def first_number(text: str | None) -> float | None:
     found = numbers(text or "")
     return found[0] if found else None
@@ -393,6 +420,14 @@ def hint_costs(content: Content, hints: Sequence[Row]) -> dict[str, int]:
     return costs
 
 
+def adjustment_totals(adjustments: Sequence[Row]) -> dict[str, int]:
+    """Net points the host gave each team."""
+    totals: dict[str, int] = {}
+    for a in adjustments:
+        totals[a["team_id"]] = totals.get(a["team_id"], 0) + a["points"]
+    return totals
+
+
 def leaderboard(
     content: Content,
     teams: Sequence[Row],
@@ -400,11 +435,14 @@ def leaderboard(
     judgements: Mapping[str, Row] | None = None,
     hints: Sequence[Row] = (),
     hidden: Set[str] = frozenset(),
+    adjustments: Sequence[Row] = (),
 ) -> Leaderboard:
     """Totals and every team's result per challenge. Challenges in `hidden` (revealed at the
-    end of a round that's still running) show as "hidden" and don't count yet."""
+    end of a round that's still running) show as "hidden" and don't count yet. Host
+    adjustments count at once."""
     costs = hint_costs(content, hints)
-    totals = {t["id"]: -costs.get(t["id"], 0) for t in teams}
+    adjusted = adjustment_totals(adjustments)
+    totals = {t["id"]: adjusted.get(t["id"], 0) - costs.get(t["id"], 0) for t in teams}
     answers: dict[str, list[TeamAnswer]] = {c.id: [] for c in content.challenges()}
     latest = latest_only(submissions)
     by_submission = score_submissions(content, latest, judgements)
@@ -426,6 +464,7 @@ def leaderboard(
             color=t["color"],
             points=totals[t["id"]],
             hint_points=costs.get(t["id"], 0),
+            adjust_points=adjusted.get(t["id"], 0),
             rank=1 + sum(1 for other in totals.values() if other > totals[t["id"]]),
         )
         for t in ordered

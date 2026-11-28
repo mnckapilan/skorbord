@@ -229,11 +229,18 @@ def test_migration_5_adds_retake_to_judgements(raw: sqlite3.Connection) -> None:
 
 def test_migration_6_adds_hints_photos_and_value(raw: sqlite3.Connection) -> None:
     assert db.migrate(raw, db.MIGRATIONS[:5]) == 5
-    assert db.migrate(raw) == 6
+    assert db.migrate(raw, db.MIGRATIONS[:6]) == 6
     tables = {r[0] for r in raw.execute("SELECT name FROM sqlite_master WHERE type='table'")}
     assert {"hints", "submission_photos"} <= tables
     columns = [r[1] for r in raw.execute("PRAGMA table_info(judgements)")]
     assert columns[-1] == "value"
+
+
+def test_migration_7_adds_adjustments(raw: sqlite3.Connection) -> None:
+    assert db.migrate(raw, db.MIGRATIONS[:6]) == 6
+    assert db.migrate(raw) == 7
+    columns = [r[1] for r in raw.execute("PRAGMA table_info(adjustments)")]
+    assert columns == ["id", "game_id", "team_id", "points", "reason", "created_at"]
 
 
 def test_one_hint_per_team_and_challenge(seeded: sqlite3.Connection) -> None:

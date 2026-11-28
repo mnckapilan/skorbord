@@ -192,7 +192,7 @@ def test_the_real_game_is_valid_and_its_public_view_keeps_secrets() -> None:
 
     public = REAL.public().model_dump_json()
     for c in REAL.challenges():
-        for secret in (c.hint, getattr(c, "criteria", None)):
+        for secret in (c.hint, c.solution, getattr(c, "criteria", None)):
             assert secret is None or secret not in public
     assert '"answer"' not in public
     assert "check" not in public

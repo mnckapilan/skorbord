@@ -1,6 +1,7 @@
 """Map database rows to API models. Only admin views ever include invite codes."""
 
 import sqlite3
+from collections import Counter
 from datetime import datetime
 from typing import Literal
 
@@ -8,6 +9,7 @@ from skorbord import photos, repo, scoring
 from skorbord.catalogue import Catalogue, item_summary
 from skorbord.clock import derive_clock, from_iso
 from skorbord.models import (
+    Adjustment,
     AdminTeam,
     CatalogueItem,
     Clock,
@@ -19,17 +21,24 @@ from skorbord.models import (
     Leaderboard,
     MySubmission,
     PlayerView,
+    Recap,
+    RecapChallenge,
+    RecapEntry,
+    RecapRound,
     Result,
     TakenHint,
     TeamSummary,
     TeamView,
 )
 from skorbord.schema import (
+    Challenge,
     Content,
     GuessChallenge,
     ItemChallenge,
     ItemFact,
+    PriceHuntChallenge,
     QuizChallenge,
+    Round,
     takes_photo,
 )
 
@@ -103,17 +112,28 @@ def _found(judgement: sqlite3.Row | None, catalogue: Catalogue | None) -> Catalo
     return catalogue.item(judgement["item_no"])
 
 
+def rounds_over(content: Content, clock: Clock) -> list[Round]:
+    """Rounds that have ended, in game order (their answers can be revealed)."""
+    ids = [r.id for r in content.rounds]
+    current = ids.index(clock.round_id) if clock.round_id in ids else -1
+    return [
+        rnd
+        for i, rnd in enumerate(content.rounds)
+        if i < current or (i == current and clock.phase != "playing")
+    ]
+
+
 def hidden_challenges(content: Content, clock: Clock) -> set[str]:
     """Challenges whose results players can't see yet: revealed at the end of a round that
     hasn't ended (or started)."""
-    ids = [r.id for r in content.rounds]
-    current = ids.index(clock.round_id) if clock.round_id in ids else -1
-    hidden: set[str] = set()
-    for i, rnd in enumerate(content.rounds):
-        over = i < current or (i == current and clock.phase != "playing")
-        if not over:
-            hidden |= {c.id for c in rnd.challenges if c.reveal_mode == "end"}
-    return hidden
+    over = {r.id for r in rounds_over(content, clock)}
+    return {
+        c.id
+        for rnd in content.rounds
+        if rnd.id not in over
+        for c in rnd.challenges
+        if c.reveal_mode == "end"
+    }
 
 
 def can_change(
@@ -180,7 +200,22 @@ def leaderboard(
         repo.judgements_by_submission(conn, game_id),
         repo.list_hints(conn, game_id),
         hidden_challenges(content, load_clock(conn, content, game_id, now)),
+        repo.list_adjustments(conn, game_id),
     )
+
+
+def adjustment(row: sqlite3.Row) -> Adjustment:
+    return Adjustment(
+        id=row["id"],
+        team_id=row["team_id"],
+        points=row["points"],
+        reason=row["reason"],
+        created_at=from_iso(row["created_at"]),
+    )
+
+
+def adjustments(conn: sqlite3.Connection, game_id: str) -> list[Adjustment]:
+    return [adjustment(a) for a in repo.list_adjustments(conn, game_id)]
 
 
 def taken_hints(
@@ -288,4 +323,103 @@ def gallery(conn: sqlite3.Connection, content: Content, game_id: str) -> Gallery
             for c in content.challenges()
             if c.id in by_challenge
         ]
+    )
+
+
+def revealed_answer(
+    challenge: Challenge, judgements: list[sqlite3.Row | None], catalogue: Catalogue | None
+) -> tuple[str | None, str | None]:
+    """The right answer as text, and the catalogue item behind it. The content's `solution`
+    wins; catalogue facts are looked up (a guess uses the target it was scored with)."""
+    text = challenge.solution
+    if not isinstance(challenge, QuizChallenge | GuessChallenge):
+        return text, None
+    answer = challenge.answer
+    if not isinstance(answer, ItemFact):
+        if text is None:
+            text = answer if isinstance(answer, str) else scoring.format_number(None, answer)
+        return text, None
+    item = catalogue.item(answer.item_no) if catalogue is not None else None
+    if text is None and isinstance(challenge, GuessChallenge):
+        target = next((j["value"] for j in judgements if j and j["value"] is not None), None)
+        if target is None and item is not None:
+            target = scoring.fact_number(answer, item)
+        text = None if target is None else scoring.format_number(answer.field, target)
+    elif text is None and item is not None:
+        text = scoring.fact_text(answer, item)
+    return text, item_summary(item) if item is not None else None
+
+
+def recap(
+    conn: sqlite3.Connection,
+    content: Content,
+    game_id: str,
+    clock: Clock,
+    catalogue: Catalogue | None,
+) -> Recap:
+    """Answers and every team's (latest) entry for the rounds that are over. Photos only once
+    the game is over: until then they'd show other teams' finds (the gallery rule)."""
+    with_photos = clock.phase == "finished"
+    rows = repo.list_submissions_with_names(conn, game_id)
+    latest = scoring.latest_only(rows)
+    judgements = repo.judgements_by_submission(conn, game_id)
+    scores = scoring.score_submissions(content, latest, judgements)
+    extras = repo.extra_photos_by_submission(conn, game_id) if with_photos else {}
+    attempts = Counter((r["team_id"], r["challenge_id"]) for r in rows)
+    hints = {(h["team_id"], h["challenge_id"]) for h in repo.list_hints(conn, game_id)}
+    by_challenge: dict[str, list[sqlite3.Row]] = {}
+    for row in latest:
+        by_challenge.setdefault(row["challenge_id"], []).append(row)
+
+    def entry(challenge: Challenge, row: sqlite3.Row) -> RecapEntry:
+        judgement = judgements.get(row["id"])
+        result, points = scores[row["id"]]
+        found = _found(judgement, catalogue)
+        value: float | None = None
+        off_by: float | None = None
+        if isinstance(challenge, GuessChallenge):
+            value = scoring.first_number(row["answer"])
+            off_by = scoring.guess_distance(challenge, row, judgement)
+        elif isinstance(challenge, PriceHuntChallenge):
+            value = scoring.hunt_value(challenge, judgement)
+        paths = [row["photo_path"], *extras.get(row["id"], [])] if row["photo_path"] else []
+        return RecapEntry(
+            team_id=row["team_id"],
+            player_name=row["player_name"],
+            answer=row["answer"],
+            photo_urls=[f"{photos.URL_PREFIX}{p}" for p in paths] if with_photos else [],
+            found=item_summary(found)
+            if found is not None and isinstance(challenge, ItemChallenge | PriceHuntChallenge)
+            else None,
+            value=value,
+            off_by=off_by,
+            result=result,
+            points=points,
+            attempts=attempts[(row["team_id"], row["challenge_id"])],
+            hint=(row["team_id"], row["challenge_id"]) in hints,
+            created_at=from_iso(row["created_at"]),
+        )
+
+    def challenge_recap(challenge: Challenge) -> RecapChallenge:
+        submitted = by_challenge.get(challenge.id, [])
+        answer, item = revealed_answer(
+            challenge, [judgements.get(r["id"]) for r in submitted], catalogue
+        )
+        entries = [entry(challenge, r) for r in submitted]
+        return RecapChallenge(
+            challenge_id=challenge.id,
+            answer=answer,
+            answer_item=item,
+            hint=challenge.hint,
+            # Most points first; ties keep submission order (the earliest first).
+            entries=sorted(entries, key=lambda e: -e.points),
+        )
+
+    return Recap(
+        rounds=[
+            RecapRound(round_id=rnd.id, challenges=[challenge_recap(c) for c in rnd.challenges])
+            for rnd in rounds_over(content, clock)
+        ],
+        adjustments=adjustments(conn, game_id),
+        photos=with_photos,
     )
