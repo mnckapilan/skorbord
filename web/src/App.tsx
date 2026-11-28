@@ -9,6 +9,7 @@ import { Challenge } from '@/routes/Challenge'
 import { Gallery } from '@/routes/Gallery'
 import { Home } from '@/routes/Home'
 import { Join } from '@/routes/Join'
+import { JoinCode } from '@/routes/JoinCode'
 import { NewGame } from '@/routes/NewGame'
 import { Play } from '@/routes/Play'
 import { Results } from '@/routes/Results'
@@ -23,6 +24,7 @@ export default function App() {
         <Routes>
           <Route path="/" element={<Home />} />
           <Route path="/new" element={<NewGame />} />
+          <Route path="/join" element={<JoinCode />} />
           <Route path="/join/:invite" element={<Join />} />
           <Route path="/g/:gameId" element={<GameLayout />}>
             <Route index element={<Play />} />

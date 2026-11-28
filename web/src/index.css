@@ -32,6 +32,7 @@
   --color-urgent: var(--urgent);
   --animate-marquee: marquee 5s linear infinite;
   --animate-marquee2: marquee2 5s linear infinite;
+  --animate-drift: drift 6s ease-in-out infinite;
   --color-chart-active-dot: var(--chart-active-dot);
   --shadow: var(--shadow);
   @keyframes marquee {
@@ -40,6 +41,17 @@
     }
     100% {
       transform: translateX(-100%);
+    }
+  }
+  @keyframes drift {
+    0%,
+    100% {
+      translate: 0 0;
+      rotate: 0deg;
+    }
+    50% {
+      translate: 0 -14px;
+      rotate: 10deg;
     }
   }
   @keyframes marquee2 {
