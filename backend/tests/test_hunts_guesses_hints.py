@@ -31,6 +31,7 @@ from skorbord.schema import (
     MAX_PHOTOS,
     Content,
     FirstCorrectChallenge,
+    GameFact,
     GuessChallenge,
     ItemChallenge,
     ItemCheck,
@@ -41,6 +42,7 @@ from skorbord.schema import (
 )
 from skorbord.scoring import fact_number, guess_distance, guess_points, hint_costs, hunt_value
 from skorbord.settings import Settings
+from skorbord.views import revealed_answer
 
 JPEG = b"\xff\xd8\xff\xe0" + b"photo" * 10
 
@@ -83,6 +85,9 @@ FOOD = GuessChallenge(
     prompt="How many meatballs?",
     answer=ItemFact(item_no=MEATBALLS, field="quantity"),
 )
+PLAYERS = GuessChallenge(
+    reveal="now", id="players", prompt="How many players?", answer=GameFact(game="players")
+)
 PAIR = FirstCorrectChallenge(id="pair", prompt="Two photos", photos=("Left", "Right"))
 LATER = QuizChallenge(reveal="now", id="later", prompt="Later?", answer="x", hint="Not yet")
 CONTENT = Content(
@@ -92,7 +97,7 @@ CONTENT = Content(
             id="r1",
             title="Hunt",
             minutes=30,
-            challenges=(SAVING, SIT, BEE, HOSTED_ITEM, STOCK, PACKS, FOOD, PAIR),
+            challenges=(SAVING, SIT, BEE, HOSTED_ITEM, STOCK, PACKS, FOOD, PLAYERS, PAIR),
         ),
         Round(id="r2", title="Later", minutes=10, challenges=(LATER,)),
     ),
@@ -349,12 +354,32 @@ def test_catalogue_guess_without_a_catalogue_goes_to_the_host(bare: TestClient) 
     assert w.mine("Reds")["stock"]["result"] == "review"
 
 
+def test_player_count_guess_is_measured_against_the_players_now(client: TestClient) -> None:
+    w = World(client)  # three players
+    w.text("Reds", "players", "3")
+    w.text("Blues", "players", "12")
+    assert w.answers("players") == {"Reds": 3, "Blues": 1}
+    (entry,) = (e for e in w.log("players") if e["team_id"] == w.players["Reds"]["team_id"])
+    assert (entry["value"], entry["decided_by"]) == (3, "auto")
+    blues = next(t for t in w.board()["teams"] if t["name"] == "Blues")
+    for i in range(9):  # nine more join: Blues' 12 is now right
+        join(client, add_team(client, w.game, f"Late {i}")["invite_code"], f"Late {i}")
+    assert w.answers("players") == {"Reds": 1, "Blues": 3}
+    assert blues["points"] == 1
+    w.round("end")
+    recap = client.get(f"/api/games/{w.game.id}/recap").json()
+    (c,) = (c for r in recap["rounds"] for c in r["challenges"] if c["challenge_id"] == "players")
+    assert c["answer"] == "12"
+    assert [(e["value"], e["off_by"]) for e in c["entries"]] == [(12, 0), (3, 9)]
+    assert revealed_answer(PLAYERS, [], None) == (None, None)  # no facts: nothing to reveal
+
+
 def test_guess_verdict_edge_cases() -> None:
     fixed = GuessChallenge(reveal="now", id="g", prompt="?", answer=3)
     assert catalogue_verdict(fixed, {"answer": "3"}, None) is None
     row = {"answer": "about 5"}
-    assert guess_distance(fixed, row, None) == 2
-    assert guess_distance(STOCK, row, None) is None
+    assert guess_distance(fixed, row, None, {}) == 2
+    assert guess_distance(STOCK, row, None, {}) is None
     assert guess_points(fixed, [None, 1, 0, 1]) == [1, 1, 3, 1]  # ties share second place
     assert guess_points(fixed, [3, 1, 0]) == [0, 1, 3]
     assert guess_points(PACKS, [2, 2, 5]) == [2, 2, 0]

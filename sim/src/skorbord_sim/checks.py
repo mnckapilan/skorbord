@@ -12,6 +12,7 @@ from typing import Any
 from skorbord.schema import (
     Challenge,
     FirstCorrectChallenge,
+    GameFact,
     GuessChallenge,
     ItemChallenge,
     ItemFact,
@@ -71,7 +72,8 @@ def _challenge_points(run: Run, c: Challenge, entries: list[dict[str, Any]]) -> 
         first = min(e["created_at"] for e in entries)
         return {e["team_id"]: split[0] if e["created_at"] == first else split[1] for e in entries}
     if isinstance(c, GuessChallenge):
-        target = None if isinstance(c.answer, ItemFact) else float(c.answer)
+        # Catalogue and game facts: the log carries the number the server scored with.
+        target = None if isinstance(c.answer, ItemFact | GameFact) else float(c.answer)
         dist: dict[str, float | None] = {}
         for e in entries:
             t = e["value"] if target is None else target

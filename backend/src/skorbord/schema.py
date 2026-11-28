@@ -145,6 +145,16 @@ class ItemFact(_Frozen):
     field: ItemField
 
 
+# What a `GameFact` reads from the game when a guess is scored.
+GameFactName = Literal["players"]  # how many players have joined the game
+
+
+class GameFact(_Frozen):
+    """An answer read from the game itself when it's scored, e.g. how many players joined."""
+
+    game: GameFactName
+
+
 class ItemCheck(_Frozen):
     """Conditions an item must meet. Every condition that is set must hold."""
 
@@ -184,7 +194,7 @@ class GuessChallenge(_ChallengeBase):
 
     type: Literal["guess"] = "guess"
     kind: Literal["number"] = "number"
-    answer: float | ItemFact
+    answer: float | ItemFact | GameFact
     places: Annotated[tuple[int, ...], Field(min_length=1)] = GUESS_PLACES
 
     @model_validator(mode="after")

@@ -18,6 +18,8 @@ from skorbord.models import (
 from skorbord.schema import (
     Challenge,
     Content,
+    GameFact,
+    GameFactName,
     GuessChallenge,
     ItemChallenge,
     ItemCheck,
@@ -31,6 +33,8 @@ from skorbord.schema import (
 
 DEFAULT_POINTS = 1
 PRICE_HUNT_POINTS = 5  # the best team's points in a price hunt unless `points` says otherwise
+# What `GameFact` answers read from the game when it's scored (see views.game_facts).
+type GameFacts = Mapping[GameFactName, float]
 # Judgements made by checking the catalogue (no model) carry this model-name prefix.
 CATALOGUE_MODEL = "catalogue"
 
@@ -335,15 +339,24 @@ def guess_points(challenge: GuessChallenge, distances: Sequence[float | None]) -
     return out
 
 
-def guess_distance(
-    challenge: GuessChallenge, submission: Row, judgement: Row | None
+def guess_target(
+    challenge: GuessChallenge, judgement: Row | None, facts: GameFacts
 ) -> float | None:
-    """How far the guess is from the answer (the catalogue's value, for an ItemFact)."""
-    target = (
-        challenge.answer
-        if isinstance(challenge.answer, float | int)
-        else (judgement["value"] if judgement is not None else None)
-    )
+    """The number a guess is measured against: the content's, the game's (a GameFact) or the
+    catalogue's (an ItemFact, as its verdict recorded it)."""
+    answer = challenge.answer
+    if isinstance(answer, GameFact):
+        return facts.get(answer.game)
+    if isinstance(answer, ItemFact):
+        return judgement["value"] if judgement is not None else None
+    return answer
+
+
+def guess_distance(
+    challenge: GuessChallenge, submission: Row, judgement: Row | None, facts: GameFacts
+) -> float | None:
+    """How far the guess is from the answer (see guess_target)."""
+    target = guess_target(challenge, judgement, facts)
     guess = first_number(submission["answer"])
     return None if target is None or guess is None else abs(guess - target)
 
@@ -385,12 +398,17 @@ def price_hunt_points(challenge: PriceHuntChallenge, prices: Sequence[float | No
 
 
 def score_submissions(
-    content: Content, submissions: Sequence[Row], judgements: Mapping[str, Row] | None = None
+    content: Content,
+    submissions: Sequence[Row],
+    judgements: Mapping[str, Row] | None = None,
+    facts: GameFacts | None = None,
 ) -> dict[str, tuple[Result, int]]:
     """Result and points for each submission (pass each team's latest per challenge).
 
     Most points depend only on the submission; price hunts, guesses and races compare teams.
+    Guesses at a GameFact are measured against `facts`.
     """
+    facts = facts or {}
     judgements = judgements or {}
     scores: dict[str, tuple[Result, int]] = {}
     compared: dict[str, list[Row]] = {}
@@ -412,7 +430,7 @@ def score_submissions(
             points_list = price_hunt_points(challenge, values)
         elif isinstance(challenge, GuessChallenge):
             distances = [
-                guess_distance(challenge, s, j) for s, j in zip(entries, found, strict=True)
+                guess_distance(challenge, s, j, facts) for s, j in zip(entries, found, strict=True)
             ]
             points_list = guess_points(challenge, distances)
         else:
@@ -450,6 +468,7 @@ def leaderboard(
     hints: Sequence[Row] = (),
     hidden: Set[str] = frozenset(),
     adjustments: Sequence[Row] = (),
+    facts: GameFacts | None = None,
 ) -> Leaderboard:
     """Totals and every team's result per challenge. Challenges in `hidden` (revealed at the
     end of a round that's still running) show as "hidden" and don't count yet. Host
@@ -459,7 +478,7 @@ def leaderboard(
     totals = {t["id"]: adjusted.get(t["id"], 0) - costs.get(t["id"], 0) for t in teams}
     answers: dict[str, list[TeamAnswer]] = {c.id: [] for c in content.challenges()}
     latest = latest_only(submissions)
-    by_submission = score_submissions(content, latest, judgements)
+    by_submission = score_submissions(content, latest, judgements, facts)
     for s in latest:
         if s["team_id"] not in totals or s["challenge_id"] not in answers:
             continue

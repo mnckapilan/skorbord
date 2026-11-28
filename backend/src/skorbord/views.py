@@ -33,6 +33,7 @@ from skorbord.models import (
 from skorbord.schema import (
     Challenge,
     Content,
+    GameFact,
     GuessChallenge,
     ItemChallenge,
     ItemFact,
@@ -95,6 +96,11 @@ def game_view(
     )
 
 
+def game_facts(conn: sqlite3.Connection, game_id: str) -> scoring.GameFacts:
+    """What `GameFact` answers read, as the game stands now."""
+    return {"players": len(repo.list_players(conn, game_id))}
+
+
 def game_scores(conn: sqlite3.Connection, content: Content, game_id: str) -> Scores:
     """Result and points of every team's latest submission per challenge (price hunts compare
     teams, so points can need the whole game)."""
@@ -102,6 +108,7 @@ def game_scores(conn: sqlite3.Connection, content: Content, game_id: str) -> Sco
         content,
         scoring.latest_only(repo.list_submissions(conn, game_id)),
         repo.judgements_by_submission(conn, game_id),
+        game_facts(conn, game_id),
     )
 
 
@@ -201,6 +208,7 @@ def leaderboard(
         repo.list_hints(conn, game_id),
         hidden_challenges(content, load_clock(conn, content, game_id, now)),
         repo.list_adjustments(conn, game_id),
+        game_facts(conn, game_id),
     )
 
 
@@ -245,6 +253,7 @@ def judged_answer(
     judgement: sqlite3.Row | None,
     catalogue: Catalogue | None,
     extra_photos: list[str] | None = None,
+    facts: scoring.GameFacts | None = None,
 ) -> JudgedAnswer | None:
     """A judging-log entry for a typed answer, guess or photo; None for anything else."""
     challenge = content.challenge(row["challenge_id"])
@@ -259,6 +268,9 @@ def judged_answer(
     paths = [row["photo_path"], *(extra_photos or [])] if row["photo_path"] else []
     if item is None and isinstance(fact, ItemFact) and catalogue is not None:
         item = catalogue.item(fact.item_no)
+    value = judgement["value"] if judgement else None
+    if isinstance(challenge, GuessChallenge) and isinstance(fact, GameFact):
+        value = scoring.guess_target(challenge, judgement, facts or {})
     return JudgedAnswer(
         submission_id=row["id"],
         challenge_id=row["challenge_id"],
@@ -274,7 +286,7 @@ def judged_answer(
         decided_by=decided_by,
         item=item,
         price_gbp=judgement["price_gbp"] if judgement else None,
-        value=judgement["value"] if judgement else None,
+        value=value,
         created_at=from_iso(row["created_at"]),
     )
 
@@ -290,8 +302,11 @@ def judging_log(
 ) -> list[JudgedAnswer]:
     judgements = repo.judgements_by_submission(conn, game_id)
     extras = repo.extra_photos_by_submission(conn, game_id)
+    facts = game_facts(conn, game_id)
     entries = (
-        judged_answer(content, row, judgements.get(row["id"]), catalogue, extras.get(row["id"]))
+        judged_answer(
+            content, row, judgements.get(row["id"]), catalogue, extras.get(row["id"]), facts
+        )
         for row in repo.list_submissions_newest_first(conn, game_id)
     )
     return [e for e in entries if e is not None]
@@ -327,14 +342,23 @@ def gallery(conn: sqlite3.Connection, content: Content, game_id: str) -> Gallery
 
 
 def revealed_answer(
-    challenge: Challenge, judgements: list[sqlite3.Row | None], catalogue: Catalogue | None
+    challenge: Challenge,
+    judgements: list[sqlite3.Row | None],
+    catalogue: Catalogue | None,
+    facts: scoring.GameFacts | None = None,
 ) -> tuple[str | None, str | None]:
     """The right answer as text, and the catalogue item behind it. The content's `solution`
-    wins; catalogue facts are looked up (a guess uses the target it was scored with)."""
+    wins; catalogue facts are looked up (a guess uses the target it was scored with), game
+    facts read from `facts`."""
     text = challenge.solution
     if not isinstance(challenge, QuizChallenge | GuessChallenge):
         return text, None
     answer = challenge.answer
+    if isinstance(answer, GameFact):
+        target = (facts or {}).get(answer.game)
+        if text is None and target is not None:
+            text = scoring.format_number(None, target)
+        return text, None
     if not isinstance(answer, ItemFact):
         if text is None:
             text = answer if isinstance(answer, str) else scoring.format_number(None, answer)
@@ -363,7 +387,8 @@ def recap(
     rows = repo.list_submissions_with_names(conn, game_id)
     latest = scoring.latest_only(rows)
     judgements = repo.judgements_by_submission(conn, game_id)
-    scores = scoring.score_submissions(content, latest, judgements)
+    facts = game_facts(conn, game_id)
+    scores = scoring.score_submissions(content, latest, judgements, facts)
     extras = repo.extra_photos_by_submission(conn, game_id) if with_photos else {}
     attempts = Counter((r["team_id"], r["challenge_id"]) for r in rows)
     hints = {(h["team_id"], h["challenge_id"]) for h in repo.list_hints(conn, game_id)}
@@ -379,7 +404,7 @@ def recap(
         off_by: float | None = None
         if isinstance(challenge, GuessChallenge):
             value = scoring.first_number(row["answer"])
-            off_by = scoring.guess_distance(challenge, row, judgement)
+            off_by = scoring.guess_distance(challenge, row, judgement, facts)
         elif isinstance(challenge, PriceHuntChallenge):
             value = scoring.hunt_value(challenge, judgement)
         paths = [row["photo_path"], *extras.get(row["id"], [])] if row["photo_path"] else []
@@ -403,7 +428,7 @@ def recap(
     def challenge_recap(challenge: Challenge) -> RecapChallenge:
         submitted = by_challenge.get(challenge.id, [])
         answer, item = revealed_answer(
-            challenge, [judgements.get(r["id"]) for r in submitted], catalogue
+            challenge, [judgements.get(r["id"]) for r in submitted], catalogue, facts
         )
         entries = [entry(challenge, r) for r in submitted]
         return RecapChallenge(

@@ -60,6 +60,7 @@ from skorbord.schema import (
     BestByDeadlineChallenge,
     Content,
     FirstCorrectChallenge,
+    GameFact,
     GuessChallenge,
     ItemChallenge,
     ItemCheck,
@@ -89,7 +90,7 @@ CONTENT = Content(
                 GuessChallenge(
                     id="warmup-players",
                     prompt="How many players are in the game right now? The Board tab lists them.",
-                    answer=12,  # 3 teams of 4
+                    answer=GameFact(game="players"),  # counted when it's scored
                     places=(1,),  # every guess that's closest scores; it's a phone check
                     reveal="now",
                 ),

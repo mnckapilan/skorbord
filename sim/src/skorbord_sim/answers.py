@@ -19,6 +19,7 @@ from skorbord.schema import (
     Challenge,
     Content,
     FirstCorrectChallenge,
+    GameFact,
     GuessChallenge,
     ItemChallenge,
     ItemFact,
@@ -312,15 +313,8 @@ class Book:
         return texts[0] if texts else None
 
     def guess_target(self, c: GuessChallenge, players: int) -> float | None:
-        if c.id == "warmup-players":
-            return players  # what the prompt asks (the content scores against a fixed number)
-        if not isinstance(c.answer, ItemFact):
-            return float(c.answer)
-        item = self.items.get(c.answer.item_no)
-        return None if item is None else fact_number(c.answer, item)
-
-    def scored_target(self, c: GuessChallenge) -> float | None:
-        """What the server measures guesses against."""
+        if isinstance(c.answer, GameFact):
+            return players  # the server counts the game's players when it scores
         if not isinstance(c.answer, ItemFact):
             return float(c.answer)
         item = self.items.get(c.answer.item_no)

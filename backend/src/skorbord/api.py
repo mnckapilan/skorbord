@@ -575,7 +575,8 @@ async def review_submission(
     assert updated is not None
     judgement = repo.get_judgement(conn, submission_id)
     extra = repo.photo_paths(conn, updated)[1:]
-    result = views.judged_answer(content, updated, judgement, catalogue, extra)
+    facts = views.game_facts(conn, game["id"])
+    result = views.judged_answer(content, updated, judgement, catalogue, extra, facts)
     assert result is not None
     return result
 

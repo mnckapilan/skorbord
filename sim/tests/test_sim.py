@@ -51,8 +51,8 @@ def test_oracle_scores_races_guesses_hunts_hints_and_adjustments(tmp_path: Path)
         _e("B", "warmup-store", "t2", answer="Croydon"),
         _e("C", "palindrome", "t5"),
         _e("A", "palindrome", "t3"),  # first: 3, others 1
-        _e("A", "warmup-players", "t4", answer="12"),  # fixed answer 12, places (1,)
-        _e("B", "warmup-players", "t4", answer="13"),
+        _e("A", "warmup-players", "t4", answer="12", value=12),  # 12 players, places (1,)
+        _e("B", "warmup-players", "t4", answer="13", value=12),
         _e("A", "cheapest-lamp", "t6", price_gbp=0.75),  # lowest wins 5
         _e("B", "cheapest-lamp", "t7", price_gbp=1.5),  # 5 * 0.75/1.5 = 2.5 -> 3
         _e("C", "dearest-seat", "t8", price_gbp=None),  # host approved, no price: 1
