@@ -218,6 +218,17 @@ recap) and host point adjustments are built._
   reaches the server, then "Time's up" at the deadline (`SendStatus`).
 - Browser tests for each case in `e2e/sends.spec.ts`.
 
+### Deleting games and the game simulator
+- The host (or `ADMIN_KEY`) can delete a game for good: `DELETE /api/games/{id}` and a
+  **Delete game** button at the bottom of the host screen. Rows and photo files go in one
+  transaction; a verdict arriving for a deleted game is dropped.
+- `sim/` (`make sim TARGET=prod`): bots and Playwright phones play whole games against a
+  server: happy path, changing answers, races, host chaos, bad input, photo judging, 20 phones
+  on bad connections, a reconnect storm, the deadline. Answers come from the content and the
+  target's catalogue, photos are generated price tags. Checks scores against the rules, views
+  against each other, leaks, live-update latency and convergence; reports the judge's verdicts
+  against the intent. Games are deleted afterwards.
+
 ## Next
 
 ### Number answers: `best_by_deadline`
@@ -227,7 +238,8 @@ recap) and host point adjustments are built._
 
 ### Game-day hardening
 - PWA install.
-- Rehearsal: 12 fake players running a full game (a Playwright spec is the natural home).
+- Rehearsal: done by the simulator (`make sim TARGET=prod`); run it after each deploy that
+  touches play, and fix what its report finds.
 - Back up `/data` before the event.
 
 ## Also needed

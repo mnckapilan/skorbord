@@ -59,6 +59,8 @@ web/src/                routes/ (screens), components/ (app components), compone
                         (vendored shadcn + neobrutalism), lib/ (api, live updates, queries)
 web/e2e/                Playwright browser tests; fixtures.ts (server per worker, game, phones)
 scripts/ikea/           IKEA catalogue snapshot tool (+ README with jq recipes)
+sim/                    game simulator: bots + browser phones play whole games against a
+                        server and report (own uv project, imports the backend; README)
 .railway/railway.ts     Railway infrastructure as code
 .github/workflows/ci.yml  CI + deploy
 ```
@@ -76,6 +78,10 @@ Run everything through `make` from the repo root (`make help` lists them all):
 - `make e2e`: browser tests (Playwright). **Also run it before you're done if you touched the
   UI, live updates or anything a player does.** CI runs it too. Pass Playwright flags with
   `ARGS`, e.g. `make e2e ARGS="-g offline --headed"`. One-off setup: `make e2e-install`.
+- `make sim TARGET=local|prod`: the game simulator (`sim/README.md`): scenarios with up to 20
+  phones on bad connections, races, host chaos and bad input, checked against the rules; report
+  in `sim/reports/`. It plays against production with the real judge and deletes its `[sim]`
+  games afterwards (`make sim-cleanup TARGET=prod` after a crash). Never while a real game is on.
 - `make fix`: auto-fix lint and formatting
 - `make api-types`: regenerate `web/src/lib/api-types.ts` after changing any API/Pydantic model
   (CI fails if it's stale). Never hand-edit that file.

@@ -3,7 +3,7 @@
 #   make dev-api API_PORT=8100
 #   make dev-web WEB_PORT=5200 API_PORT=8100
 #   make dev-web HOST=0.0.0.0        # reachable from a phone on the same Wi-Fi
-.PHONY: help install e2e-install dev-api dev-web lint fix test e2e check api-types check-api-types reset-data ikea-snapshot catalogue catalogue-upload docker
+.PHONY: help install e2e-install sim-install sim sim-cleanup dev-api dev-web lint fix test e2e check api-types check-api-types reset-data ikea-snapshot catalogue catalogue-upload docker
 
 HOST ?= 127.0.0.1
 API_PORT ?= 8000
@@ -16,8 +16,9 @@ CATALOGUE_URL ?= http://127.0.0.1:$(API_PORT)
 help: ## Show this help
 	@grep -E '^[a-z0-9-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  %-16s %s\n", $$1, $$2}'
 
-install: ## Install backend and web dependencies
+install: ## Install backend, simulator and web dependencies
 	cd backend && uv sync
+	cd sim && uv sync
 	cd web && pnpm install
 
 e2e-install: ## Download the browsers the e2e tests use (Chromium, WebKit)
@@ -34,20 +35,36 @@ dev-web: ## Run the Vite dev server, proxying /api to API_PORT (HOST, WEB_PORT, 
 
 lint: ## Lint, format-check and typecheck everything
 	cd backend && uv run ruff check . && uv run ruff format --check . && uv run mypy
+	cd sim && uv run ruff check . && uv run ruff format --check . && uv run mypy
 	cd web && pnpm lint && pnpm format:check && pnpm typecheck
 
 fix: ## Auto-fix lint and formatting everywhere
 	cd backend && uv run ruff check --fix . && uv run ruff format .
+	cd sim && uv run ruff check --fix . && uv run ruff format .
 	cd web && pnpm lint --fix && pnpm format
 
 test: ## Run all unit tests
 	cd backend && uv run pytest -q
+	cd sim && uv run pytest -q
 	cd web && pnpm test
 
 # Builds the web app, serves it with uvicorn on a temp data dir (one per worker) and drives it
 # in phone-sized Chromium and WebKit. ARGS go to Playwright, e.g. ARGS="-g offline --headed".
 e2e: ## Browser tests (Playwright) against a production build (ARGS=...)
 	cd web && pnpm e2e $(ARGS)
+
+# Game simulator (sim/README.md): bots and browser phones play whole games against a server.
+#   make sim TARGET=prod                      every scenario but the slow ones
+#   make sim TARGET=prod ARGS="--scenario races --witnesses 2 --keep"
+TARGET ?= local
+sim-install: ## One-off: Chromium for the simulator's browser phones
+	cd sim && uv sync && uv run playwright install chromium
+
+sim: ## Simulate games against TARGET (prod, local or a URL); report in sim/reports/
+	cd sim && uv run skorbord-sim run --target $(TARGET) $(ARGS)
+
+sim-cleanup: ## Delete every game the simulator left on TARGET
+	cd sim && uv run skorbord-sim cleanup --target $(TARGET)
 
 check: lint test check-api-types ## Everything CI runs (except Docker and e2e)
 

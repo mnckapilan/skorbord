@@ -25,7 +25,9 @@ jobs:
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           enable-cache: true
-          cache-dependency-glob: backend/uv.lock
+          cache-dependency-glob: |
+            backend/uv.lock
+            sim/uv.lock
       - name: Install
         run: uv sync --locked
       - name: Ruff lint
@@ -36,6 +38,14 @@ jobs:
         run: uv run mypy
       - name: Pytest
         run: uv run pytest -q
+      - name: Simulator (lint, types, tests)
+        working-directory: sim
+        run: |
+          uv sync --locked
+          uv run ruff check --output-format=github .
+          uv run ruff format --check .
+          uv run mypy
+          uv run pytest -q
 
   web:
     name: Web (lint, types, tests, build)

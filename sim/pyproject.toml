@@ -1,0 +1,57 @@
+[project]
+name = "skorbord-sim"
+version = "0.1.0"
+description = "Game simulator: bots and browser phones playing a whole game against a server"
+requires-python = ">=3.13"
+dependencies = [
+    "httpx>=0.29.0",
+    "pillow>=12.0.0",
+    "playwright>=1.56.0",
+    "skorbord",
+]
+
+[project.scripts]
+skorbord-sim = "skorbord_sim.cli:main"
+
+[tool.uv.sources]
+skorbord = { path = "../backend", editable = true }
+
+[dependency-groups]
+dev = [
+    "mypy>=2.4.1",
+    "pytest>=9.2.0",
+    "pytest-asyncio>=1.5.0",
+    "ruff>=0.17.6",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/skorbord_sim"]
+
+[tool.ruff]
+line-length = 100
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF", "ASYNC", "PT", "N"]
+# The sim waits on wall-clock deadlines and polls simulated signal on purpose; the report and
+# the Board use typographic symbols.
+ignore = ["ASYNC109", "ASYNC110", "RUF001"]
+
+[tool.mypy]
+strict = true
+files = ["src", "tests"]
+plugins = ["pydantic.mypy"]
+
+[[tool.mypy.overrides]]
+module = ["PIL.*"]
+follow_untyped_imports = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+filterwarnings = ["error"]
