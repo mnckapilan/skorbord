@@ -1,4 +1,4 @@
-import { useQueryClient } from '@tanstack/react-query'
+import { type QueryClient, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useSyncExternalStore } from 'react'
 
 /**
@@ -167,13 +167,31 @@ export function useLiveDown(): boolean {
   return status === 'reconnecting' || status === 'offline'
 }
 
+/**
+ * Refetch everything after a ping. A query's first fetch can't be restarted (TanStack Query
+ * joins the one in flight instead of cancelling it, as it does once there's data), so a ping
+ * that lands while a screen is loading would be lost: that fetch may have read the server
+ * before the change, and nothing refetches for `staleTime`. Fetch those again once they land.
+ */
+export async function resync(queryClient: QueryClient) {
+  const loading = new Set(
+    queryClient
+      .getQueryCache()
+      .findAll({ fetchStatus: 'fetching' })
+      .filter((q) => q.state.data === undefined),
+  )
+  await queryClient.invalidateQueries()
+  if (loading.size > 0)
+    await queryClient.invalidateQueries({ predicate: (q) => loading.has(q) })
+}
+
 /** Keeps all queries fresh: mount once, at the app root. */
 export function useLiveUpdates(url = '/api/events') {
   const queryClient = useQueryClient()
 
   useEffect(() => {
     const stop = connectLive(url, {
-      onSync: () => void queryClient.invalidateQueries(),
+      onSync: () => void resync(queryClient),
       onStatus: setLiveStatus,
     })
     return () => {

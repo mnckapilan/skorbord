@@ -1,9 +1,9 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClient, QueryClientProvider, QueryObserver } from '@tanstack/react-query'
 import { act, render, renderHook, screen } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { LiveStrip } from '@/components/LiveStrip'
-import { LIVE, useLiveStatus, useLiveUpdates } from './live'
+import { LIVE, resync, useLiveStatus, useLiveUpdates } from './live'
 
 class MockEventSource {
   static instances: MockEventSource[] = []
@@ -264,4 +264,29 @@ it('shows a strip while reconnecting or offline', () => {
   goOnline()
   step(() => latest().emit('hello'))
   expect(strip).toBeEmptyDOMElement()
+})
+
+it('fetches a loading screen again when a ping lands mid-load', async () => {
+  vi.useRealTimers()
+  const queryClient = new QueryClient()
+  let release = () => {}
+  let calls = 0
+  const queryFn = vi.fn(async () => {
+    calls += 1
+    // The first fetch read the server before the change; it answers after the ping.
+    if (calls === 1) await new Promise<void>((r) => (release = r))
+    return calls
+  })
+  const observer = new QueryObserver(queryClient, { queryKey: ['x'], queryFn })
+  const stop = observer.subscribe(() => {})
+  await vi.waitFor(() => expect(queryFn).toHaveBeenCalledTimes(1))
+  const synced = resync(queryClient)
+  release()
+  await synced
+  expect(queryFn).toHaveBeenCalledTimes(2)
+  expect(queryClient.getQueryData(['x'])).toBe(2)
+  // Once there's data, one refetch per ping is enough.
+  await resync(queryClient)
+  expect(queryFn).toHaveBeenCalledTimes(3)
+  stop()
 })
