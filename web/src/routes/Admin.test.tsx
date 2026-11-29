@@ -87,6 +87,13 @@ it('ingests #token from the hash, stores it and strips the hash', async () => {
   )
 })
 
+it('leads back home to all your games', async () => {
+  mockApi(base())
+  renderApp(<App />, '/g/g1/admin')
+  await userEvent.click(await screen.findByRole('link', { name: 'All games' }))
+  expect(screen.getByRole('heading', { name: 'Your games' })).toBeInTheDocument()
+})
+
 it('without a token the admin screen explains itself', () => {
   localStorage.clear()
   mockApi(base())

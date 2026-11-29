@@ -1,15 +1,18 @@
 import { useQuery } from '@tanstack/react-query'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Outlet, useLocation, useParams } from 'react-router-dom'
+import { Link, Outlet, useLocation, useParams } from 'react-router-dom'
 import { GameBar, type MyScore } from '@/components/GameBar'
 import { Moment, type MomentContent } from '@/components/motion/Moment'
+import { Screen } from '@/components/Screen'
 import { TabBar } from '@/components/TabBar'
-import type { Clock, GameView } from '@/lib/api'
+import { buttonVariants } from '@/components/ui/button'
+import { ApiError, type Clock, type GameView } from '@/lib/api'
 import { backFor } from '@/lib/back'
 import { InGameBar, ShowsTabs } from '@/lib/gameBar'
 import { useLiveDown } from '@/lib/live'
 import { gameQuery, leaderboardQuery } from '@/lib/queries'
 import { useMyTeam } from '@/lib/myTeam'
+import { clearSession, forgetAdminToken, getSession } from '@/lib/session'
 import { useGameToasts } from '@/lib/useGameToasts'
 
 /**
@@ -31,6 +34,9 @@ export function GameLayout() {
   const tabs = back === null
   const [moment, setMoment] = useClockMoments(game.data)
   const clear = useCallback(() => setMoment(null), [setMoment])
+  if (game.error instanceof ApiError && game.error.status === 404) {
+    return <GameGone gameId={gameId} />
+  }
   return (
     <InGameBar.Provider value={bar}>
       <ShowsTabs.Provider value={tabs}>
@@ -40,6 +46,22 @@ export function GameLayout() {
         <Moment moment={moment} onDone={clear} />
       </ShowsTabs.Provider>
     </InGameBar.Provider>
+  )
+}
+
+/** A link to a game that was deleted (or never existed): forget it here and offer the way home. */
+function GameGone({ gameId }: { gameId: string }) {
+  useEffect(() => {
+    if (getSession()?.gameId === gameId) clearSession()
+    forgetAdminToken(gameId)
+  }, [gameId])
+  return (
+    <Screen title="Game not found">
+      <p role="alert">This game has ended or was deleted.</p>
+      <Link to="/" className={buttonVariants({ size: 'xl', className: 'w-full' })}>
+        Go home
+      </Link>
+    </Screen>
   )
 }
 

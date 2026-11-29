@@ -47,13 +47,79 @@ it('create and join-with-code lead back home', async () => {
   expect(screen.getByRole('link', { name: 'Create a game' })).toBeInTheDocument()
 })
 
-it('Home redirects to the game when a session exists', async () => {
+const me = {
+  player_id: 'p1',
+  name: 'Ann',
+  game_id: 'g1',
+  team_id: 't1',
+  join_code: 'K7QHPX',
+  can_change_team: true,
+}
+
+it('Home offers to continue the game this phone joined', async () => {
   setSession(session)
-  mockApi({ 'GET /api/games/g1': () => gameView() })
+  mockApi({ 'GET /api/games/g1': () => gameView(), 'GET /api/me': () => me })
   renderApp(<App />)
   expect(
     await screen.findByRole('heading', { name: 'Store Showdown' }),
   ).toBeInTheDocument()
+  expect(screen.getByText("You're Ann in Red")).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('link', { name: 'Continue' }))
+  expect(await screen.findByRole('link', { name: 'Team' })).toBeInTheDocument()
+  expect(screen.queryByRole('link', { name: 'Continue' })).not.toBeInTheDocument()
+})
+
+it('Home still offers to continue while the server is out of reach', async () => {
+  setSession(session)
+  mockApi({
+    'GET /api/games/g1': () => jsonResponse({}, { status: 500 }),
+    'GET /api/me': () => jsonResponse({}, { status: 500 }),
+  })
+  renderApp(<App />)
+  expect(await screen.findByRole('heading', { name: 'Your game' })).toBeInTheDocument()
+  expect(screen.getByRole('link', { name: 'Continue' })).toHaveAttribute('href', '/g/g1')
+})
+
+it('Home forgets a game that was deleted', async () => {
+  setSession(session)
+  mockApi({ 'GET /api/me': () => jsonResponse({}, { status: 401 }) })
+  renderApp(<App />)
+  await waitFor(() => expect(getSession()).toBeNull())
+  expect(screen.queryByRole('link', { name: 'Continue' })).not.toBeInTheDocument()
+  expect(screen.getByRole('link', { name: 'Join a game' })).toBeInTheDocument()
+})
+
+it('Home drops admin games that no longer exist', async () => {
+  setAdminToken('gone', 'atok')
+  mockApi({})
+  renderApp(<App />)
+  await waitFor(() => expect(getAdminToken('gone')).toBeNull())
+  expect(screen.queryByRole('heading', { name: 'Your games' })).not.toBeInTheDocument()
+})
+
+it('a link to a deleted game says so, forgets it and leads home', async () => {
+  setSession(session)
+  setAdminToken('g1', 'atok')
+  mockApi({})
+  renderApp(<App />, '/g/g1/board')
+  expect(
+    await screen.findByRole('heading', { name: 'Game not found' }),
+  ).toBeInTheDocument()
+  expect(getSession()).toBeNull()
+  expect(getAdminToken('g1')).toBeNull()
+  expect(screen.queryByRole('navigation', { name: 'Main' })).not.toBeInTheDocument()
+  await userEvent.click(screen.getByRole('link', { name: 'Go home' }))
+  expect(screen.getByRole('link', { name: 'Join a game' })).toBeInTheDocument()
+})
+
+it("a deleted game doesn't touch the session for another game", async () => {
+  setSession({ ...session, gameId: 'g2' })
+  mockApi({})
+  renderApp(<App />, '/g/g1')
+  expect(
+    await screen.findByRole('heading', { name: 'Game not found' }),
+  ).toBeInTheDocument()
+  expect(getSession()?.gameId).toBe('g2')
 })
 
 it('Home lists games you admin', async () => {

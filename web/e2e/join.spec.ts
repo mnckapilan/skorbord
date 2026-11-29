@@ -72,3 +72,33 @@ test('teams lock during a round, and the host can still move people', async ({
   await host.getByLabel('Move Ada to').selectOption({ label: 'Blue' })
   await expect(page.getByRole('heading', { level: 1, name: 'Blue' })).toBeVisible()
 })
+
+test('home offers to continue a game, and forgets one that was deleted', async ({
+  page,
+  game,
+  request,
+  server,
+}) => {
+  await joinTeam(page, game, game.teams[0]!, 'Ada')
+  await page.getByRole('link', { name: 'Team' }).click()
+  await page.getByRole('link', { name: 'Play a different game' }).click()
+  await expect(page.getByRole('heading', { name: 'E2E game' })).toBeVisible()
+  await expect(page.getByText("You're Ada in Red")).toBeVisible()
+  await page.getByRole('link', { name: 'Continue' }).click()
+  await expect(page).toHaveURL(/\/g\/[^/]+$/)
+
+  const gone = await request.delete(`${server.url}/api/games/${game.id}`, {
+    headers: { 'X-Admin-Token': game.adminToken },
+  })
+  expect(gone.ok()).toBe(true)
+
+  // An old link to it explains itself and leads home, where it's no longer offered.
+  await page.goto(`/g/${game.id}/board`)
+  await expect(page.getByRole('heading', { name: 'Game not found' })).toBeVisible()
+  await page.getByRole('link', { name: 'Go home' }).click()
+  await expect(page.getByRole('link', { name: 'Join a game' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Continue' })).toBeHidden()
+  await page.reload()
+  await expect(page.getByRole('link', { name: 'Join a game' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Continue' })).toBeHidden()
+})

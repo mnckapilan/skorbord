@@ -118,7 +118,9 @@ it('shows errors', async () => {
 })
 
 it('shows a game error', async () => {
-  mockApi({})
+  mockApi({
+    'GET /api/games/g1': () => jsonResponse({ detail: 'Boom.' }, { status: 500 }),
+  })
   renderApp(<App />, '/g/g1/gallery')
-  expect(await screen.findByRole('alert')).toHaveTextContent('Not found.')
+  expect(await screen.findByRole('alert')).toHaveTextContent('Boom.')
 })

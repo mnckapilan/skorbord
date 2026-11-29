@@ -46,6 +46,10 @@ export class ApiError extends Error {
   }
 }
 
+/** The server doesn't know it (404), or no longer knows you (401): a deleted game, say. */
+export const isGone = (error: Error | null) =>
+  error instanceof ApiError && (error.status === 404 || error.status === 401)
+
 /**
  * The server never answered: no connection, or one too slow to be useful. Store Wi-Fi does
  * this a lot, often while the phone still thinks it's online.

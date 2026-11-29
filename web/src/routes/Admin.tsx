@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { useEffect } from 'react'
-import { useLocation, useNavigate, useParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { CatalogueSection } from '@/components/admin/CatalogueSection'
 import { DeleteGameButton } from '@/components/admin/DeleteGameButton'
 import { ClockSection } from '@/components/admin/ClockSection'
@@ -10,7 +10,7 @@ import { JoinCodeSection } from '@/components/admin/JoinCodeSection'
 import { TeamsSection } from '@/components/admin/TeamsSection'
 import { ErrorScreen } from '@/components/ErrorScreen'
 import { Screen } from '@/components/Screen'
-import { Button } from '@/components/ui/button'
+import { Button, buttonVariants } from '@/components/ui/button'
 import { adminQuery, gameQuery } from '@/lib/queries'
 import { ApiError } from '@/lib/api'
 import {
@@ -59,7 +59,14 @@ export function Admin() {
   const adminLink = `${window.location.origin}/g/${gameId}/admin#token=${token}`
 
   return (
-    <Screen title="Admin">
+    <Screen
+      title="Admin"
+      aside={
+        <Link to="/" className={buttonVariants({ variant: 'neutral' })}>
+          All games
+        </Link>
+      }
+    >
       <JoinCodeSection code={admin.data.join_code} />
       <ClockSection game={game.data} token={token} hasTeams={teams.length > 0} />
       <JudgingSection game={game.data} teams={teams} token={token} />

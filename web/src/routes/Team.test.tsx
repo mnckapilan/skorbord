@@ -36,6 +36,21 @@ const playing = {
   server_now: '2026-01-01T12:01:00Z',
 }
 
+it('leads home to play a different game', async () => {
+  mockApi({
+    'GET /api/games/g1': () => gameView({ teams: [{ ...red, players: [ann] }] }),
+    'GET /api/me': () => me({ team_id: 't1' }),
+  })
+  renderApp(<App />, '/g/g1/team')
+  await userEvent.click(
+    await screen.findByRole('link', { name: 'Play a different game' }),
+  )
+  expect(await screen.findByRole('link', { name: 'Continue' })).toHaveAttribute(
+    'href',
+    '/g/g1',
+  )
+})
+
 it('without a team: pick one from the list and join it from the bar', async () => {
   let view = gameView({ teams: [red, blue], unassigned: [ann] })
   const calls = mockApi({

@@ -1,14 +1,71 @@
 import { useQuery } from '@tanstack/react-query'
 import { m } from 'motion/react'
-import { Link, Navigate } from 'react-router-dom'
+import { useCallback, useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { buttonVariants } from '@/components/ui/button'
 import { Wordmark } from '@/components/Wordmark'
-import { gameQuery } from '@/lib/queries'
-import { adminGameIds, getSession } from '@/lib/session'
+import { isGone } from '@/lib/api'
+import { teamOf } from '@/lib/myTeam'
+import { gameQuery, meQuery } from '@/lib/queries'
+import {
+  adminGameIds,
+  clearSession,
+  forgetAdminToken,
+  getSession,
+  type StoredSession,
+} from '@/lib/session'
 import { cn } from '@/lib/utils'
 
-function AdminGameLink({ gameId }: { gameId: string }) {
-  const { data } = useQuery(gameQuery(gameId))
+/**
+ * The game this phone joined, to carry on with. Checked first: a game that was deleted (or a
+ * player the host removed) quietly forgets the session and the card never shows.
+ */
+function ContinueCard({ session }: { session: StoredSession }) {
+  const game = useQuery({ ...gameQuery(session.gameId), retry: false })
+  const me = useQuery(meQuery(session.token))
+  const gone = isGone(game.error) || isGone(me.error)
+  useEffect(() => {
+    if (gone) clearSession()
+  }, [gone])
+  if (gone || game.isPending || me.isPending) return null
+
+  const teamId = teamOf(game.data, session.playerId)
+  const team = game.data?.teams.find((t) => t.id === teamId)
+  const who = [me.data && `You're ${me.data.name}`, team && `in ${team.name}`]
+    .filter(Boolean)
+    .join(' ')
+  return (
+    <section
+      aria-labelledby="continue-heading"
+      className="space-y-3 rounded-base border-3 border-border bg-secondary-background p-4 shadow-shadow"
+    >
+      <h2 id="continue-heading" className="text-xl">
+        {game.data?.title ?? 'Your game'}
+      </h2>
+      {who && <p>{who}</p>}
+      <Link
+        to={`/g/${session.gameId}`}
+        className={buttonVariants({ size: 'xl', className: 'w-full' })}
+      >
+        Continue
+      </Link>
+    </section>
+  )
+}
+
+function AdminGameLink({
+  gameId,
+  onGone,
+}: {
+  gameId: string
+  onGone: (id: string) => void
+}) {
+  const { data, error } = useQuery({ ...gameQuery(gameId), retry: false })
+  const gone = isGone(error)
+  useEffect(() => {
+    if (gone) onGone(gameId)
+  }, [gone, gameId, onGone])
+  if (gone) return null
   return (
     <Link
       to={`/g/${gameId}/admin`}
@@ -34,9 +91,11 @@ const BITS: [string, string, string, string, number][] = [
 
 export function Home() {
   const session = getSession()
-  if (session) return <Navigate to={`/g/${session.gameId}`} replace />
-
-  const games = adminGameIds()
+  const [games, setGames] = useState(adminGameIds)
+  const forget = useCallback((id: string) => {
+    forgetAdminToken(id)
+    setGames((ids) => ids.filter((g) => g !== id))
+  }, [])
   return (
     <main className="relative flex min-h-dvh flex-col justify-center overflow-hidden bg-brand px-5 pt-[max(4.5rem,env(safe-area-inset-top))] pb-[max(4.5rem,env(safe-area-inset-bottom))]">
       <div aria-hidden="true" className="pointer-events-none absolute inset-0">
@@ -95,6 +154,8 @@ export function Home() {
           </div>
         </m.div>
 
+        {session && <ContinueCard session={session} />}
+
         <m.nav
           aria-label="Start"
           className="flex flex-col gap-4"
@@ -127,7 +188,7 @@ export function Home() {
           <section className="space-y-3">
             <h2 className="text-xl text-brand-foreground">Your games</h2>
             {games.map((id) => (
-              <AdminGameLink key={id} gameId={id} />
+              <AdminGameLink key={id} gameId={id} onGone={forget} />
             ))}
           </section>
         )}

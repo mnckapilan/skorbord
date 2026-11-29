@@ -126,6 +126,12 @@ export function Team() {
 
       <Unassigned game={game.data} />
       <InviteCard code={me.data.join_code} />
+      <Link
+        to="/"
+        className={buttonVariants({ variant: 'neutral', className: 'w-full' })}
+      >
+        Play a different game
+      </Link>
 
       {canChange && (
         <StickyBar>
