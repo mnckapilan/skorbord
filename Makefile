@@ -3,7 +3,7 @@
 #   make dev-api API_PORT=8100
 #   make dev-web WEB_PORT=5200 API_PORT=8100
 #   make dev-web HOST=0.0.0.0        # reachable from a phone on the same Wi-Fi
-.PHONY: help install e2e-install sim-install sim sim-cleanup dev-api dev-web lint fix test e2e check api-types check-api-types reset-data ikea-snapshot catalogue catalogue-upload docker
+.PHONY: help install e2e-install sim-install sim sim-cleanup prod-wipe dev-api dev-web lint fix test e2e check api-types check-api-types reset-data ikea-snapshot catalogue catalogue-upload docker
 
 HOST ?= 127.0.0.1
 API_PORT ?= 8000
@@ -65,6 +65,9 @@ sim: ## Simulate games against TARGET (prod, local or a URL); report in sim/repo
 
 sim-cleanup: ## Delete every game the simulator left on TARGET
 	cd sim && uv run skorbord-sim cleanup --target $(TARGET)
+
+prod-wipe: ## Wipe production's games, players, answers and photos (asks first; keeps the IKEA catalogue)
+	./scripts/prod/wipe-game-db.sh
 
 check: lint test check-api-types ## Everything CI runs (except Docker and e2e)
 

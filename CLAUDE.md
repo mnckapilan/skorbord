@@ -90,6 +90,9 @@ Run everything through `make` from the repo root (`make help` lists them all):
 - `make api-types`: regenerate `web/src/lib/api-types.ts` after changing any API/Pydantic model
   (CI fails if it's stale). Never hand-edit that file.
 - `make reset-data`: wipe the local dev DB and photos
+- `make prod-wipe`: wipe **production's** games, players, answers and photos for a fresh start
+  (lists them, asks you to type `wipe`; keeps the IKEA catalogue). Needs a `railway link`ed
+  checkout or `RAILWAY_PROJECT`. Never while a real game is on.
 - `make ikea-snapshot` / `make catalogue` / `make catalogue-upload CATALOGUE_URL=...`: pull IKEA
   data, build `ikea.db`, upload it (see `scripts/ikea/README.md`)
 
