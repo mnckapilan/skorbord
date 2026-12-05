@@ -4,6 +4,6 @@
   "description": "Tooling for Railway infrastructure-as-code (.railway/railway.ts). The app lives in backend/ and web/.",
   "packageManager": "pnpm@12.18.0",
   "devDependencies": {
-    "railway": "3.19.1"
+    "railway": "3.20.3"
   }
 }
