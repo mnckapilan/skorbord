@@ -119,3 +119,17 @@ Infrastructure is defined in `.railway/railway.ts`: one service built from the
 | `JUDGE_MODEL` | `deepseek/deepseek-v4.1-flash-1017` | OpenRouter model for judging |
 | `JUDGE_TIMEOUT_SECONDS` | `15` | After this the answer goes to the host |
 | `PORT` | `8000` | Set by Railway |
+
+## Disclaimer
+
+Skorbord is an independent hobby project. It is not affiliated with, endorsed by, sponsored by
+or otherwise connected to IKEA, Inter IKEA Systems B.V. or the Ingka Group. IKEA, product names
+such as BILLY or KIVIK, and IKEA's colours are trademarks of their respective owners and are
+used here only to describe the game, which is played in an IKEA store. The IKEA catalogue tool
+(`scripts/ikea`) reads IKEA's public, unofficial web endpoints; they can change without notice,
+and you are responsible for using them in line with IKEA's terms. Product data and prices may
+be out of date or wrong.
+
+## License
+
+[MIT](LICENSE)

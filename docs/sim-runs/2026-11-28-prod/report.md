@@ -39,16 +39,16 @@ What each answer was meant to be, and what the model or catalogue decided (befor
 | happy | warmup-logo | [photo] IKEA logo | correct | correct | correct | Photo shows the blue and yellow IKEA logo sign on a slatted wall. |
 | happy | warmup-logo | [photo] IKEA logo | correct | correct | correct | Clear IKEA logo sign on grey slatted wall. |
 | happy | warmup-logo | [photo] IKEA logo | correct | correct | correct | Clear IKEA logo sign: blue rectangle, yellow oval, blue IKEA letters on slatted wall. |
-| happy | kapilans-house | [photo] team photo | review | - | review |  |
+| happy | hosts-house | [photo] team photo | review | - | review |  |
 | happy | palindrome | [photo] tag of KIVIK Cover for 1-seat sofa-bed £79.0 | correct | correct | correct | KIVIK Cover for 1-seat sofa-bed · £79.00 |
 | happy | starts-with-z | [photo] tag of ZEBRASÄV Pendant lamp £4.0 | correct | correct | correct | ZEBRASÄV Pendant lamp · £4.00 |
 | happy | palindrome | [photo] tag of KIVIK Cover for footstool with storage £39.0 | correct | correct | correct | KIVIK Cover for footstool with storage · £39.00 |
 | happy | starts-with-z | [photo] tag of ZEBRASÄV Pendant lamp £4.0 | correct | correct | correct | ZEBRASÄV Pendant lamp · £4.00 |
-| happy | kapilans-house | [photo] team photo | review | - | review |  |
+| happy | hosts-house | [photo] team photo | review | - | review |  |
 | happy | frakta-stock | 23380 | correct | correct | correct | Catalogue: FRAKTA quantity 21254 |
 | happy | palindrome | [photo] tag of KIVIK Cover for 1-seat sofa-bed £99.0 | correct | correct | correct | KIVIK Cover for 1-seat sofa-bed · £99.00 |
 | happy | frakta-stock | 21254 | correct | correct | correct | Catalogue: FRAKTA quantity 21254 |
-| happy | kapilans-house | [photo] team photo | review | - | review |  |
+| happy | hosts-house | [photo] team photo | review | - | review |  |
 | happy | cheapest-lamp | [photo] tag of BARLAST Table lamp £4.0 | correct | correct | correct | BARLAST Table lamp · £4.00 |
 | happy | frakta-stock | 22317 | correct | correct | correct | Catalogue: FRAKTA quantity 21254 |
 | happy | starts-with-z | [photo] tag of ZAMIOCULCAS Potted plant £15.0 | correct | correct | correct | ZAMIOCULCAS Potted plant · £15.00 |
@@ -147,7 +147,7 @@ What each answer was meant to be, and what the model or catalogue decided (befor
 | bad-network | warmup-logo | [photo] IKEA logo | correct | correct | correct | Photo shows a clear blue and yellow IKEA logo sign. |
 | bad-network | warmup-logo | [photo] IKEA logo | correct | correct | correct | Clear IKEA logo sign on a grey slatted wall |
 | bad-network | palindrome | [photo] tag of KIVIK Cover for 1-seat sofa-bed £99.0 | correct | correct | correct | KIVIK Cover for 1-seat sofa-bed · £99.00 |
-| bad-network | kapilans-house | [photo] team photo | review | - | review |  |
+| bad-network | hosts-house | [photo] team photo | review | - | review |  |
 | bad-network | frakta-stock | 21254 | correct | correct | correct | Catalogue: FRAKTA quantity 21254 |
 | bad-network | frakta-stock | 22317 | correct | correct | correct | Catalogue: FRAKTA quantity 21254 |
 | bad-network | frakta-stock | 24443 | correct | correct | correct | Catalogue: FRAKTA quantity 21254 |
@@ -156,9 +156,9 @@ What each answer was meant to be, and what the model or catalogue decided (befor
 | bad-network | starts-with-z | [photo] tag of ZEBRASÄV Pendant lamp £4.0 | correct | correct | correct | ZEBRASÄV Pendant lamp · £4.00 |
 | bad-network | palindrome | [photo] tag of KIVIK Cover for 1-seat sofa-bed £99.0 | correct | correct | correct | KIVIK Cover for 1-seat sofa-bed · £99.00 |
 | bad-network | starts-with-z | [photo] tag of ZEBRASÄV Pendant lamp £4.0 | correct | correct | correct | ZEBRASÄV Pendant lamp · £4.00 |
-| bad-network | kapilans-house | [photo] team photo | review | - | review |  |
+| bad-network | hosts-house | [photo] team photo | review | - | review |  |
 | bad-network | palindrome | [photo] tag of KIVIK Cover for 1-seat sofa-bed £79.0 | correct | correct | correct | KIVIK Cover for 1-seat sofa-bed · £79.00 |
-| bad-network | kapilans-house | [photo] team photo | review | - | review |  |
+| bad-network | hosts-house | [photo] team photo | review | - | review |  |
 | bad-network | frakta-stock | 25506 | correct | correct | correct | Catalogue: FRAKTA quantity 21254 |
 | bad-network | cheapest-lamp | [photo] tag of BLÅSTÅNG Pendant lamp shade £15.0 | correct | correct | correct | BLÅSTÅNG Pendant lamp shade · £15.00 |
 | bad-network | billy-stock | 129 | correct | correct | correct | Catalogue: BILLY quantity 123 |
@@ -174,12 +174,12 @@ What each answer was meant to be, and what the model or catalogue decided (befor
 | bad-network | kallax-aisle | aisle 00, bin 03 | correct | correct | correct | Matches the catalogue (aisle_bin) |
 | bad-network | soft-toy | [photo] tag of ALPTALL Soft toy £4.0 | correct | correct | correct | ALPTALL Soft toy · £4.00 |
 | bad-network | dearest-seat | [photo] tag of EKTORP 3-seat sofa £549.0 | unknown | incorrect | incorrect | EKTORP 3-seat sofa · £549.00. Photos: Photo 2 is a cartoon illustration, not a real photo of a teammate sitting on a sof |
-| bad-network | kapilans-house | [photo] team photo | review | - | review |  |
+| bad-network | hosts-house | [photo] team photo | review | - | review |  |
 | bad-network | cheapest-lamp | [photo] tag of BARLAST Floor lamp £8.0 | correct | correct | correct | BARLAST Floor lamp · £8.00 |
 | bad-network | starts-with-z | [photo] tag of ZAMIOCULCAS Potted plant £15.0 | correct | correct | correct | ZAMIOCULCAS Potted plant · £15.00 |
 | bad-network | cheapest-lamp | [photo] tag of BARLAST Table lamp £4.0 | correct | correct | correct | BARLAST Table lamp · £4.00 |
 | bad-network | malm-packages | 5 | correct | correct | correct | Catalogue: MALM packages 3 |
-| bad-network | kapilans-house | [photo] team photo | review | - | review |  |
+| bad-network | hosts-house | [photo] team photo | review | - | review |  |
 | bad-network | long-name | [photo] tag of CAMPANULA PORTENSCHLAGIANA Potted plant £2.4 | unknown | error | review | Judge returned an unreadable answer |
 | bad-network | dearest-seat | [photo] tag of EKTORP 3-seat sofa £499.0 | unknown | incorrect | incorrect | EKTORP 3-seat sofa · £499.00. Photos: Photo 2 is a cartoon illustration, not a real photo of a teammate sitting on the s |
 | bad-network | malm-packages | 6 | correct | correct | correct | Catalogue: MALM packages 3 |
