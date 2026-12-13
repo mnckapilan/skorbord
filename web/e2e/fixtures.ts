@@ -61,6 +61,8 @@ export const test = base.extend<Fixtures, { server: Server }>({
   game: async ({ request, server }, use) => {
     const created = await request.post(`${server.url}/api/games`, {
       data: { title: 'E2E game' },
+      // The server's key skips the per-network limit on new games: every test makes one.
+      headers: { 'X-Admin-Token': ADMIN_KEY },
     })
     expect(created.ok()).toBe(true)
     const { game_id: id, admin_token: adminToken } = (await created.json()) as {

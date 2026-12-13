@@ -12,6 +12,7 @@ from typing import Annotated
 from fastapi import (
     APIRouter,
     BackgroundTasks,
+    Depends,
     Form,
     HTTPException,
     Query,
@@ -38,6 +39,16 @@ from skorbord.deps import (
 )
 from skorbord.events import Broker
 from skorbord.judge import Judge
+from skorbord.limits import (
+    CREATE_GAME,
+    JOIN,
+    JOIN_MISS,
+    ClientIp,
+    Limiter,
+    LimiterDep,
+    PlayerSend,
+    per_ip,
+)
 from skorbord.models import (
     AdjustBody,
     Adjustment,
@@ -118,8 +129,13 @@ def _ping() -> ServerSentEvent:
 
 
 @router.get("/events", response_class=EventSourceResponse, response_model=None)
-async def events(request: Request) -> EventSourceResponse:
+async def events(request: Request, ip: ClientIp, limiter: LimiterDep) -> EventSourceResponse:
     broker: Broker = request.app.state.broker
+    if not limiter.open_stream(ip):
+        # The web app retries with backoff, like after any dropped connection.
+        raise HTTPException(
+            status_code=429, detail="Too many live connections.", headers={"Retry-After": "30"}
+        )
 
     async def stream() -> AsyncIterator[ServerSentEvent]:
         queue = broker.subscribe()
@@ -130,6 +146,7 @@ async def events(request: Request) -> EventSourceResponse:
                 yield ServerSentEvent(event="changed", data="changed")
         finally:
             broker.unsubscribe(queue)
+            limiter.close_stream(ip)
 
     return EventSourceResponse(stream(), ping=15, ping_message_factory=_ping)
 
@@ -137,7 +154,7 @@ async def events(request: Request) -> EventSourceResponse:
 # --- public ------------------------------------------------------------------
 
 
-@router.post("/games", status_code=201)
+@router.post("/games", status_code=201, dependencies=[Depends(per_ip(CREATE_GAME))])
 async def create_game(body: CreateGameBody, conn: Db, broker: BrokerDep, now: Now) -> CreatedGame:
     game_id, admin_token = repo.create_game(conn, body.title, now)
     broker.publish()
@@ -152,16 +169,24 @@ async def get_game(game_id: str, conn: Db, content: ContentDep, now: Now) -> Gam
     return views.game_view(conn, content, game, now)
 
 
-def _game_by_code(conn: sqlite3.Connection, join_code: str) -> sqlite3.Row:
+def _game_by_code(
+    conn: sqlite3.Connection, limiter: Limiter, ip: str, join_code: str
+) -> sqlite3.Row:
+    """The game with this join code. Wrong codes count against the IP, so codes can't be
+    guessed one after another."""
+    limiter.check(JOIN_MISS, ip)
     game = repo.get_game_by_code(conn, join_code)
     if game is None:
+        limiter.take(JOIN_MISS, ip)
         raise _not_found("Game")
     return game
 
 
 @router.get("/join/{join_code}")
-async def join_info(join_code: str, conn: Db, content: ContentDep, now: Now) -> JoinInfo:
-    game = _game_by_code(conn, join_code)
+async def join_info(
+    join_code: str, conn: Db, content: ContentDep, now: Now, limiter: LimiterDep, ip: ClientIp
+) -> JoinInfo:
+    game = _game_by_code(conn, limiter, ip, join_code)
     return JoinInfo(
         game_id=game["id"],
         game_title=game["title"],
@@ -169,7 +194,7 @@ async def join_info(join_code: str, conn: Db, content: ContentDep, now: Now) -> 
     )
 
 
-@router.post("/join/{join_code}", status_code=201)
+@router.post("/join/{join_code}", status_code=201, dependencies=[Depends(per_ip(JOIN))])
 async def join(
     join_code: str,
     body: JoinBody,
@@ -177,9 +202,11 @@ async def join(
     content: ContentDep,
     broker: BrokerDep,
     now: Now,
+    limiter: LimiterDep,
+    ip: ClientIp,
 ) -> Session:
     """Join the game with a name; you pick or start a team next."""
-    game_id = _game_by_code(conn, join_code)["id"]
+    game_id = _game_by_code(conn, limiter, ip, join_code)["id"]
     if body.request_id is not None:
         # The same phone sending the same join again (its reply got lost): same player.
         earlier = repo.get_player_by_request(conn, game_id, body.request_id)
@@ -243,7 +270,7 @@ def _move(conn: sqlite3.Connection, player: sqlite3.Row, team_id: str) -> None:
         repo.delete_team(conn, left)
 
 
-@router.put("/me/team")
+@router.put("/me/team", dependencies=[PlayerSend])
 async def pick_team(
     body: PickTeamBody, player: Player, conn: Db, content: ContentDep, broker: BrokerDep, now: Now
 ) -> Me:
@@ -257,7 +284,7 @@ async def pick_team(
     return _me(conn, content, _reload(conn, player), now)
 
 
-@router.post("/me/team", status_code=201)
+@router.post("/me/team", status_code=201, dependencies=[PlayerSend])
 async def start_team(
     body: NewTeamBody, player: Player, conn: Db, content: ContentDep, broker: BrokerDep, now: Now
 ) -> Me:
@@ -375,7 +402,7 @@ def _start_judging(
     )
 
 
-@router.post("/submissions", status_code=201)
+@router.post("/submissions", status_code=201, dependencies=[PlayerSend])
 async def submit(
     body: SubmitBody,
     player: TeamPlayer,
@@ -424,7 +451,7 @@ def _sent(
     return views.my_submission(conn, content, row, catalogues.current, clock)
 
 
-@router.post("/submissions/photo", status_code=201)
+@router.post("/submissions/photo", status_code=201, dependencies=[PlayerSend])
 async def submit_photo(
     challenge_id: Annotated[str, Form()],
     photo: list[UploadFile],
@@ -489,7 +516,7 @@ async def my_hints(player: Player, conn: Db, content: ContentDep) -> list[TakenH
     return views.taken_hints(conn, content, player["game_id"], player["team_id"])
 
 
-@router.post("/hints", status_code=201)
+@router.post("/hints", status_code=201, dependencies=[PlayerSend])
 async def take_hint(
     body: HintBody, player: TeamPlayer, conn: Db, content: ContentDep, broker: BrokerDep, now: Now
 ) -> TakenHint:

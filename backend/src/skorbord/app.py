@@ -18,6 +18,7 @@ from skorbord.events import Broker
 from skorbord.game import CONTENT
 from skorbord.judge import Judge, NullJudge, OpenRouterJudge
 from skorbord.judging import recover_unjudged
+from skorbord.limits import Limiter
 from skorbord.schema import Content
 from skorbord.settings import Settings
 
@@ -49,6 +50,7 @@ def create_app(
         app.state.settings = settings
         app.state.db = conn
         app.state.broker = Broker()
+        app.state.limiter = Limiter(enabled=settings.rate_limits)
         app.state.judge = judge_
         app.state.catalogue = catalogue = CatalogueStore(settings.catalogue_path)
         catalogue.load()

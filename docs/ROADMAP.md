@@ -294,6 +294,17 @@ order; notifications (live feed + toasts) are built._
 - Not done: Web Push to locked phones (iOS needs an installed PWA, plus keys and
   subscriptions), round-ending warnings, hints taken.
 
+### Rate limits (#18)
+- In-memory token buckets (`limits.py`), `429` with `Retry-After` and a plain `detail` the
+  phones already show. Per IP before a player has a token: new games 20/hour, joins 300 per
+  10 min, wrong join codes 20 per 10 min (then even the right code is refused, so codes can't
+  be guessed). Per player token after that: answers, photos, hints and team changes 30/min.
+  Per game: the host's changes 120/min. Live-update connections: 60 per IP, 1000 in total.
+- The client IP is `X-Real-IP`, which Railway's edge sets (`CLIENT_IP_HEADER`). `ADMIN_KEY`
+  is never limited; a game's own admin token is (anyone can create a game).
+- `RATE_LIMITS=false` turns them off; backend tests do (test_limits.py turns them on). Browser
+  tests run with them on and create games with `ADMIN_KEY`. `make sim` passes with them on.
+
 ## Next
 
 ### Number answers: `best_by_deadline`
