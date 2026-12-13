@@ -56,8 +56,9 @@ backend/src/skorbord/   app.py (factory + lifespan), api.py (/api routes), model
                         clock), photos.py (photo files), scoring.py (results + points),
                         judge.py (OpenRouter LLM judge + prompts, incl. price tags),
                         judging.py (catalogue checks + background judging), catalogue.py
-                        (IKEA catalogue DB), auth.py, deps.py, events.py (SSE broker),
-                        limits.py (rate limits), settings.py (env)
+                        (IKEA catalogue DB), storage.py (per-game caps, free-space
+                        guard, cleanup of idle games and stray photos), auth.py, deps.py,
+                        events.py (SSE broker), limits.py (rate limits), settings.py (env)
 backend/tests/          pytest; fixtures in conftest.py (tmp DATA_DIR, TestClient)
 web/src/                routes/ (screens), components/ (app components), components/ui/
                         (vendored shadcn + neobrutalism), lib/ (api, live updates, queries)

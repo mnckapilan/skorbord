@@ -405,3 +405,17 @@ class CatalogueStatus(_Model):
     products: int = 0
     # Item numbers the game content refers to that the loaded catalogue doesn't have.
     missing_items: list[str] = []
+
+
+class StorageStatus(_Model):
+    """Disk use on the data volume, for the operator (ADMIN_KEY only)."""
+
+    total_bytes: int
+    free_bytes: int
+    # Below this, new games and photos are refused.
+    min_free_bytes: int
+    accepting_uploads: bool
+    db_bytes: int
+    photo_count: int
+    photo_bytes: int
+    games: int

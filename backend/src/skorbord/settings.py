@@ -31,6 +31,19 @@ class Settings(BaseSettings):
     # Header the proxy puts the client's IP in (Railway's edge sets X-Real-IP); empty to use
     # the connecting address.
     client_ip_header: str = "x-real-ip"
+    # Storage limits (storage.py). Anyone can create a game, so no game may fill the disk. A
+    # real game has 12-20 players in 3-5 teams answering a few dozen challenges in 90 minutes;
+    # phones send ~300 KB photos. These leave plenty of room for that.
+    max_players_per_game: int = 40
+    max_teams_per_game: int = 12
+    max_submissions_per_game: int = 2000
+    max_photo_bytes_per_game: int = 300 * 1024 * 1024
+    # Below this much free space on the data dir, new games and photos are refused, so the
+    # game DB can still write.
+    min_free_bytes: int = 500 * 1024 * 1024
+    # Games with no activity for this long (finished or abandoned) are deleted, photos too.
+    game_retention_days: float = 30
+    cleanup_interval_seconds: float = 3600
 
     @property
     def db_path(self) -> Path:
