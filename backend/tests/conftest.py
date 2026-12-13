@@ -20,7 +20,13 @@ def data_dir(tmp_path: Path) -> Path:
 def settings(data_dir: Path, tmp_path: Path) -> Settings:
     # static_dir points at a missing dir by default so tests never depend on a frontend build.
     # The key is set explicitly so a real OPENROUTER_API_KEY in the environment is never used.
-    return Settings(data_dir=data_dir, static_dir=tmp_path / "no-static", openrouter_api_key=None)
+    # Rate limits are off: tests create many games from one client (test_limits.py turns them on).
+    return Settings(
+        data_dir=data_dir,
+        static_dir=tmp_path / "no-static",
+        openrouter_api_key=None,
+        rate_limits=False,
+    )
 
 
 @pytest.fixture

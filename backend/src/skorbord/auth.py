@@ -9,10 +9,11 @@ import secrets
 import sqlite3
 from typing import Annotated
 
-from fastapi import Depends, Header, HTTPException
+from fastapi import Depends, Header, HTTPException, Request
 
 from skorbord import repo
 from skorbord.deps import Db, SettingsDep
+from skorbord.limits import HOST, get_limiter
 
 
 async def current_player(
@@ -40,11 +41,14 @@ async def current_team_player(
 
 async def admin_game(
     game_id: str,
+    request: Request,
     conn: Db,
     settings: SettingsDep,
     x_admin_token: Annotated[str | None, Header()] = None,
 ) -> sqlite3.Row:
-    """Resolve the game and require admin rights on it (404 unknown game, 403 bad token)."""
+    """Resolve the game and require admin rights on it (404 unknown game, 403 bad token).
+    Anyone can create a game, so a game's own host is rate limited on changes; the server's
+    ADMIN_KEY isn't."""
     game = repo.get_game(conn, game_id)
     if game is None:
         raise HTTPException(status_code=404, detail="Game not found.")
@@ -54,6 +58,8 @@ async def admin_game(
     matches = [secrets.compare_digest(given, v.encode()) for v in valid]
     if not any(matches):
         raise HTTPException(status_code=403, detail="Admin access required.")
+    if request.method != "GET" and not matches[1]:
+        get_limiter(request).take(HOST, game_id)
     return game
 
 

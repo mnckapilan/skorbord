@@ -25,6 +25,12 @@ class Settings(BaseSettings):
     judge_model: str = "deepseek/deepseek-v4.1-flash-1017"
     judge_timeout_seconds: float = 15
     photo_judge_timeout_seconds: float = 45
+    # Rate limits (limits.py). Off only for tests and browser tests, which create many games
+    # from one address.
+    rate_limits: bool = True
+    # Header the proxy puts the client's IP in (Railway's edge sets X-Real-IP); empty to use
+    # the connecting address.
+    client_ip_header: str = "x-real-ip"
 
     @property
     def db_path(self) -> Path:
