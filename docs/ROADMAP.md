@@ -305,6 +305,21 @@ order; notifications (live feed + toasts) are built._
 - `RATE_LIMITS=false` turns them off; backend tests do (test_limits.py turns them on). Browser
   tests run with them on and create games with `ADMIN_KEY`. `make sim` passes with them on.
 
+### Storage limits and cleanup (#20)
+- **Per-game caps** (`storage.py`, settings): 40 players, 12 teams (players and the host),
+  2,000 answers and 300 MB of photos per game. Hitting one is a 409 with a plain message the
+  phone already shows ("This game is full: it already has 40 players."). Resends of something
+  already stored still get it back.
+- **Free-space guard**: below `MIN_FREE_BYTES` (500 MB) free on the data volume, new games and
+  photo uploads get a 507, so the game DB keeps room to write. Text answers and joins still go.
+- **Retention**: a game nothing has happened in for `GAME_RETENTION_DAYS` (30; no join, team,
+  answer, hint, host points or round start) is deleted with its photos, like
+  `DELETE /api/games/{id}`. Runs at startup and every `CLEANUP_INTERVAL_SECONDS` (an hour).
+- **Stray photos** (a file no answer points at, e.g. a request that failed after saving) go
+  once they're an hour old.
+- **Operator report**: `GET /api/storage` (ADMIN_KEY only): free/total space, DB and photo
+  bytes, game count, and whether uploads are accepted. Cleanup logs free space each run.
+
 ## Next
 
 ### Number answers: `best_by_deadline`
@@ -326,7 +341,6 @@ order; notifications (live feed + toasts) are built._
   hunts need a twist: Croydon has 200+ items at £1 or less, many at 50p ("cheapest lamp").
 - **Refresh the catalogue on game morning** (`make ikea-snapshot ARGS=--stock-only catalogue
   catalogue-upload ...`) before the first round.
-- **Delete / archive a game.** Not possible yet; test games accumulate in production.
 - **Team screen.** Still the M1 roster view; could show your team's answers per round.
 - **Challenge screen consistency.** Round cards only show teams that got it right; the challenge
   screen's "Other teams" list shows every team's status (answered / right / wrong). Decide

@@ -53,20 +53,73 @@ def get_game(conn: sqlite3.Connection, game_id: str) -> sqlite3.Row | None:
     return row
 
 
+_IN_GAME = "SELECT id FROM submissions WHERE game_id = ?"
+
+
+def game_photo_names(conn: sqlite3.Connection, game_id: str) -> list[str]:
+    """The names of every photo file the game's submissions point at."""
+    rows = conn.execute(
+        "SELECT photo_path FROM submissions WHERE game_id = ? AND photo_path IS NOT NULL"
+        f" UNION ALL SELECT photo_path FROM submission_photos WHERE submission_id IN ({_IN_GAME})",
+        (game_id, game_id),
+    )
+    return [r["photo_path"] for r in rows]
+
+
+def all_photo_names(conn: sqlite3.Connection) -> set[str]:
+    """Every photo file any submission points at, in any game."""
+    rows = conn.execute(
+        "SELECT photo_path FROM submissions WHERE photo_path IS NOT NULL"
+        " UNION SELECT photo_path FROM submission_photos"
+    )
+    return {r["photo_path"] for r in rows}
+
+
+def count_games(conn: sqlite3.Connection) -> int:
+    count: int = conn.execute("SELECT count(*) FROM games").fetchone()[0]
+    return count
+
+
+def count_in_game(conn: sqlite3.Connection, table: str, game_id: str) -> int:
+    """How many teams, players or submissions the game has (for its limits)."""
+    assert table in ("teams", "players", "submissions")
+    count: int = conn.execute(
+        f"SELECT count(*) FROM {table} WHERE game_id = ?", (game_id,)
+    ).fetchone()[0]
+    return count
+
+
+def idle_game_ids(conn: sqlite3.Connection, before: datetime) -> list[str]:
+    """Games where nothing has happened since `before`: no one joined, started a round, made
+    a team, answered, took a hint or got points. Timestamps are ISO strings in one format, so
+    they compare as text."""
+    latest = ", ".join(
+        f"coalesce((SELECT max({col}) FROM {table} WHERE game_id = g.id{where}), '')"
+        for table, col, where in (
+            ("teams", "created_at", ""),
+            ("players", "created_at", ""),
+            ("submissions", "created_at", ""),
+            ("hints", "created_at", ""),
+            ("adjustments", "created_at", ""),
+            # Round start and end times (`round.<id>.started_at`), not the minutes added.
+            ("game_state", "value", " AND key LIKE '%!_at' ESCAPE '!'"),
+        )
+    )
+    rows = conn.execute(
+        f"SELECT id FROM games g WHERE max(g.created_at, {latest}) < ? ORDER BY created_at",
+        (to_iso(before),),
+    )
+    return [r["id"] for r in rows]
+
+
 def delete_game(conn: sqlite3.Connection, game_id: str) -> list[str]:
     """Delete a game and everything that happened in it, in one transaction. Returns the names
     of its photo files, for the caller to remove from disk."""
-    in_game = "SELECT id FROM submissions WHERE game_id = ?"
-    rows = conn.execute(
-        "SELECT photo_path FROM submissions WHERE game_id = ? AND photo_path IS NOT NULL"
-        f" UNION ALL SELECT photo_path FROM submission_photos WHERE submission_id IN ({in_game})",
-        (game_id, game_id),
-    )
-    names = [r["photo_path"] for r in rows]
+    names = game_photo_names(conn, game_id)
     conn.execute("BEGIN")
     try:
         for table in ("judgements", "submission_photos"):
-            conn.execute(f"DELETE FROM {table} WHERE submission_id IN ({in_game})", (game_id,))
+            conn.execute(f"DELETE FROM {table} WHERE submission_id IN ({_IN_GAME})", (game_id,))
         for table in ("hints", "adjustments", "submissions", "game_state", "players", "teams"):
             conn.execute(f"DELETE FROM {table} WHERE game_id = ?", (game_id,))
         conn.execute("DELETE FROM games WHERE id = ?", (game_id,))

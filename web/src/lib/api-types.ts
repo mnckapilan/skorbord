@@ -21,6 +21,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/storage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Storage Status
+         * @description Disk use on the data volume. Needs the server's ADMIN_KEY.
+         */
+        get: operations["storage_status_api_storage_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/events": {
         parameters: {
             query?: never;
@@ -1218,6 +1238,28 @@ export interface components {
             /** Team Id */
             team_id: string | null;
         };
+        /**
+         * StorageStatus
+         * @description Disk use on the data volume, for the operator (ADMIN_KEY only).
+         */
+        StorageStatus: {
+            /** Total Bytes */
+            total_bytes: number;
+            /** Free Bytes */
+            free_bytes: number;
+            /** Min Free Bytes */
+            min_free_bytes: number;
+            /** Accepting Uploads */
+            accepting_uploads: boolean;
+            /** Db Bytes */
+            db_bytes: number;
+            /** Photo Count */
+            photo_count: number;
+            /** Photo Bytes */
+            photo_bytes: number;
+            /** Games */
+            games: number;
+        };
         /** SubmitBody */
         SubmitBody: {
             /** Challenge Id */
@@ -1345,6 +1387,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Health"];
+                };
+            };
+        };
+    };
+    storage_status_api_storage_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-admin-token"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StorageStatus"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

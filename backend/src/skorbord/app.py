@@ -10,7 +10,7 @@ from pathlib import Path
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
 
-from skorbord import db, photos
+from skorbord import db, photos, storage
 from skorbord.api import router
 from skorbord.catalogue import CatalogueStore
 from skorbord.clock import ClockFn, utcnow
@@ -54,6 +54,12 @@ def create_app(
         app.state.judge = judge_
         app.state.catalogue = catalogue = CatalogueStore(settings.catalogue_path)
         catalogue.load()
+        # Idle games and stray photos go now and every so often (before re-judging, so
+        # nothing is judged for a game about to go).
+        storage.clean_up_safely(conn, settings, app.state.broker, clock_())
+        cleanup = asyncio.create_task(
+            storage.clean_up_periodically(conn, settings, app.state.broker, clock_)
+        )
         # Answers that were mid-judging when the process last stopped get judged again.
         recovery = asyncio.create_task(
             recover_unjudged(
@@ -69,9 +75,10 @@ def create_app(
         try:
             yield
         finally:
-            recovery.cancel()
-            with contextlib.suppress(asyncio.CancelledError):
-                await recovery
+            for task in (recovery, cleanup):
+                task.cancel()
+                with contextlib.suppress(asyncio.CancelledError):
+                    await task
             catalogue.close()
             conn.close()
 

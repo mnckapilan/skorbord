@@ -24,7 +24,7 @@ from pydantic import BaseModel
 from sse_starlette import EventSourceResponse, ServerSentEvent
 
 from skorbord import clock as rounds
-from skorbord import judging, photos, repo, scoring, views
+from skorbord import judging, photos, repo, scoring, storage, views
 from skorbord.auth import AdminGame, Operator, Player, TeamPlayer
 from skorbord.catalogue import Catalogue, CatalogueStore, InvalidCatalogueError
 from skorbord.deps import (
@@ -78,6 +78,7 @@ from skorbord.models import (
     RequestId,
     ReviewBody,
     Session,
+    StorageStatus,
     SubmitBody,
     TakenHint,
     UpdateTeamBody,
@@ -123,6 +124,24 @@ async def health() -> Health:
     return Health()
 
 
+@router.get("/storage", dependencies=[Operator])
+async def storage_status(conn: Db, settings: SettingsDep) -> StorageStatus:
+    """Disk use on the data volume. Needs the server's ADMIN_KEY."""
+    usage = storage.disk_usage(settings.data_dir)
+    files = [p.stat().st_size for p in settings.photos_dir.iterdir() if p.is_file()]
+    db_files = (settings.db_path.with_name(settings.db_path.name + end) for end in ("", "-wal"))
+    return StorageStatus(
+        total_bytes=usage.total,
+        free_bytes=usage.free,
+        min_free_bytes=settings.min_free_bytes,
+        accepting_uploads=usage.free >= settings.min_free_bytes,
+        db_bytes=sum(p.stat().st_size for p in db_files if p.is_file()),
+        photo_count=len(files),
+        photo_bytes=sum(files),
+        games=repo.count_games(conn),
+    )
+
+
 def _ping() -> ServerSentEvent:
     """A named keepalive: SSE comments never reach JavaScript, and the client watchdog needs it."""
     return ServerSentEvent(event="ping", data="ping")
@@ -155,7 +174,10 @@ async def events(request: Request, ip: ClientIp, limiter: LimiterDep) -> EventSo
 
 
 @router.post("/games", status_code=201, dependencies=[Depends(per_ip(CREATE_GAME))])
-async def create_game(body: CreateGameBody, conn: Db, broker: BrokerDep, now: Now) -> CreatedGame:
+async def create_game(
+    body: CreateGameBody, conn: Db, settings: SettingsDep, broker: BrokerDep, now: Now
+) -> CreatedGame:
+    storage.require_free_space(settings)
     game_id, admin_token = repo.create_game(conn, body.title, now)
     broker.publish()
     return CreatedGame(game_id=game_id, admin_token=admin_token)
@@ -200,6 +222,7 @@ async def join(
     body: JoinBody,
     conn: Db,
     content: ContentDep,
+    settings: SettingsDep,
     broker: BrokerDep,
     now: Now,
     limiter: LimiterDep,
@@ -216,6 +239,7 @@ async def join(
         raise _conflict("This game is already over.")
     if repo.player_name_taken(conn, game_id, body.name):
         raise _conflict("That name is already taken in this game. Pick another.")
+    storage.require_room_for_player(conn, settings, game_id)
     player = repo.insert_player(conn, game_id, None, body.name, now, body.request_id)
     broker.publish()
     return _session(player)
@@ -286,7 +310,13 @@ async def pick_team(
 
 @router.post("/me/team", status_code=201, dependencies=[PlayerSend])
 async def start_team(
-    body: NewTeamBody, player: Player, conn: Db, content: ContentDep, broker: BrokerDep, now: Now
+    body: NewTeamBody,
+    player: Player,
+    conn: Db,
+    content: ContentDep,
+    settings: SettingsDep,
+    broker: BrokerDep,
+    now: Now,
 ) -> Me:
     """Start a team and join it. Resending after a lost reply finds you already in it."""
     game_id = player["game_id"]
@@ -296,6 +326,7 @@ async def start_team(
     if (reason := _team_lock(conn, content, player, now)) is not None:
         raise _conflict(reason)
     _check_team_name(conn, game_id, body.name)
+    storage.require_room_for_team(conn, settings, game_id)
     team = repo.insert_team(conn, game_id, body.name, _next_colour(conn, game_id), now)
     _move(conn, player, team["id"])
     broker.publish()
@@ -425,6 +456,7 @@ async def submit(
         raise _conflict("This challenge type isn't playable yet.")
     if isinstance(challenge, GuessChallenge) and scoring.first_number(body.answer) is None:
         raise HTTPException(status_code=422, detail="Enter a number.")
+    storage.require_room_for_answer(conn, settings, player["game_id"])
     row = repo.insert_submission(
         conn,
         player["game_id"],
@@ -491,6 +523,9 @@ async def submit_photo(
         raise HTTPException(
             status_code=422, detail=f"This challenge takes {challenge.photo_count} photos."
         )
+    storage.require_room_for_answer(conn, settings, player["game_id"])
+    incoming = sum(len(data) for data, _ in files)
+    storage.require_room_for_photos(conn, settings, player["game_id"], incoming)
     names = [photos.save(settings.photos_dir, data, ext) for data, ext in files]
     row = repo.insert_submission(
         conn,
@@ -610,9 +645,15 @@ def _check_team_name(
 
 @router.post("/games/{game_id}/teams", status_code=201)
 async def create_team(
-    body: CreateTeamBody, game: AdminGame, conn: Db, broker: BrokerDep, now: Now
+    body: CreateTeamBody,
+    game: AdminGame,
+    conn: Db,
+    settings: SettingsDep,
+    broker: BrokerDep,
+    now: Now,
 ) -> AdminTeam:
     _check_team_name(conn, game["id"], body.name)
+    storage.require_room_for_team(conn, settings, game["id"])
     color = body.color or _next_colour(conn, game["id"])
     team = repo.insert_team(conn, game["id"], body.name, color, now)
     broker.publish()
