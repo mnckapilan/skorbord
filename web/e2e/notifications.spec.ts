@@ -25,7 +25,7 @@ test('a phone hears when another team scores and takes the lead', async ({
   await expect(toasts.filter({ hasText: 'Blue got #2 right' })).toBeVisible()
   await expect(toasts.filter({ hasText: 'Blue takes the lead' })).toBeVisible()
 
-  await page.getByRole('link', { name: 'Board' }).click()
+  await page.getByRole('link', { name: 'Board', exact: true }).click()
   const latest = page.getByRole('region', { name: 'Latest' })
   await expect(latest.getByText('Blue got #2 right')).toBeVisible()
   await expect(latest.getByText('+10 pts')).toBeVisible()

@@ -72,10 +72,10 @@ from skorbord.schema import (
     Round,
 )
 
-# Facts below were checked against the Croydon snapshot of 2026-11-28 (store 144). ItemFact
+# Facts below were checked against the Croydon snapshot of 2026-11-29 (store 144). ItemFact
 # answers follow the loaded catalogue; refresh it on game morning (see the roadmap).
 FRAKTA_LARGE = "20611108"  # FRAKTA carrier bag, large, blue: ~21,000 in stock
-BILLY_WHITE = "00263850"  # BILLY bookcase 80x28x202 white: ~120 in stock
+BILLY_WHITE = "00263850"  # BILLY bookcase 80x28x202 white: ~170 in stock
 KALLAX_WHITE = "00275848"  # KALLAX shelving unit 42x147 white: aisle 00, bin 03
 MALM_HIGH_DOUBLE = "29006978"  # MALM bed frame, high, white/Luröy, Standard Double: 3 packages
 NOJIG = "60477037"  # NOJIG organiser: £0.25, the cheapest thing in the store

@@ -215,7 +215,7 @@ order; notifications (live feed + toasts) are built._
 - **Host adjustments** (`adjustments` table, migration 7; `POST/GET/DELETE
   /api/games/{id}/adjustments`): the Admin **Points** section picks a team, Give / Take, an
   amount (stepper, 1–50) and a reason; the list below undoes one. Totals stay derived.
-- Still to do: re-check the content's `solution` texts against the game-morning snapshot.
+- Solutions re-checked against the 2026-11-29 game-morning snapshot: all still hold.
 
 ### Sends on patchy Wi-Fi
 - Every request gives up after 15s (`NET.requestTimeoutMs`); a photo upload after 30s with no
