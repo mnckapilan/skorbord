@@ -149,12 +149,6 @@ CONTENT = Content(
                     points_split=(50, 30, 20),  # only 2 in the store
                     hint="One is a houseplant, the other hangs from the ceiling.",
                 ),
-                FirstCorrectChallenge(
-                    id="kapilans-house",
-                    prompt="Team photo with an item Kapilan definitely has in his house.",
-                    judge="host",  # only Kapilan knows
-                    points_split=(20, 15, 10),  # a fun one, not a hard one
-                ),
                 GuessChallenge(
                     id="billy-stock",
                     prompt="How many white BILLY bookcases (80x28x202 cm) are in stock here "

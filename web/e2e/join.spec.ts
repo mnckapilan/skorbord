@@ -50,7 +50,7 @@ test('players self-organise: one starts a team, a friend sees it live and joins'
   await friend.getByRole('button', { name: 'Join Meatballs' }).click()
   await expect(friend).toHaveURL(/\/g\/[^/]+$/)
 
-  await page.getByRole('link', { name: 'Team' }).click()
+  await page.getByRole('link', { name: 'Team', exact: true }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'Meatballs' })).toBeVisible()
   await expect(page.getByText('Bo', { exact: true })).toBeVisible()
 })
@@ -64,7 +64,7 @@ test('teams lock during a round, and the host can still move people', async ({
 }) => {
   await joinTeam(page, game, game.teams[0]!, 'Ada')
   await startRound(request, server, game)
-  await page.getByRole('link', { name: 'Team' }).click()
+  await page.getByRole('link', { name: 'Team', exact: true }).click()
   await expect(page.getByText(/locked while a round is on/)).toBeVisible()
 
   const host = await newPhone()
@@ -80,7 +80,7 @@ test('home offers to continue a game, and forgets one that was deleted', async (
   server,
 }) => {
   await joinTeam(page, game, game.teams[0]!, 'Ada')
-  await page.getByRole('link', { name: 'Team' }).click()
+  await page.getByRole('link', { name: 'Team', exact: true }).click()
   await page.getByRole('link', { name: 'Play a different game' }).click()
   await expect(page.getByRole('heading', { name: 'E2E game' })).toBeVisible()
   await expect(page.getByText("You're Ada in Red")).toBeVisible()
