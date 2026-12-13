@@ -16,6 +16,7 @@ from skorbord.catalogue import CatalogueStore
 from skorbord.clock import ClockFn, utcnow
 from skorbord.events import Broker
 from skorbord.game import CONTENT
+from skorbord.guard import Budget
 from skorbord.judge import Judge, NullJudge, OpenRouterJudge
 from skorbord.judging import recover_unjudged
 from skorbord.limits import Limiter
@@ -52,6 +53,9 @@ def create_app(
         app.state.broker = Broker()
         app.state.limiter = Limiter(enabled=settings.rate_limits)
         app.state.judge = judge_
+        app.state.budget = budget = Budget(
+            settings.judge_calls_per_game, settings.judge_calls_per_hour, clock_
+        )
         app.state.catalogue = catalogue = CatalogueStore(settings.catalogue_path)
         catalogue.load()
         # Idle games and stray photos go now and every so often (before re-judging, so
@@ -69,6 +73,7 @@ def create_app(
                 app.state.content,
                 settings.photos_dir,
                 catalogue,
+                budget,
                 clock_(),
             )
         )

@@ -55,7 +55,8 @@ backend/src/skorbord/   app.py (factory + lifespan), api.py (/api routes), model
                         migrations), repo.py (SQL), views.py (row -> model), clock.py (round
                         clock), photos.py (photo files), scoring.py (results + points),
                         judge.py (OpenRouter LLM judge + prompts, incl. price tags),
-                        judging.py (catalogue checks + background judging), catalogue.py
+                        judging.py (catalogue checks + background judging), guard.py
+                        (judge budget + input filters), catalogue.py
                         (IKEA catalogue DB), storage.py (per-game caps, free-space
                         guard, cleanup of idle games and stray photos), auth.py, deps.py,
                         events.py (SSE broker), limits.py (rate limits), settings.py (env)

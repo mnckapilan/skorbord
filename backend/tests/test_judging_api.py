@@ -25,6 +25,7 @@ from skorbord import db, repo
 from skorbord.app import create_app
 from skorbord.catalogue import CatalogueStore
 from skorbord.events import Broker
+from skorbord.guard import Budget
 from skorbord.judge import NullJudge, OpenRouterJudge
 from skorbord.judging import judge_submission, recover_unjudged
 from skorbord.schema import Content, QuizChallenge, Round
@@ -36,6 +37,7 @@ NO_CATALOGUE = CatalogueStore(Path("/nonexistent/ikea.db"))
 QUIZ = "warmup-quiz-1"  # answer "aisle 7", accepted "7" and "seven"
 OTHER = "warmup-quiz-2"  # answer "red"
 TOWER = "scavenger-tower"  # best_by_deadline number: not playable
+BUDGET = Budget(1000, 1000, FakeClock())
 
 CUSTOM = Content(
     title="Custom",
@@ -477,7 +479,7 @@ async def test_recover_unjudged_judges_only_what_is_missing(
     broker = Broker()
     queue = broker.subscribe()
     await recover_unjudged(
-        conn, judge, broker, CONTENT, tmp_path, CatalogueStore(tmp_path / "none.db"), now
+        conn, judge, broker, CONTENT, tmp_path, CatalogueStore(tmp_path / "none.db"), BUDGET, now
     )
     assert [c.get("answer") for c in judge.calls] == ["the 7th aisle", None]
     assert judge.calls[1]["photo"] == b"\xff\xd8\xffphoto"
@@ -490,7 +492,7 @@ async def test_recover_unjudged_judges_only_what_is_missing(
     # running it again finds nothing left to judge except the ones that never qualify
     judge.calls.clear()
     await recover_unjudged(
-        conn, judge, broker, CONTENT, tmp_path, CatalogueStore(tmp_path / "none.db"), now
+        conn, judge, broker, CONTENT, tmp_path, CatalogueStore(tmp_path / "none.db"), BUDGET, now
     )
     assert judge.calls == []
 
@@ -506,6 +508,7 @@ async def test_judge_submission_ignores_unknown_ids(
         CONTENT,
         tmp_path,
         CatalogueStore(tmp_path / "x"),
+        BUDGET,
         "missing",
         FakeClock()(),
     )
@@ -572,5 +575,6 @@ def test_settings_defaults_and_secret_handling() -> None:
     s = Settings(openrouter_api_key=SecretStr("sk-secret"))
     assert s.judge_model == "deepseek/deepseek-v4.1-flash-1017"
     assert s.judge_timeout_seconds == 15
+    assert (s.judge_calls_per_game, s.judge_calls_per_hour) == (300, 600)
     assert "sk-secret" not in repr(s)
     assert "sk-secret" not in s.model_dump_json()

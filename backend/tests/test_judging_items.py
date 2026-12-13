@@ -268,6 +268,26 @@ def test_misread_number_is_resolved_with_catalogue_candidates(
     }
 
 
+def test_every_tag_read_counts_against_the_budget(
+    settings: Settings, judge: FakeJudge, client: TestClient
+) -> None:
+    misread = [reading("20608739", 0.5, name="HÖKGÖK"), reading(CANDLE, 0.5)]
+    judge.tags = list(misread)
+    World(client).photo("Reds", "hunt")
+    calls = client.app.state.db.execute("SELECT calls FROM judgements")  # type: ignore[attr-defined]
+    assert [r[0] for r in calls] == [2]
+    # With one call left, the second look isn't taken.
+    judge.calls.clear()
+    judge.tags = list(misread)
+    capped = settings.model_copy(update={"judge_calls_per_game": 1})
+    with TestClient(create_app(capped, content=CONTENT, clock=FakeClock(), judge=judge)) as c:
+        w = World(c)
+        w.photo("Reds", "hunt")
+        assert len(judge.calls) == 1
+        (entry,) = w.log()
+        assert entry["reason"] == "Tag reads 20608739 HÖKGÖK; not in the catalogue"
+
+
 def test_candidate_pick_must_be_one_of_the_candidates(client: TestClient, judge: FakeJudge) -> None:
     w = World(client)
     # The model "picks" BILLY, which wasn't offered: not trusted.

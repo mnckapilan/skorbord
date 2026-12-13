@@ -13,6 +13,7 @@ from skorbord import db, repo
 from skorbord.app import create_app
 from skorbord.catalogue import CatalogueStore
 from skorbord.events import Broker
+from skorbord.guard import Budget
 from skorbord.judge import Verdict
 from skorbord.judging import judge_submission
 from skorbord.schema import Content, FirstCorrectChallenge, QuizChallenge, Round
@@ -146,6 +147,7 @@ async def test_a_game_deleted_while_an_answer_is_judged_records_nothing(tmp_path
             CONTENT,
             tmp_path,
             CatalogueStore(tmp_path / "no.db"),
+            Budget(10, 10, FakeClock()),
             row["id"],
             now,
         )

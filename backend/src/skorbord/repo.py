@@ -470,10 +470,11 @@ def insert_judgement(
     price_gbp: float | None = None,
     retake: bool = False,
     value: float | None = None,
+    calls: int = 0,
 ) -> None:
     conn.execute(
         "INSERT OR IGNORE INTO judgements (submission_id, verdict, reason, model, created_at,"
-        " item_no, price_gbp, retake, value) VALUES (?,?,?,?,?,?,?,?,?)",
+        " item_no, price_gbp, retake, value, calls) VALUES (?,?,?,?,?,?,?,?,?,?)",
         (
             submission_id,
             verdict,
@@ -484,6 +485,7 @@ def insert_judgement(
             price_gbp,
             int(retake),
             value,
+            calls,
         ),
     )
 
@@ -493,6 +495,33 @@ def get_judgement(conn: sqlite3.Connection, submission_id: str) -> sqlite3.Row |
         "SELECT * FROM judgements WHERE submission_id = ?", (submission_id,)
     ).fetchone()
     return row
+
+
+def count_model_calls(conn: sqlite3.Connection, game_id: str) -> int:
+    """How many times the model was called to judge this game's answers."""
+    total: int = conn.execute(
+        "SELECT coalesce(sum(j.calls), 0) FROM judgements j"
+        " JOIN submissions s ON s.id = j.submission_id WHERE s.game_id = ?",
+        (game_id,),
+    ).fetchone()[0]
+    return total
+
+
+def earlier_verdicts(conn: sqlite3.Connection, submission: sqlite3.Row) -> list[sqlite3.Row]:
+    """The team's earlier answers to the same challenge that have a verdict, newest first,
+    with the verdict's columns (and the answer as `answer`)."""
+    return conn.execute(
+        "SELECT j.*, s.answer, s.status FROM submissions s"
+        " JOIN judgements j ON j.submission_id = s.id"
+        " WHERE s.game_id = ? AND s.team_id = ? AND s.challenge_id = ? AND s.id != ?"
+        " ORDER BY s.created_at DESC, s.rowid DESC",
+        (
+            submission["game_id"],
+            submission["team_id"],
+            submission["challenge_id"],
+            submission["id"],
+        ),
+    ).fetchall()
 
 
 def judgements_by_submission(conn: sqlite3.Connection, game_id: str) -> dict[str, sqlite3.Row]:

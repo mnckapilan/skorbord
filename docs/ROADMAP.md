@@ -40,6 +40,7 @@ order; notifications (live feed + toasts) are built._
 | Text answers | Exact normalized match → correct instantly; otherwise the LLM decides |
 | Judging priority | Host decision > exact match > model verdict |
 | Unsure / judge error / no API key | Goes to the host ("Host check" for players) |
+| Judge guards | Answers that look like instructions to the model, or are over 100 characters, photos over 2 MB, and anything past the judge budget (per game, and per hour across games) skip the model and go to the host. The same answer again from the same team reuses its earlier model verdict |
 | Photos | `judge: "llm"` (default for `first_correct`): the vision model decides, unsure → host. `"none"` (default for `best_by_deadline`): counts on upload. `"host"`: waits for the host. The host can always overrule |
 | IKEA catalogue answers | Checked against the loaded snapshot when the answer arrives; the verdict (and the item/price it matched) is stored once, so a new snapshot never changes it. No catalogue or unknown item → host |
 | Quiz facts (`ItemFact`) | Catalogue match → correct at once; otherwise the LLM judges with the catalogue's value as the expected answer and the item's record as context |
@@ -319,6 +320,27 @@ order; notifications (live feed + toasts) are built._
   once they're an hour old.
 - **Operator report**: `GET /api/storage` (ADMIN_KEY only): free/total space, DB and photo
   bytes, game count, and whether uploads are accepted. Cleanup logs free space each run.
+
+### Guarding the LLM judge (#21)
+- Anyone can create a game, and the server's OpenRouter key pays for every model call, so
+  `guard.py` sits in front of the model. Whatever it stops goes to the host (`unsure`, with a
+  reason, model `guard`), like running without a key.
+- **Budget:** `JUDGE_CALLS_PER_GAME` (default 300) and `JUDGE_CALLS_PER_HOUR` across all games
+  (default 600, rolling, in memory: one process). A normal game needs about 100. Every model
+  call counts (a price tag can take two reads and a photo check), via `judging.Metered`; each
+  judgement stores how many calls it took (`judgements.calls`, migration 10), so a game's
+  count survives a restart. The hourly window restarts with the process.
+- **Input filters:** `scoring.clean` (NFKC, control characters to spaces, zero-width and bidi
+  characters dropped, whitespace collapsed) runs before exact matching and before the model;
+  the stored answer stays as typed. `guard.screen` keeps answers that look like instructions
+  ("ignore previous instructions", role markers, chat-template tokens, "you are now", code
+  fences, JSON, "verdict:") or are over 100 characters away from the model. Patterns are
+  narrow on purpose; real answers are covered by tests.
+- **Reuse:** the same answer again (after `normalize`) from the same team for the same
+  challenge reuses the earlier model verdict (correct/incorrect only, and not one the host
+  overrode) without a call.
+- **Photos:** over 2 MB never go to the model (phones send a few hundred KB); the upload cap
+  is still 10 MB.
 
 ## Next
 

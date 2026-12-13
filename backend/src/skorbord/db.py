@@ -185,6 +185,11 @@ MIGRATIONS: list[str] = [
     CREATE UNIQUE INDEX idx_players_request ON players (game_id, request_id)
         WHERE request_id IS NOT NULL;
     """),
+    # 10: how many model calls a verdict took (a price tag can take two reads and a photo
+    # check), so a game's judge budget is counted from what happened, across restarts.
+    """
+    ALTER TABLE judgements ADD COLUMN calls INTEGER NOT NULL DEFAULT 0;
+    """,
 ]
 
 

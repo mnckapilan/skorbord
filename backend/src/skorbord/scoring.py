@@ -2,6 +2,7 @@
 
 import math
 import re
+import unicodedata
 from collections.abc import Mapping, Sequence, Set
 from typing import Any, Protocol
 
@@ -50,9 +51,18 @@ class Row(Protocol):
     def __getitem__(self, key: str, /) -> Any: ...
 
 
+def clean(text: str) -> str:
+    """Text as typed, minus tricks: NFKC (full-width letters, ligatures), control characters
+    as spaces, invisible ones (zero-width, bidi marks and overrides) dropped, whitespace
+    collapsed."""
+    text = unicodedata.normalize("NFKC", text)
+    kept = (" " if unicodedata.category(ch) == "Cc" else ch for ch in text)
+    return " ".join("".join(ch for ch in kept if unicodedata.category(ch) != "Cf").split())
+
+
 def normalize(text: str) -> str:
-    """Casefold, turn punctuation into spaces, collapse whitespace."""
-    return " ".join(_NON_WORD.sub(" ", text.casefold()).split())
+    """Clean, casefold, turn punctuation into spaces, collapse whitespace."""
+    return " ".join(_NON_WORD.sub(" ", clean(text).casefold()).split())
 
 
 def is_exact(challenge: QuizChallenge, answer: str | None) -> bool:

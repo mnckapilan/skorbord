@@ -44,6 +44,12 @@ class Settings(BaseSettings):
     # Games with no activity for this long (finished or abandoned) are deleted, photos too.
     game_retention_days: float = 30
     cleanup_interval_seconds: float = 3600
+    # Anyone can create a game, and the key pays for every model call: past these, answers go
+    # to the host (guard.py). A normal game needs about 100 (3 teams, a dozen model-judged
+    # challenges, a few tries each, up to 3 calls per price tag): 300 leaves room for a messy
+    # one, and 600 an hour lets two run at once.
+    judge_calls_per_game: int = 300
+    judge_calls_per_hour: int = 600
 
     @property
     def db_path(self) -> Path:
