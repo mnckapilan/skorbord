@@ -2,7 +2,9 @@
 
 Some verdicts need no model: answers checked against the IKEA catalogue are recorded at once
 (`judge_now`). The rest go to the model in the background (`judge_submission`), with catalogue
-facts as context where the challenge points at items. Either way a verdict is stored once.
+facts as context where the challenge points at items, unless a guard (guard.py) stops them: the
+budget is used up, the answer looks like instructions to the model, or the team already had the
+same answer judged. Either way a verdict is stored once, with how many model calls it took.
 """
 
 import logging
@@ -15,7 +17,8 @@ from pathlib import Path
 from skorbord import photos, repo, scoring
 from skorbord.catalogue import Catalogue, CatalogueStore, format_item_no, item_summary
 from skorbord.events import Broker
-from skorbord.judge import Judge, Photo, TagCandidate, TagReading, VerdictName
+from skorbord.guard import GUARD_MODEL, MODEL_MAX_PHOTO_BYTES, Budget, screen
+from skorbord.judge import Judge, Photo, TagCandidate, TagReading, Verdict, VerdictName
 from skorbord.models import CatalogueItem
 from skorbord.schema import (
     Challenge,
@@ -45,6 +48,67 @@ class Judged:
     price_gbp: float | None = None
     retake: bool = False  # couldn't read the photo: ask the team to take it again
     value: float | None = None  # a guess's target, a price hunt's saving
+    calls: int = 0  # model calls it took
+
+
+class Metered:
+    """The judge for one submission: every call is checked against the budget and counted.
+    A call the budget refuses isn't made; the verdict goes to the host."""
+
+    def __init__(
+        self, judge: Judge, budget: Budget, conn: sqlite3.Connection, game_id: str
+    ) -> None:
+        self.model = judge.model
+        self.calls = 0
+        self._judge, self._budget, self._conn, self._game_id = judge, budget, conn, game_id
+
+    def _refusal(self) -> str | None:
+        refusal = self._budget.refusal(self._conn, self._game_id)
+        if refusal is None:
+            self._budget.spend(self._game_id)
+            self.calls += 1
+        return refusal
+
+    async def judge_text(
+        self,
+        *,
+        question: str,
+        expected: str,
+        accepted: tuple[str, ...],
+        criteria: str | None,
+        answer: str,
+    ) -> Verdict:
+        if refusal := self._refusal():
+            return Verdict(verdict="unsure", reason=refusal)
+        return await self._judge.judge_text(
+            question=question,
+            expected=expected,
+            accepted=accepted,
+            criteria=criteria,
+            answer=answer,
+        )
+
+    async def judge_photo(
+        self, *, challenge: str, criteria: str | None, photos: Sequence[Photo]
+    ) -> Verdict:
+        if refusal := self._refusal():
+            return Verdict(verdict="unsure", reason=refusal)
+        return await self._judge.judge_photo(challenge=challenge, criteria=criteria, photos=photos)
+
+    async def read_tag(
+        self,
+        *,
+        challenge: str,
+        criteria: str | None,
+        photo: bytes,
+        mime: str,
+        candidates: list[TagCandidate] | None = None,
+    ) -> TagReading:
+        if refusal := self._refusal():
+            return TagReading(status="error", reason=refusal)
+        return await self._judge.read_tag(
+            challenge=challenge, criteria=criteria, photo=photo, mime=mime, candidates=candidates
+        )
 
 
 def catalogue_model(catalogue: Catalogue | None) -> str:
@@ -265,6 +329,8 @@ async def _ask(
         shots = _load_photos(challenge, photo_names, photos_dir)
         if shots is None:
             return Judged("error", "Photo file is missing", judge.model)
+        if any(len(shot.data) > MODEL_MAX_PHOTO_BYTES for shot in shots):
+            return Judged("unsure", "Photo too large for the judge", GUARD_MODEL)
         if isinstance(challenge, PriceHuntChallenge | ItemChallenge):
             return await _judge_tag(judge, challenge, shots, catalogue)
         return await _judge_photos(judge, challenge, shots)
@@ -284,9 +350,31 @@ async def _ask(
         expected=expected,
         accepted=accepted,
         criteria=criteria,
-        answer=row["answer"],
+        answer=scoring.clean(row["answer"]),
     )
     return Judged(v.verdict, v.reason, judge.model, item_no)
+
+
+def _without_model(conn: sqlite3.Connection, row: sqlite3.Row) -> Judged | None:
+    """A verdict for a typed answer that mustn't (or needn't) go to the model, else None:
+    it looks like instructions to the model, or the team had the same answer judged before
+    (the earlier verdict counts again; one the host overrode doesn't)."""
+    if row["answer"] is None:
+        return None  # a photo
+    refusal = screen(scoring.clean(row["answer"]))
+    if refusal is not None:
+        return Judged("unsure", refusal, GUARD_MODEL)
+    same = scoring.normalize(row["answer"])
+    for earlier in repo.earlier_verdicts(conn, row):
+        if (
+            earlier["status"] == "pending"
+            and earlier["verdict"] in ("correct", "incorrect")
+            and earlier["model"] != GUARD_MODEL
+            and scoring.normalize(earlier["answer"] or "") == same
+        ):
+            reason = f"Same as an earlier answer: {earlier['reason']}"
+            return Judged(earlier["verdict"], reason, earlier["model"], earlier["item_no"])
+    return None
 
 
 def _record(conn: sqlite3.Connection, submission_id: str, judged: Judged, now: datetime) -> None:
@@ -301,6 +389,7 @@ def _record(conn: sqlite3.Connection, submission_id: str, judged: Judged, now: d
         judged.price_gbp,
         judged.retake,
         judged.value,
+        judged.calls,
     )
 
 
@@ -346,22 +435,30 @@ async def judge_submission(
     content: Content,
     photos_dir: Path,
     catalogues: CatalogueStore,
+    budget: Budget,
     submission_id: str,
     now: datetime,
 ) -> None:
-    """Judge one stored submission (catalogue first, else the model) and record it once."""
+    """Judge one stored submission (catalogue first, then the guards, else the model) and
+    record it once."""
     if judge_now(conn, content, catalogues.current, submission_id, now):
         broker.publish()
         return
     pending = _pending(conn, content, submission_id)
     assert pending is not None
     row, challenge = pending
-    try:
-        names = repo.photo_paths(conn, row)
-        judged = await _ask(judge, challenge, row, names, photos_dir, catalogues.current)
-    except Exception:  # never leave an answer stuck on "checking": send it to the host
-        logger.exception("judging submission %s failed", submission_id)
-        judged = Judged("error", "Judge crashed", judge.model)
+    judged = _without_model(conn, row)
+    if judged is None and (refusal := budget.refusal(conn, row["game_id"])):
+        judged = Judged("unsure", refusal, GUARD_MODEL)
+    if judged is None:
+        metered = Metered(judge, budget, conn, row["game_id"])
+        try:
+            names = repo.photo_paths(conn, row)
+            judged = await _ask(metered, challenge, row, names, photos_dir, catalogues.current)
+        except Exception:  # never leave an answer stuck on "checking": send it to the host
+            logger.exception("judging submission %s failed", submission_id)
+            judged = Judged("error", "Judge crashed", judge.model)
+        judged = replace(judged, calls=metered.calls)
     if repo.get_submission(conn, row["game_id"], submission_id) is None:
         return  # deleted (with its game) while the model was judging it
     _record(conn, submission_id, judged, now)
@@ -375,8 +472,11 @@ async def recover_unjudged(
     content: Content,
     photos_dir: Path,
     catalogues: CatalogueStore,
+    budget: Budget,
     now: datetime,
 ) -> None:
     """Judge answers left without a verdict (e.g. the process restarted mid-judging)."""
     for row in repo.list_unjudged_submissions(conn):
-        await judge_submission(conn, judge, broker, content, photos_dir, catalogues, row["id"], now)
+        await judge_submission(
+            conn, judge, broker, content, photos_dir, catalogues, budget, row["id"], now
+        )

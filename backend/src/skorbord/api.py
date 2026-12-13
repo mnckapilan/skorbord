@@ -29,6 +29,7 @@ from skorbord.auth import AdminGame, Operator, Player, TeamPlayer
 from skorbord.catalogue import Catalogue, CatalogueStore, InvalidCatalogueError
 from skorbord.deps import (
     BrokerDep,
+    BudgetDep,
     CatalogueDep,
     CatalogueStoreDep,
     ContentDep,
@@ -38,6 +39,7 @@ from skorbord.deps import (
     SettingsDep,
 )
 from skorbord.events import Broker
+from skorbord.guard import Budget
 from skorbord.judge import Judge
 from skorbord.limits import (
     CREATE_GAME,
@@ -409,6 +411,7 @@ def _start_judging(
     conn: sqlite3.Connection,
     content: Content,
     judge: Judge,
+    budget: Budget,
     broker: Broker,
     settings: Settings,
     catalogues: CatalogueStore,
@@ -428,6 +431,7 @@ def _start_judging(
         content,
         settings.photos_dir,
         catalogues,
+        budget,
         row["id"],
         now,
     )
@@ -441,6 +445,7 @@ async def submit(
     content: ContentDep,
     broker: BrokerDep,
     judge: JudgeDep,
+    budget: BudgetDep,
     settings: SettingsDep,
     catalogues: CatalogueStoreDep,
     now: Now,
@@ -467,7 +472,7 @@ async def submit(
         now,
         request_id=body.request_id,
     )
-    _start_judging(conn, content, judge, broker, settings, catalogues, background, row, now)
+    _start_judging(conn, content, judge, budget, broker, settings, catalogues, background, row, now)
     broker.publish()
     return _sent(conn, content, catalogues, row, now)
 
@@ -492,6 +497,7 @@ async def submit_photo(
     content: ContentDep,
     broker: BrokerDep,
     judge: JudgeDep,
+    budget: BudgetDep,
     settings: SettingsDep,
     catalogues: CatalogueStoreDep,
     now: Now,
@@ -539,7 +545,7 @@ async def submit_photo(
         names[1:],
         request_id,
     )
-    _start_judging(conn, content, judge, broker, settings, catalogues, background, row, now)
+    _start_judging(conn, content, judge, budget, broker, settings, catalogues, background, row, now)
     broker.publish()
     return _sent(conn, content, catalogues, row, now)
 

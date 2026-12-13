@@ -295,7 +295,7 @@ def test_migration_9_lets_players_be_teamless_and_keeps_everything(
         " VALUES ('s1', 'g1', 'p1', 'red', 'c', ?)",
         (NOW,),
     )
-    assert db.migrate(raw) == 9
+    assert db.migrate(raw, db.MIGRATIONS[:9]) == 9
     assert raw.execute("PRAGMA foreign_keys").fetchone()[0] == 1
     code = raw.execute("SELECT join_code FROM games").fetchone()[0]
     assert len(code) == 6
